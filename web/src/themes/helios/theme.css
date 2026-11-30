@@ -499,6 +499,8 @@
 [data-theme='helios'] .solar-planet-label strong { font-size: 10px; font-weight: 550; letter-spacing: .1px; }
 [data-theme='helios'] .solar-planet-label .planet-health { color: #8295b2; font-family: var(--mono); font-size: 6px; font-weight: 500; letter-spacing: .9px; }
 [data-theme='helios'] .solar-planet-label.selected .planet-health { color: color-mix(in srgb, var(--planet-color) 75%, #fff); }
+[data-theme='helios'] .solar-planet-label .planet-activity { color: color-mix(in srgb, var(--planet-color) 72%, #fff); font-family: var(--mono); font-size: 6px; font-weight: 550; letter-spacing: .45px; text-shadow: 0 0 10px color-mix(in srgb, var(--planet-color) 30%, transparent); }
+[data-theme='helios'] .solar-planet-label .planet-visitors { color: #b7a58f; font-family: var(--mono); font-size: 5px; letter-spacing: .35px; }
 [data-theme='helios'] .solar-satellite-label { display: block; padding: 3px 6px; color: #c7d8ef; border: 1px solid rgba(154,181,222,.2); border-radius: 5px; background: rgba(6,12,24,.75); font-family: var(--mono); font-size: 7px; white-space: nowrap; box-shadow: 0 0 12px rgba(74,130,214,.1); }
 [data-theme='helios'] .solar-hover-tooltip { width: 232px; position: absolute; z-index: 12; display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; pointer-events: none; color: #e9f1ff; border: 1px solid rgba(145,172,227,.24); border-radius: 12px; background: rgba(6,12,25,.9); box-shadow: 0 14px 38px rgba(0,0,0,.35); backdrop-filter: blur(16px); }
 [data-theme='helios'] .solar-hover-tooltip[hidden] { display: none; }
@@ -529,7 +531,8 @@
 [data-theme='helios'] .solar-flow-legend > span i { width: 17px; height: 1px; background: linear-gradient(90deg, transparent, #72ccea); box-shadow: 0 0 7px #72ccea; }
 [data-theme='helios'] .solar-flow-legend > strong { color: #bdcce3; font-family: var(--mono); font-size: 15px; font-weight: 400; }
 [data-theme='helios'] .solar-flow-legend > strong small { color: #637793; font-size: 7px; }
-[data-theme='helios'] .solar-flow-legend > b { color: #596c88; font-size: 7px; font-weight: 400; }
+[data-theme='helios'] .solar-flow-legend > b { color: #7186a4; font-size: 7px; font-weight: 400; }
+[data-theme='helios'] .solar-flow-legend > small { color: #4f6381; font-family: var(--mono); font-size: 6px; letter-spacing: .25px; }
 [data-theme='helios'] .solar-legend { position: absolute; z-index: 8; left: 50%; bottom: 37px; display: flex; gap: 5px; padding: 4px; border: 1px solid rgba(141,165,208,.15); border-radius: 14px; background: rgba(5,11,23,.62); box-shadow: 0 12px 30px rgba(0,0,0,.2); backdrop-filter: blur(16px); transform: translateX(-50%); }
 [data-theme='helios'] .solar-legend button { min-height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 10px; color: #8394ae; border: 1px solid transparent; border-radius: 9px; font-size: 9px; transition: color .18s, background .18s, border-color .18s, transform .18s; }
 [data-theme='helios'] .solar-legend button:hover { color: #e2eaff; background: rgba(105,130,183,.12); transform: translateY(-1px); }
@@ -622,7 +625,10 @@
 [data-theme='helios'] .fallback-core > div b { color: #685a48; font-family: var(--mono); font-size: 8px; font-weight: 500; white-space: nowrap; }
 [data-theme='helios'] .fallback-planet { position: absolute; display: flex; align-items: center; gap: 9px; padding: 8px 11px 8px 8px; text-align: left; color: #41506b; border: 1px solid rgba(255,255,255,.9); border-radius: 16px; background: rgba(255,255,255,.8); box-shadow: 0 8px 25px rgba(55,72,113,.09); backdrop-filter: blur(14px); }
 [data-theme='helios'] .fallback-planet.selected { box-shadow: 0 0 0 2px rgba(82,103,232,.15), 0 10px 28px rgba(55,72,113,.13); }
-[data-theme='helios'] .fallback-planet-sphere { width: 40px; height: 40px; display: grid; place-items: center; color: #248fa5; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #fff, #9de4ec); box-shadow: inset -5px -5px 10px rgba(33,126,151,.12); }
+[data-theme='helios'] .fallback-planet-sphere { width: 40px; height: 40px; position: relative; overflow: hidden; display: grid; place-items: center; color: #248fa5; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #fff, #9de4ec); box-shadow: inset -5px -5px 10px rgba(33,126,151,.12); }
+[data-theme='helios'] .fallback-planet-sphere > svg { position: relative; z-index: 1; }
+[data-theme='helios'] .fallback-activity-bars { position: absolute; inset: 7px 5px 4px; display: flex; align-items: flex-end; justify-content: space-between; gap: 2px; opacity: .36; }
+[data-theme='helios'] .fallback-activity-bars > i { width: 3px; min-height: 2px; border-radius: 2px 2px 0 0; background: currentColor; transform-origin: bottom; animation: fallback-activity-morph 1s ease-in-out infinite alternate; }
 [data-theme='helios'] .fallback-planet.starrocks .fallback-planet-sphere { color: #7565c8; background: radial-gradient(circle at 35% 28%, #fff, #c5baf4); }
 [data-theme='helios'] .fallback-planet.rustfs .fallback-planet-sphere { color: #a86f2b; background: radial-gradient(circle at 35% 28%, #fff, #f3ce99); }
 [data-theme='helios'] .fallback-planet > span:nth-child(2) { display: flex; flex-direction: column; gap: 4px; }
@@ -665,6 +671,7 @@
 [data-theme='helios'] .helios-pipeline-number { color: #5b6b84; font-family: var(--mono); font-size: 11px; }
 [data-theme='helios'] .helios-overview-footnote { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 19px; color: #98a3b4; font-size: 9px; }
 
+@keyframes fallback-activity-morph { from { transform: scaleY(.35); opacity: .45; } to { transform: scaleY(1); opacity: 1; } }
 @keyframes helios-inspector-enter { from { opacity: 0; transform: translateX(18px) scale(.985); } to { opacity: 1; transform: translateX(0) scale(1); } }
 @keyframes helios-focus-enter { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
@@ -741,6 +748,10 @@
 }
 
 @keyframes helios-inspector-up { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme='helios'] .fallback-activity-bars > i { animation: none; }
+}
 
 @media (prefers-reduced-transparency: reduce) {
   [data-theme='helios'] .cluster-inspector { background: #fff; backdrop-filter: none; }

@@ -6,8 +6,48 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { Metric, Service } from '../../types';
-import type { SolarRoute } from '../../resources';
+import type { PlanetActivity, PlanetTraffic, SolarRoute } from '../../resources';
 import SolarSystemFallback from './SolarSystemFallback';
+
+interface ActivityTerrain {
+  surface: THREE.Group;
+  mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  anchors: Array<{
+    position: THREE.Vector3;
+    quaternion: THREE.Quaternion;
+    phase: number;
+    current: number;
+    target: number;
+  }>;
+  pulse: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>;
+  readout: HTMLElement;
+  elapsed: number;
+  tick: number;
+}
+
+interface VisitorShip {
+  direction: 'inbound' | 'outbound';
+  object: THREE.Group;
+  curve: THREE.CubicBezierCurve3;
+  rank: number;
+  offset: number;
+  angle: number;
+  distance: number;
+  depth: number;
+  bend: number;
+  speed: number;
+  trailOffset: number;
+}
+
+interface VisitorRuntime {
+  ships: VisitorShip[];
+  trails: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>;
+  trailPositions: Float32Array;
+  inboundMaterial: THREE.MeshBasicMaterial;
+  outboundMaterial: THREE.MeshBasicMaterial;
+  inboundGlow: THREE.SpriteMaterial;
+  outboundGlow: THREE.SpriteMaterial;
+}
 
 interface PlanetRuntime {
   id: string;
@@ -28,6 +68,9 @@ interface PlanetRuntime {
   orbitOpacity: number;
   selectionRing: THREE.Group;
   selectionMaterial: THREE.MeshBasicMaterial;
+  activity: ActivityTerrain;
+  visitors: VisitorRuntime;
+  trafficReadout: HTMLElement;
   satellites: Array<{
     pivot: THREE.Group;
     material: THREE.MeshStandardMaterial;
@@ -47,7 +90,10 @@ interface RouteRuntime {
   positions: Float32Array;
   packets: THREE.Group[];
   packetMaterial: THREE.MeshBasicMaterial;
+  reversePacketMaterial: THREE.MeshBasicMaterial;
   glowMaterial: THREE.SpriteMaterial;
+  reverseGlowMaterial: THREE.SpriteMaterial;
+  density: number;
   active: number;
   signature: string;
 }
@@ -67,6 +113,8 @@ interface SolarSystemSceneProps {
   services: Service[];
   metrics: Metric[];
   routes: SolarRoute[];
+  activities: PlanetActivity[];
+  traffic: PlanetTraffic[];
   selectedId: string | null;
   paused: boolean;
   resetSignal: number;
@@ -152,13 +200,109 @@ function createSurfaceTexture(id: string, color: string) {
   return texture;
 }
 
-function createRouteMaterial(color: string) {
+function createActivityTerrain(id: string, color: string, radius: number, readout: HTMLElement): ActivityTerrain {
+  const surface = new THREE.Group();
+  const count = id === 'flink' ? 76 : id === 'starrocks' ? 64 : 56;
+  const geometry = id === 'flink'
+    ? new THREE.BoxGeometry(.026, 1, .12)
+    : id === 'starrocks'
+      ? new THREE.CylinderGeometry(.034, .047, 1, 6, 1, false)
+      : new THREE.BoxGeometry(.068, 1, .068);
+  geometry.translate(0, .5, 0);
+  const material = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: color, emissiveIntensity: .8, metalness: .3, roughness: .26, transparent: true, opacity: .9 });
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  const random = randomGenerator(id === 'flink' ? 151 : id === 'starrocks' ? 251 : 351);
+  const up = new THREE.Vector3(0, 1, 0);
+  const baseColor = new THREE.Color(color);
+  const highlight = new THREE.Color(id === 'rustfs' ? '#fff0b8' : '#e9f5ff');
+  const anchors: ActivityTerrain['anchors'] = [];
+  for (let index = 0; index < count; index++) {
+    const y = 1 - index / (count - 1) * 2;
+    const ringRadius = Math.sqrt(Math.max(0, 1 - y * y));
+    const theta = index * Math.PI * (3 - Math.sqrt(5));
+    const normal = new THREE.Vector3(Math.cos(theta) * ringRadius, y, Math.sin(theta) * ringRadius);
+    const quaternion = new THREE.Quaternion().setFromUnitVectors(up, normal);
+    quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(up, random() * Math.PI));
+    anchors.push({ position: normal.clone().multiplyScalar(radius * 1.015), quaternion, phase: random(), current: .012, target: .012 });
+    mesh.setColorAt(index, baseColor.clone().lerp(highlight, .12 + random() * .65));
+  }
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  surface.add(mesh);
+  const pulse = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.3, .009, 6, 128), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+  pulse.rotation.x = Math.PI / 2;
+  surface.add(pulse);
+  return { surface, mesh, anchors, pulse, readout, elapsed: 0, tick: -1 };
+}
+
+function createVisitorSystem(id: string, color: string, glowTexture: THREE.Texture, scene: THREE.Scene): VisitorRuntime {
+  const random = randomGenerator(id === 'flink' ? 451 : id === 'starrocks' ? 551 : 651);
+  const inboundMaterial = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .95, depthWrite: false, blending: THREE.AdditiveBlending });
+  const outboundMaterial = new THREE.MeshBasicMaterial({ color: '#ffd19a', transparent: true, opacity: .95, depthWrite: false, blending: THREE.AdditiveBlending });
+  const inboundGlow = new THREE.SpriteMaterial({ map: glowTexture, color, transparent: true, opacity: .72, depthWrite: false, blending: THREE.AdditiveBlending });
+  const outboundGlow = new THREE.SpriteMaterial({ map: glowTexture, color: '#ff9c72', transparent: true, opacity: .68, depthWrite: false, blending: THREE.AdditiveBlending });
+  const coreGeometry = new THREE.ConeGeometry(.026, .14, 5);
+  const trailSegments = 4;
+  const ships: VisitorShip[] = [];
+  for (let index = 0; index < 28; index++) {
+    const direction = index < 14 ? 'inbound' : 'outbound';
+    const object = new THREE.Group();
+    object.visible = false;
+    object.add(new THREE.Mesh(coreGeometry, direction === 'inbound' ? inboundMaterial : outboundMaterial));
+    const glow = new THREE.Sprite(direction === 'inbound' ? inboundGlow : outboundGlow);
+    glow.scale.setScalar(.36);
+    object.add(glow);
+    scene.add(object);
+    ships.push({
+      direction,
+      object,
+      curve: new THREE.CubicBezierCurve3(new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()),
+      rank: index % 14,
+      offset: random(),
+      angle: random() * Math.PI * 2,
+      distance: 12 + random() * 8,
+      depth: (random() - .5) * 7,
+      bend: (random() - .5) * 5,
+      speed: .075 + random() * .035,
+      trailOffset: index * trailSegments * 2 * 3,
+    });
+  }
+  const trailPositions = new Float32Array(ships.length * trailSegments * 2 * 3);
+  const trailColors = new Float32Array(trailPositions.length);
+  const inboundColor = new THREE.Color(color);
+  const outboundColor = new THREE.Color('#ffae7c');
+  ships.forEach((ship) => {
+    const color = ship.direction === 'inbound' ? inboundColor : outboundColor;
+    for (let segment = 0; segment < trailSegments; segment++) {
+      const strength = 1 - segment / (trailSegments + 1);
+      for (let vertex = 0; vertex < 2; vertex++) {
+        const offset = ship.trailOffset + (segment * 2 + vertex) * 3;
+        trailColors[offset] = color.r * strength;
+        trailColors[offset + 1] = color.g * strength;
+        trailColors[offset + 2] = color.b * strength;
+      }
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3).setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('color', new THREE.BufferAttribute(trailColors, 3));
+  const trails = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .52, depthWrite: false, blending: THREE.AdditiveBlending }));
+  trails.frustumCulled = false;
+  trails.renderOrder = 4;
+  scene.add(trails);
+  return { ships, trails, trailPositions, inboundMaterial, outboundMaterial, inboundGlow, outboundGlow };
+}
+
+function createRouteMaterial(color: string, bidirectional: boolean) {
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
       uColor: { value: new THREE.Color(color) },
       uActive: { value: .5 },
       uStrength: { value: 1 },
+      uBidirectional: { value: bidirectional ? 1 : 0 },
     },
     vertexShader: `
       attribute float aProgress;
@@ -173,12 +317,16 @@ function createRouteMaterial(color: string) {
       uniform vec3 uColor;
       uniform float uActive;
       uniform float uStrength;
+      uniform float uBidirectional;
       varying float vProgress;
       void main() {
         float travel = fract(vProgress * 1.35 - uTime * .19);
         float pulse = pow(max(0.0, 1.0 - abs(travel - .5) * 2.0), 22.0);
+        float reverseTravel = fract(vProgress * 1.35 + uTime * .19);
+        float reversePulse = pow(max(0.0, 1.0 - abs(reverseTravel - .5) * 2.0), 22.0) * uBidirectional;
+        pulse = max(pulse, reversePulse);
         float echo = pow(max(0.0, 1.0 - abs(fract(vProgress * 2.7 - uTime * .11) - .5) * 2.0), 34.0);
-        float alpha = (.11 + uActive * .2 + (pulse + echo * .45) * uStrength) * (.48 + uActive * .52);
+        float alpha = (.08 + uActive * .18 + (pulse + echo * .45) * uStrength) * (.48 + uActive * .52);
         gl_FragColor = vec4(uColor * (1.0 + pulse * 2.8 + echo), alpha);
       }
     `,
@@ -188,10 +336,12 @@ function createRouteMaterial(color: string) {
   });
 }
 
-export default function SolarSystemScene({ services, metrics, routes, selectedId, paused, resetSignal, onSelect, onHome }: SolarSystemSceneProps) {
+export default function SolarSystemScene({ services, metrics, routes, activities, traffic, selectedId, paused, resetSignal, onSelect, onHome }: SolarSystemSceneProps) {
   const host = useRef<HTMLDivElement>(null);
   const servicesRef = useRef(services);
   const routesRef = useRef(routes);
+  const activitiesRef = useRef(activities);
+  const trafficRef = useRef(traffic);
   const selectedRef = useRef(selectedId);
   const pausedRef = useRef(paused);
   const resetRef = useRef(resetSignal);
@@ -202,6 +352,8 @@ export default function SolarSystemScene({ services, metrics, routes, selectedId
   const routeLayout = routes.map((route) => route.id).join('|');
   servicesRef.current = services;
   routesRef.current = routes;
+  activitiesRef.current = activities;
+  trafficRef.current = traffic;
   selectedRef.current = selectedId;
   pausedRef.current = paused;
   resetRef.current = resetSignal;
@@ -381,11 +533,18 @@ export default function SolarSystemScene({ services, metrics, routes, selectedId
       name.textContent = service.name;
       const health = document.createElement('small');
       health.className = 'planet-health';
-      label.append(name, health);
+      const activityReadout = document.createElement('small');
+      activityReadout.className = 'planet-activity';
+      const trafficReadout = document.createElement('small');
+      trafficReadout.className = 'planet-visitors';
+      label.append(name, health, activityReadout, trafficReadout);
       label.addEventListener('click', () => onSelectRef.current(service.id));
       const labelObject = new CSS2DObject(label);
       labelObject.position.set(0, -planetRadius - .48, 0);
       group.add(labelObject);
+      const activity = createActivityTerrain(service.id, color, planetRadius, activityReadout);
+      group.add(activity.surface);
+      const visitors = createVisitorSystem(service.id, color, glowTexture, scene);
 
       const runtime: PlanetRuntime = {
         id: service.id,
@@ -406,6 +565,9 @@ export default function SolarSystemScene({ services, metrics, routes, selectedId
         orbitOpacity,
         selectionRing,
         selectionMaterial,
+        activity,
+        visitors,
+        trafficReadout,
         satellites: [],
       };
 
@@ -440,37 +602,41 @@ export default function SolarSystemScene({ services, metrics, routes, selectedId
     });
 
     const routeRuntimes: RouteRuntime[] = [];
-    const packetGeometry = new THREE.SphereGeometry(.042, 12, 12);
+    const packetGeometry = new THREE.SphereGeometry(.034, 10, 10);
     routesRef.current.forEach((route, routeIndex) => {
       const source = planets.find((planet) => planet.id === route.source);
       const target = planets.find((planet) => planet.id === route.target);
       if (!source || !target) return;
       const curve = new THREE.CubicBezierCurve3(new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3());
-      const segments = 80;
+      const segments = 96;
       const positions = new Float32Array((segments + 1) * 3);
       const progress = new Float32Array(segments + 1);
       for (let index = 0; index <= segments; index++) progress[index] = index / segments;
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
       geometry.setAttribute('aProgress', new THREE.BufferAttribute(progress, 1));
-      const material = createRouteMaterial(planetColors[route.target] ?? '#75cfff');
+      const routeTint = route.kind === 'lakehouse' ? '#b79aff' : planetColors[route.target] ?? '#75cfff';
+      const material = createRouteMaterial(routeTint, route.bidirectional);
       const line = new THREE.Line(geometry, material);
       line.frustumCulled = false;
       line.renderOrder = 3;
       scene.add(line);
       const packetMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-      const glowMaterial = new THREE.SpriteMaterial({ map: glowTexture, color: planetColors[route.target] ?? '#75cfff', transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending });
-      const packets = Array.from({ length: 4 }, (_, packetIndex) => {
+      const reversePacketMaterial = new THREE.MeshBasicMaterial({ color: '#ffd38c' });
+      const glowMaterial = new THREE.SpriteMaterial({ map: glowTexture, color: routeTint, transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending });
+      const reverseGlowMaterial = new THREE.SpriteMaterial({ map: glowTexture, color: '#ffb65e', transparent: true, opacity: .85, depthWrite: false, blending: THREE.AdditiveBlending });
+      const packets = Array.from({ length: 28 }, (_, packetIndex) => {
         const packet = new THREE.Group();
-        packet.userData.offset = packetIndex / 4 + routeIndex * .13;
-        packet.add(new THREE.Mesh(packetGeometry, packetMaterial));
-        const glow = new THREE.Sprite(glowMaterial);
-        glow.scale.setScalar(.48);
+        const reverse = route.bidirectional && packetIndex % 2 === 1;
+        packet.userData.offset = packetIndex / 28 + routeIndex * .13;
+        packet.add(new THREE.Mesh(packetGeometry, reverse ? reversePacketMaterial : packetMaterial));
+        const glow = new THREE.Sprite(reverse ? reverseGlowMaterial : glowMaterial);
+        glow.scale.setScalar(.34);
         packet.add(glow);
         scene.add(packet);
         return packet;
       });
-      routeRuntimes.push({ id: route.id, source, target, curve, line, positions, packets, packetMaterial, glowMaterial, active: .5, signature: '' });
+      routeRuntimes.push({ id: route.id, source, target, curve, line, positions, packets, packetMaterial, reversePacketMaterial, glowMaterial, reverseGlowMaterial, density: 4, active: .5, signature: '' });
     });
 
     const tooltip = document.createElement('div');
@@ -615,6 +781,81 @@ export default function SolarSystemScene({ services, metrics, routes, selectedId
     const currentTarget = new THREE.Vector3();
     const relative = new THREE.Vector3();
     const routeColor = new THREE.Color();
+    const activityMatrix = new THREE.Matrix4();
+    const visitorRight = new THREE.Vector3();
+    const visitorUp = new THREE.Vector3();
+    const visitorForward = new THREE.Vector3();
+    const visitorStart = new THREE.Vector3();
+    const visitorEnd = new THREE.Vector3();
+    const visitorRadial = new THREE.Vector3();
+    const visitorControl = new THREE.Vector3();
+    const visitorTangent = new THREE.Vector3();
+    const visitorPointA = new THREE.Vector3();
+    const visitorPointB = new THREE.Vector3();
+    const visitorAxis = new THREE.Vector3(0, 1, 0);
+    const updateVisitors = (planet: PlanetRuntime, selected: string | null) => {
+      const traffic = trafficRef.current.find((item) => item.id === planet.id);
+      const inboundVisits = traffic?.inboundVisits ?? 0;
+      const outboundVisits = traffic?.outboundVisits ?? 0;
+      const trafficText = `EXT ↓${inboundVisits} ↑${outboundVisits} · NON-SYSTEM`;
+      if (planet.trafficReadout.textContent !== trafficText) planet.trafficReadout.textContent = trafficText;
+      const isSelected = selected === planet.id;
+      const dimmed = Boolean(selected && !isSelected);
+      planet.visitors.inboundMaterial.opacity = dimmed ? 0 : .95;
+      planet.visitors.outboundMaterial.opacity = dimmed ? 0 : .95;
+      planet.visitors.inboundGlow.opacity = dimmed ? 0 : .72;
+      planet.visitors.outboundGlow.opacity = dimmed ? 0 : .68;
+      planet.visitors.trails.material.opacity = selected ? (isSelected ? .62 : 0) : .48;
+      planet.visitors.trails.visible = inboundVisits + outboundVisits > 0 && !dimmed;
+      camera.updateMatrixWorld();
+      visitorRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+      visitorUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+      camera.getWorldDirection(visitorForward);
+      planet.visitors.ships.forEach((ship) => {
+        const visits = ship.direction === 'inbound' ? inboundVisits : outboundVisits;
+        const active = ship.rank < visits && !dimmed;
+        ship.object.visible = active;
+        if (!active) {
+          for (let segment = 0; segment < 4; segment++) {
+            for (let vertex = 0; vertex < 2; vertex++) {
+              const offset = ship.trailOffset + (segment * 2 + vertex) * 3;
+              planet.group.position.toArray(planet.visitors.trailPositions, offset);
+            }
+          }
+          return;
+        }
+        visitorStart.copy(planet.group.position)
+          .addScaledVector(visitorRight, Math.cos(ship.angle) * ship.distance)
+          .addScaledVector(visitorUp, Math.sin(ship.angle) * ship.distance * .78)
+          .addScaledVector(visitorForward, ship.depth);
+        visitorRadial.subVectors(visitorStart, planet.group.position).normalize();
+        visitorEnd.copy(planet.group.position).addScaledVector(visitorRadial, planet.planetRadius * planet.group.scale.x * 1.18);
+        ship.curve.v0.copy(visitorStart);
+        visitorControl.copy(visitorStart).lerp(visitorEnd, .32).addScaledVector(visitorUp, ship.bend);
+        ship.curve.v1.copy(visitorControl);
+        visitorControl.copy(visitorStart).lerp(visitorEnd, .72).addScaledVector(visitorRight, -ship.bend * .42);
+        ship.curve.v2.copy(visitorControl);
+        ship.curve.v3.copy(visitorEnd);
+        const cycle = (flowTime * ship.speed + ship.offset) % 1;
+        const progress = ship.direction === 'inbound' ? cycle : 1 - cycle;
+        ship.curve.getPoint(progress, ship.object.position);
+        ship.curve.getTangent(progress, visitorTangent).normalize();
+        if (ship.direction === 'outbound') visitorTangent.negate();
+        ship.object.quaternion.setFromUnitVectors(visitorAxis, visitorTangent);
+        const fade = Math.pow(Math.sin(Math.PI * cycle), .42);
+        ship.object.scale.setScalar((.58 + cycle * .62) * fade * (isSelected ? 1.15 : 1));
+        for (let segment = 0; segment < 4; segment++) {
+          const trailDirection = ship.direction === 'inbound' ? -1 : 1;
+          const progressA = THREE.MathUtils.clamp(progress + trailDirection * segment * .014, 0, 1);
+          const progressB = THREE.MathUtils.clamp(progress + trailDirection * (segment + 1) * .014, 0, 1);
+          ship.curve.getPoint(progressA, visitorPointA);
+          ship.curve.getPoint(progressB, visitorPointB);
+          visitorPointA.toArray(planet.visitors.trailPositions, ship.trailOffset + segment * 6);
+          visitorPointB.toArray(planet.visitors.trailPositions, ship.trailOffset + segment * 6 + 3);
+        }
+      });
+      planet.visitors.trails.geometry.attributes.position.needsUpdate = true;
+    };
     const animate = (now: number) => {
       const delta = Math.min(.05, (now - previous) / 1000);
       previous = now;
@@ -662,8 +903,43 @@ export default function SolarSystemScene({ services, metrics, routes, selectedId
         planet.angle = planet.angleOffset + orbitTime * planet.speed;
         planet.group.position.set(Math.cos(planet.angle) * planet.radius, Math.sin(planet.angle * 1.4 + index) * .22, Math.sin(planet.angle) * planet.radius * .58);
         planet.group.scale.setScalar(1 + planet.focus * .24 + planet.hover * .055);
-        if (motionRunning) planet.sphere.rotation.y += delta * (.16 + index * .035);
+        if (motionRunning) {
+          planet.sphere.rotation.y += delta * (.16 + index * .035);
+          planet.activity.elapsed += delta;
+        }
+        planet.activity.surface.rotation.y = planet.sphere.rotation.y;
         const dimmed = selected && !isSelected;
+        const activity = activitiesRef.current.find((item) => item.id === planet.id);
+        const activityCount = activity?.count ?? 0;
+        const activityIntensity = activity?.intensity ?? 0;
+        const activityTick = Math.floor(planet.activity.elapsed);
+        const firstActivityTick = planet.activity.tick < 0;
+        if (activityTick !== planet.activity.tick) {
+          planet.activity.tick = activityTick;
+          const activeRatio = activityCount ? Math.min(1, .22 + Math.log2(activityCount + 1) * .19) : 0;
+          planet.activity.anchors.forEach((anchor, anchorIndex) => {
+            const noise = .5 + Math.sin((activityTick + 1) * 17.13 + anchorIndex * 91.7 + activityCount * 3.1) * .5;
+            const gate = .5 + Math.sin(anchorIndex * 43.2 + activityCount * 11.7) * .5;
+            anchor.target = gate < activeRatio
+              ? planet.planetRadius * (.045 + Math.pow(noise, 1.45) * (.14 + activityIntensity * .68))
+              : .008;
+          });
+        }
+        const activityText = activityCount ? `${activityCount} ${activity?.label ?? ''} · 1S MORPH` : '等待活动 · QUIET SURFACE';
+        if (planet.activity.readout.textContent !== activityText) planet.activity.readout.textContent = activityText;
+        planet.activity.mesh.visible = activityCount > 0;
+        planet.activity.mesh.material.opacity = dimmed ? .04 : .38 + activityIntensity * .56;
+        planet.activity.mesh.material.emissiveIntensity = .22 + activityIntensity * .5;
+        planet.activity.anchors.forEach((anchor, anchorIndex) => {
+          anchor.current = reduceEffects || firstActivityTick ? anchor.target : THREE.MathUtils.damp(anchor.current, anchor.target, 4.2, motionRunning ? delta : 0);
+          activityMatrix.compose(anchor.position, anchor.quaternion, tempVector.set(1, anchor.current, 1));
+          planet.activity.mesh.setMatrixAt(anchorIndex, activityMatrix);
+        });
+        planet.activity.mesh.instanceMatrix.needsUpdate = true;
+        const pulsePhase = planet.activity.elapsed % 1;
+        planet.activity.pulse.visible = activityCount > 0;
+        planet.activity.pulse.scale.setScalar(1 + pulsePhase * .18);
+        planet.activity.pulse.material.opacity = dimmed ? 0 : (1 - pulsePhase) * activityIntensity * .3;
         planet.sphere.material.opacity = dimmed ? .09 : 1;
         planet.sphere.material.emissiveIntensity = .16 + planet.hover * .65 + planet.focus * .28;
         planet.atmosphere.material.opacity = dimmed ? .025 : .13 + planet.hover * .2 + planet.focus * .14;
@@ -676,6 +952,7 @@ export default function SolarSystemScene({ services, metrics, routes, selectedId
         planet.selectionMaterial.opacity = planet.focus * (.58 + Math.sin(flowTime * 2.4) * .14);
         planet.selectionRing.quaternion.copy(camera.quaternion);
         planet.selectionRing.rotateZ(flowTime * .16);
+        updateVisitors(planet, selected);
         planet.satellites.forEach((satellite, nodeIndex) => {
           satellite.pivot.rotation.y = satellite.offset + flowTime * satellite.speed;
           satellite.orbitMaterial.opacity = isSelected ? .48 : .09;
@@ -694,16 +971,22 @@ export default function SolarSystemScene({ services, metrics, routes, selectedId
           route.packets.forEach((packet) => { packet.visible = false; });
           return;
         }
-        route.line.visible = true;
+        const flowing = latest.status === 'running' && latest.throughput > 0;
+        route.line.visible = flowing;
+        if (!flowing) {
+          route.packets.forEach((packet) => { packet.visible = false; });
+          return;
+        }
         const signature = `${latest.status}:${latest.throughput}`;
         if (signature !== route.signature) {
           route.signature = signature;
-          const color = latest.status === 'failed' ? '#ff5f78' : latest.status === 'paused' ? '#d5a155' : planetColors[latest.target] ?? '#75cfff';
+          const color = latest.kind === 'lakehouse' ? '#b79aff' : planetColors[latest.target] ?? '#75cfff';
           routeColor.set(color);
+          route.density = Math.max(2, Math.min(route.packets.length, Math.round(Math.log10(latest.throughput + 1) * 5.2)));
           route.line.material.uniforms.uColor.value.copy(routeColor);
-          route.line.material.uniforms.uStrength.value = latest.status === 'running' ? .7 + Math.min(1.1, Math.log10(latest.throughput + 1) * .18) : .22;
+          route.line.material.uniforms.uStrength.value = .55 + Math.min(1.15, Math.log10(latest.throughput + 1) * .2);
           route.glowMaterial.color.copy(routeColor);
-          route.packetMaterial.color.copy(routeColor).multiplyScalar(1.5);
+          route.packetMaterial.color.copy(routeColor).multiplyScalar(1.6);
         }
         const isActive = selected === route.source.id || selected === route.target.id;
         const targetActive = selected ? (isActive ? 1 : .04) : .58;
@@ -732,11 +1015,16 @@ export default function SolarSystemScene({ services, metrics, routes, selectedId
           route.positions[index * 3 + 2] = tempVectorC.z;
         }
         route.line.geometry.attributes.position.needsUpdate = true;
-        route.packets.forEach((packet) => {
-          packet.visible = latest.status === 'running' && route.active > .08;
-          const progress = (flowTime * .095 + Number(packet.userData.offset)) % 1;
+        const packetSpeed = .045 + Math.min(.12, Math.log10(latest.throughput + 1) * .018);
+        route.packets.forEach((packet, packetIndex) => {
+          packet.visible = packetIndex < route.density && route.active > .08;
+          if (!packet.visible) return;
+          const direction = latest.bidirectional && packetIndex % 2 === 1 ? -1 : 1;
+          const offset = packetIndex / route.density + Number(packet.userData.offset) % .13;
+          const progress = ((offset + flowTime * packetSpeed * direction) % 1 + 1) % 1;
           route.curve.getPoint(progress, packet.position);
-          packet.scale.setScalar(.65 + route.active * .55);
+          const endpointFade = Math.min(1, progress * 12, (1 - progress) * 12);
+          packet.scale.setScalar((.65 + route.active * .55) * endpointFade);
         });
       });
 
@@ -806,5 +1094,5 @@ export default function SolarSystemScene({ services, metrics, routes, selectedId
     };
   }, [serviceLayout, routeLayout]);
 
-  return <div className="solar-webgl" ref={host} tabIndex={0} aria-label="太阳系交互区：数字键 1 至 3 聚焦行星，0 返回全景">{error && <SolarSystemFallback services={services} metrics={metrics} selectedId={selectedId} onSelect={onSelect} onHome={onHome} />}</div>;
+  return <div className="solar-webgl" ref={host} tabIndex={0} aria-label="太阳系交互区：数字键 1 至 3 聚焦行星，0 返回全景">{error && <SolarSystemFallback services={services} metrics={metrics} activities={activities} traffic={traffic} selectedId={selectedId} onSelect={onSelect} onHome={onHome} />}</div>;
 }

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowRight, ArrowUpRight, CirclePause, CirclePlay, Expand, GitBranch, Minimize, Network, Orbit, Plus, Radio, RotateCcw, Sparkles, Sun } from 'lucide-react';
 import type { PageKey, Snapshot } from '../../types';
-import { getRelatedPipelines, getRuntimeClusters, getSolarRoutes } from '../../resources';
+import { getExternalTraffic, getPlanetActivities, getRelatedPipelines, getRuntimeClusters, getSolarRoutes } from '../../resources';
 import { AreaChart } from '../../components/Charts';
 import SolarSystemFallback from './SolarSystemFallback';
 import ClusterInspector from './ClusterInspector';
@@ -27,6 +27,9 @@ function SectionTitle({ eyebrow, title, children }: { eyebrow: string; title: st
 export default function HeliosOverview({ snapshot, onCreate, onNavigate }: { snapshot: Snapshot; onCreate: () => void; onNavigate: (page: PageKey) => void }) {
   const clusters = useMemo(() => getRuntimeClusters(snapshot.services), [snapshot.services]);
   const solarRoutes = useMemo(() => getSolarRoutes(snapshot.pipelines, clusters), [snapshot.pipelines, clusters]);
+  const planetActivities = useMemo(() => getPlanetActivities(snapshot.pipelines, clusters), [snapshot.pipelines, clusters]);
+  const externalTraffic = useMemo(() => getExternalTraffic(snapshot.pipelines, clusters, snapshot.events), [snapshot.pipelines, clusters, snapshot.events]);
+  const activeRoutes = solarRoutes.filter((route) => route.status === 'running' && route.throughput > 0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [resetSignal, setResetSignal] = useState(0);
@@ -105,12 +108,12 @@ export default function HeliosOverview({ snapshot, onCreate, onNavigate }: { sna
           <div className="solar-telemetry-primary"><span>LAKE CORE / INGEST</span><strong>{snapshot.metrics[0]?.value ?? '—'}<small>{snapshot.metrics[0]?.unit}</small></strong><b>{snapshot.metrics[0]?.delta}<i>实时摄取吞吐</i></b></div>
           <div className="solar-telemetry-grid">{snapshot.metrics.slice(1, 4).map((metric) => <div key={metric.id}><span>{metric.label}</span><strong>{metric.value}<small>{metric.unit}</small></strong></div>)}</div>
         </div>
-        {!compact && <Suspense fallback={<div className="solar-loading"><Sparkles size={26} /><strong>正在校准星系轨道</strong><span>构建行星与节点卫星…</span></div>}><SolarSystemScene services={clusters} metrics={snapshot.metrics} routes={solarRoutes} selectedId={selected?.id ?? null} paused={paused} resetSignal={resetSignal} onSelect={setSelectedId} onHome={resetView} /></Suspense>}
-        {compact && <SolarSystemFallback services={clusters} metrics={snapshot.metrics} selectedId={selected?.id ?? null} onSelect={setSelectedId} onHome={resetView} />}
+        {!compact && <Suspense fallback={<div className="solar-loading"><Sparkles size={26} /><strong>正在校准星系轨道</strong><span>构建行星与节点卫星…</span></div>}><SolarSystemScene services={clusters} metrics={snapshot.metrics} routes={solarRoutes} activities={planetActivities} traffic={externalTraffic} selectedId={selected?.id ?? null} paused={paused} resetSignal={resetSignal} onSelect={setSelectedId} onHome={resetView} /></Suspense>}
+        {compact && <SolarSystemFallback services={clusters} metrics={snapshot.metrics} activities={planetActivities} traffic={externalTraffic} selectedId={selected?.id ?? null} onSelect={setSelectedId} onHome={resetView} />}
         {selected && <div className="solar-focus-chip"><span><i />TARGET LOCKED</span><strong>{selected.name}</strong><small>再次点击其他行星可直接切换轨道</small></div>}
         {selected && <ClusterInspector service={selected} pipelines={getRelatedPipelines(selected, snapshot.pipelines)} onClose={resetView} onNavigate={onNavigate} />}
         {paused && <div className="solar-motion-badge"><CirclePause size={12} />视觉运动已暂停 · 遥测仍在更新</div>}
-        <div className="solar-flow-legend"><span><i />DATA STREAM</span><strong>{formatNumber(solarRoutes.reduce((sum, route) => sum + route.throughput, 0))} <small>evt/s</small></strong><b>{solarRoutes.length} 条集群间逻辑通路</b></div>
+        <div className="solar-flow-legend"><span><i />LIVING DATA TOPOLOGY</span><strong>{formatNumber(activeRoutes.find((route) => route.id === 'flink-rustfs')?.throughput ?? 0)} <small>evt/s</small></strong><b>{activeRoutes.length} 条活跃通路 · 光点密度 = 吞吐</b><small>1s ACTIVITY MORPH · 表面柱群为演示活动</small><small>EXTERNAL VISITORS · 外部访客当量 / 排除系统间 I/O</small></div>
         <div className="solar-legend"><button className={cx('core', !selectedId && 'active')} onClick={resetView} aria-label="返回太阳系全景"><Sun size={13} /><span>太阳</span><kbd>0</kbd></button>{clusters.map((service, index) => <button key={service.id} className={cx(selectedId === service.id && 'active', service.id)} onClick={() => setSelectedId(service.id)}><i /><span>{service.name.replace('Apache ', '')}</span><kbd>{index + 1}</kbd></button>)}</div>
         <div className="solar-hint">{compact ? '点击行星聚焦 · 点击太阳返回' : selected ? '← → 切换行星 · 点击太阳或按 0 返回全景' : '拖拽环绕 · 滚轮缩放 · 1–3 聚焦行星 · 0 返回'}</div>
       </div>
