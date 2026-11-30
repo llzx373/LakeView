@@ -1,4 +1,4 @@
-import type { EventItem, Pipeline, PipelineStatus, Service } from './types';
+import type { Pipeline, PipelineStatus, Service } from './types';
 
 const clusterOrder = ['flink', 'starrocks', 'rustfs'];
 
@@ -28,11 +28,11 @@ export interface PlanetTraffic {
   id: string;
   inboundThroughput: number;
   outboundThroughput: number;
-  inboundVisits: number;
-  outboundVisits: number;
+  inboundShips: number;
+  outboundShips: number;
 }
 
-const endpointCluster = (endpoint: string) => {
+export const getEndpointCluster = (endpoint: string) => {
   const value = endpoint.toLowerCase();
   if (value.includes('starrocks')) return 'starrocks';
   if (value.includes('rustfs') || value.includes('iceberg')) return 'rustfs';
@@ -40,25 +40,24 @@ const endpointCluster = (endpoint: string) => {
   return null;
 };
 
-const visitCount = (throughput: number) => throughput > 0 ? Math.max(1, Math.min(14, Math.round(Math.log10(throughput + 1) * 2.6))) : 0;
+const shipDensity = (throughput: number) => throughput > 0 ? Math.max(1, Math.min(8, Math.round(Math.log10(throughput + 1) * 1.8))) : 0;
 
-export function getExternalTraffic(pipelines: Pipeline[], services: Service[], events: EventItem[]): PlanetTraffic[] {
+export function getExternalTraffic(pipelines: Pipeline[], services: Service[]): PlanetTraffic[] {
   return services.filter(isRuntimeCluster).map((service) => {
-    const running = pipelines.filter(isRunning);
-    const inbound = running.filter((pipeline) => {
-      if (endpointCluster(pipeline.source)) return false;
-      return service.id === 'flink' || endpointCluster(pipeline.target) === service.id;
+    let inboundThroughput = 0;
+    let outboundThroughput = 0;
+    pipelines.filter(isRunning).forEach((pipeline) => {
+      const source = getEndpointCluster(pipeline.source);
+      const target = getEndpointCluster(pipeline.target);
+      if (service.id === 'flink' && !source) inboundThroughput += pipeline.throughput;
+      if (source === service.id && !target) outboundThroughput += pipeline.throughput;
     });
-    const outbound = running.filter((pipeline) => endpointCluster(pipeline.source) === service.id && !endpointCluster(pipeline.target));
-    const queryVisitors = service.id === 'starrocks' ? Math.min(14, events.filter((event) => event.type === 'query').length) : 0;
-    const inboundThroughput = totalThroughput(inbound);
-    const outboundThroughput = totalThroughput(outbound);
     return {
       id: service.id,
       inboundThroughput,
       outboundThroughput,
-      inboundVisits: visitCount(inboundThroughput),
-      outboundVisits: Math.min(14, visitCount(outboundThroughput) + queryVisitors),
+      inboundShips: shipDensity(inboundThroughput),
+      outboundShips: shipDensity(outboundThroughput),
     };
   });
 }
@@ -69,76 +68,38 @@ export interface SolarRoute {
   target: string;
   label: string;
   kind: 'ingest' | 'lakehouse';
-  bidirectional: boolean;
   pipelineIds: string[];
   throughput: number;
   latency: number;
   status: PipelineStatus;
 }
 
-export interface PlanetActivity {
-  id: string;
-  label: string;
-  count: number;
-  throughput: number;
-  intensity: number;
-}
-
 const isRunning = (pipeline: Pipeline) => pipeline.status === 'running' && pipeline.throughput > 0;
 const totalThroughput = (pipelines: Pipeline[]) => pipelines.reduce((sum, pipeline) => sum + (isRunning(pipeline) ? pipeline.throughput : 0), 0);
 
-export function getPlanetActivities(pipelines: Pipeline[], services: Service[]): PlanetActivity[] {
-  return services.filter(isRuntimeCluster).map((service) => {
-    const running = getRelatedPipelines(service, pipelines).filter(isRunning);
-    const throughput = totalThroughput(running);
-    const lakeIO = service.id === 'rustfs' && running.length > 0 && pipelines.some((pipeline) => pipeline.target.toLowerCase().includes('starrocks') && isRunning(pipeline));
-    const count = running.length + (lakeIO ? pipelines.filter((pipeline) => pipeline.target.toLowerCase().includes('starrocks') && isRunning(pipeline)).length : 0);
-    return {
-      id: service.id,
-      label: service.id === 'flink' ? '传输任务' : service.id === 'starrocks' ? 'SQL 活动' : '文件读写',
-      count,
-      throughput,
-      intensity: count ? Math.max(.18, Math.min(1, Math.log10(throughput + 1) / 5)) : 0,
-    };
-  });
-}
-
 export function getSolarRoutes(pipelines: Pipeline[], services: Service[]): SolarRoute[] {
   const clusters = new Set(services.filter(isRuntimeCluster).map((service) => service.id));
-  if (!['flink', 'starrocks', 'rustfs'].every((id) => clusters.has(id))) return [];
-  const lakePipelines = pipelines.filter((pipeline) => pipeline.target.toLowerCase().includes('iceberg'));
-  const queryPipelines = pipelines.filter((pipeline) => pipeline.target.toLowerCase().includes('starrocks'));
-  const routes: SolarRoute[] = [];
-  if (lakePipelines.length) {
-    routes.push({
-      id: 'flink-rustfs',
-      source: 'flink',
-      target: 'rustfs',
-      label: '实时入湖',
-      kind: 'ingest',
-      bidirectional: false,
-      pipelineIds: lakePipelines.map((pipeline) => pipeline.id),
-      throughput: totalThroughput(lakePipelines),
-      latency: Math.max(...lakePipelines.map((pipeline) => pipeline.latency)),
-      status: lakePipelines.some((pipeline) => pipeline.status === 'failed') ? 'failed' : lakePipelines.some(isRunning) ? 'running' : 'paused',
-    });
-  }
-  if (queryPipelines.length && lakePipelines.length) {
-    const active = queryPipelines.some(isRunning) && lakePipelines.some(isRunning);
-    routes.push({
-      id: 'starrocks-rustfs',
-      source: 'starrocks',
-      target: 'rustfs',
-      label: 'SQL 湖仓读写',
-      kind: 'lakehouse',
-      bidirectional: true,
-      pipelineIds: [...queryPipelines, ...lakePipelines].map((pipeline) => pipeline.id),
-      throughput: active ? Math.min(totalThroughput(queryPipelines), totalThroughput(lakePipelines)) : 0,
-      latency: Math.max(...queryPipelines.map((pipeline) => pipeline.latency), ...lakePipelines.map((pipeline) => pipeline.latency)),
-      status: queryPipelines.some((pipeline) => pipeline.status === 'failed') || lakePipelines.some((pipeline) => pipeline.status === 'failed') ? 'failed' : active ? 'running' : 'paused',
-    });
-  }
-  return routes;
+  const routes = new Map<string, { source: string; target: string; pipelines: Pipeline[] }>();
+  pipelines.forEach((pipeline) => {
+    const target = getEndpointCluster(pipeline.target);
+    const source = getEndpointCluster(pipeline.source) ?? 'flink';
+    if (!target || source === target || !clusters.has(source) || !clusters.has(target)) return;
+    const id = `${source}-${target}`;
+    const route = routes.get(id) ?? { source, target, pipelines: [] };
+    route.pipelines.push(pipeline);
+    routes.set(id, route);
+  });
+  return Array.from(routes, ([id, route]) => ({
+    id,
+    source: route.source,
+    target: route.target,
+    label: route.target === 'rustfs' ? '实时入湖' : route.target === 'starrocks' ? '实时入仓' : '湖仓读取',
+    kind: route.target === 'rustfs' ? 'ingest' : 'lakehouse',
+    pipelineIds: route.pipelines.map((pipeline) => pipeline.id),
+    throughput: totalThroughput(route.pipelines),
+    latency: Math.max(0, ...route.pipelines.map((pipeline) => pipeline.latency)),
+    status: route.pipelines.some((pipeline) => pipeline.status === 'failed') ? 'failed' : route.pipelines.some(isRunning) ? 'running' : 'paused',
+  }));
 }
 
 export interface ClusterNode {

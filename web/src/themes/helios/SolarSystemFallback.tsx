@@ -1,38 +1,51 @@
-import { Box, Waves, Zap } from 'lucide-react';
-import type { Metric, Service } from '../../types';
-import type { PlanetActivity, PlanetTraffic } from '../../resources';
+import { TriangleAlert } from 'lucide-react';
+import type { Service } from '../../types';
+import type { PlanetTraffic } from '../../resources';
+import { getClusterNodes } from '../../resources';
+import type { OperationalAlert, PlanetTelemetry } from '../../telemetry';
+import { formatEventRate, getServiceLoad } from '../../telemetry';
+import PlanetTelemetryRing from '../../components/PlanetTelemetryRing';
 import { cx } from '../../utils';
 
-const positions = [
-  { left: '13%', top: '22%' },
-  { right: '11%', top: '20%' },
-  { left: '16%', bottom: '12%' },
-];
+interface SolarSystemFallbackProps {
+  services: Service[];
+  ingestThroughput: number;
+  telemetry: PlanetTelemetry[];
+  telemetryScale: number;
+  windowSeconds: number;
+  traffic: PlanetTraffic[];
+  alerts: OperationalAlert[];
+  selectedId: string | null;
+  paused: boolean;
+  onSelect: (id: string) => void;
+  onHome: () => void;
+}
 
-const identities = {
-  flink: { className: 'flink', icon: Waves },
-  starrocks: { className: 'starrocks', icon: Zap },
-  rustfs: { className: 'rustfs', icon: Box },
-};
-
-export default function SolarSystemFallback({ services, metrics, activities, traffic, selectedId, onSelect, onHome }: { services: Service[]; metrics: Metric[]; activities: PlanetActivity[]; traffic: PlanetTraffic[]; selectedId: string | null; onSelect: (id: string) => void; onHome: () => void }) {
-  return <div className="solar-fallback" aria-label="二维太阳系集群视图">
+export default function SolarSystemFallback({ services, ingestThroughput, telemetry, telemetryScale, windowSeconds, traffic, alerts, selectedId, paused, onSelect, onHome }: SolarSystemFallbackProps) {
+  const healthy = services.filter((service) => service.status === 'healthy').length;
+  return <div className={cx('solar-fallback', paused && 'is-paused')} aria-label="二维太阳系集群视图">
     <div className="fallback-orbit orbit-one" /><div className="fallback-orbit orbit-two" /><div className="fallback-orbit orbit-three" />
-    <button className="fallback-core" onClick={onHome} aria-label="点击太阳返回太阳系全景">
+    <button className="fallback-core" onClick={onHome} aria-label="返回太阳系全景">
       <span>LAKE CORE</span>
-      <strong>{metrics[0]?.value ?? '—'}<small>{metrics[0]?.unit}</small></strong>
-      <div>{metrics.slice(1, 4).map((metric) => <span key={metric.id}><small>{metric.label}</small><b>{metric.value} {metric.unit}</b></span>)}</div>
+      <strong>{formatEventRate(ingestThroughput, false)}<small>evt/s</small></strong>
+      <div><span><small>集群健康</small><b>{healthy}/{services.length}</b></span><span><small>活动异常</small><b className={alerts.length ? 'has-alerts' : ''}>{alerts.length}</b></span><span><small>在线节点</small><b>{services.reduce((sum, service) => sum + service.healthyNodes, 0)}/{services.reduce((sum, service) => sum + service.nodes, 0)}</b></span></div>
     </button>
-    {services.map((service, index) => {
-      const identity = identities[service.id as keyof typeof identities] ?? identities.flink;
-      const activity = activities.find((item) => item.id === service.id);
-      const visitors = traffic.find((item) => item.id === service.id);
-      const Icon = identity.icon;
-      return <button key={service.id} style={positions[index % positions.length]} className={cx('fallback-planet', identity.className, selectedId === service.id && 'selected')} onClick={() => onSelect(service.id)} aria-label={`展开 ${service.name} 集群`}>
-        <span className="fallback-planet-sphere"><Icon size={22} /><span className="fallback-activity-bars" aria-hidden="true">{Array.from({ length: 5 }, (_, bar) => <i key={bar} style={{ height: `${18 + (activity?.intensity ?? 0) * (28 + (bar % 3) * 18)}%`, animationDelay: `${bar * -.2}s` }} />)}</span></span>
-        <span><strong>{service.name}</strong><small>{service.healthyNodes} / {service.nodes} 节点在线</small><small>{activity?.count ?? 0} {activity?.label ?? '活动'} · 1s</small><small>外部访客 ↓{visitors?.inboundVisits ?? 0} ↑{visitors?.outboundVisits ?? 0}</small></span>
-        <i className={service.status} />
-      </button>;
-    })}
+    <div className="fallback-planets">
+      {services.map((service) => {
+        const current = telemetry.find((item) => item.id === service.id);
+        const visitors = traffic.find((item) => item.id === service.id);
+        const serviceAlerts = alerts.filter((alert) => alert.serviceIds.includes(service.id));
+        const load = getServiceLoad(service);
+        if (!current) return null;
+        const externalRate = (visitors?.inboundThroughput ?? 0) + (visitors?.outboundThroughput ?? 0);
+        return <button key={service.id} className={cx('fallback-planet', service.id, selectedId === service.id && 'selected', serviceAlerts.length > 0 && 'has-alert')} style={{ '--load-color': load.color } as React.CSSProperties} onClick={() => onSelect(service.id)} aria-label={`展开 ${service.name}，${load.label}，${serviceAlerts.length} 个活动异常`}>
+          <span className="fallback-planet-visual">
+            <span className="fallback-satellites" aria-hidden="true">{getClusterNodes(service).map((node, index, nodes) => <i key={node.id} className={cx(!node.online && 'offline')} style={{ '--node-angle': `${index / Math.max(1, nodes.length) * 360}deg` } as React.CSSProperties} />)}</span>
+            <PlanetTelemetryRing service={service} telemetry={current} scaleMax={telemetryScale} windowSeconds={windowSeconds} alertCount={serviceAlerts.length} compact />
+          </span>
+          <span className="fallback-planet-copy"><strong>{service.name}</strong><small>{service.healthyNodes}/{service.nodes} 节点 · {service.status.toUpperCase()}</small><b>{load.label}</b><small><i className="read-dot" />R {formatEventRate(current.read)}</small><small><i className="write-dot" />W {formatEventRate(current.write)}</small><small>{externalRate > 0 ? `EXT ↓${formatEventRate(visitors?.inboundThroughput ?? 0, false)} ↑${formatEventRate(visitors?.outboundThroughput ?? 0, false)} · 抽样` : 'EXT · 无直接外部流量'}</small>{serviceAlerts.length > 0 && <small className="fallback-alert-copy"><TriangleAlert size={10} />{serviceAlerts[0].title}</small>}</span>
+        </button>;
+      })}
+    </div>
   </div>;
 }
