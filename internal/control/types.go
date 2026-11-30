@@ -1,0 +1,88 @@
+package control
+
+import "time"
+
+type Metric struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Value string `json:"value"`
+	Unit  string `json:"unit"`
+	Delta string `json:"delta"`
+	Trend string `json:"trend"`
+	Hint  string `json:"hint"`
+}
+
+type Service struct {
+	ID           string  `json:"id"`
+	Name         string  `json:"name"`
+	Role         string  `json:"role"`
+	Status       string  `json:"status"`
+	Version      string  `json:"version"`
+	Nodes        int     `json:"nodes"`
+	HealthyNodes int     `json:"healthyNodes"`
+	CPU          float64 `json:"cpu"`
+	Memory       float64 `json:"memory"`
+	Latency      float64 `json:"latency"`
+	Description  string  `json:"description"`
+	Endpoint     string  `json:"endpoint"`
+	URL          string  `json:"url,omitempty"`
+}
+
+type Pipeline struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Source      string    `json:"source"`
+	Target      string    `json:"target"`
+	Status      string    `json:"status"`
+	Throughput  float64   `json:"throughput"`
+	Latency     float64   `json:"latency"`
+	Parallelism int       `json:"parallelism"`
+	Checkpoint  string    `json:"checkpoint"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+type Asset struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Namespace string  `json:"namespace"`
+	Format    string  `json:"format"`
+	Rows      string  `json:"rows"`
+	Size      string  `json:"size"`
+	Snapshots int     `json:"snapshots"`
+	Freshness string  `json:"freshness"`
+	Owner     string  `json:"owner"`
+	Quality   float64 `json:"quality"`
+}
+
+type Event struct {
+	ID     string `json:"id"`
+	Time   string `json:"time"`
+	Type   string `json:"type"`
+	Title  string `json:"title"`
+	Detail string `json:"detail"`
+}
+
+type Snapshot struct {
+	Timestamp        time.Time  `json:"timestamp"`
+	Mode             string     `json:"mode"`
+	Runtime          string     `json:"runtime"`
+	Metrics          []Metric   `json:"metrics"`
+	ThroughputSeries []float64  `json:"throughputSeries"`
+	LatencySeries    []float64  `json:"latencySeries"`
+	Services         []Service  `json:"services"`
+	Pipelines        []Pipeline `json:"pipelines"`
+	Assets           []Asset    `json:"assets"`
+	Events           []Event    `json:"events"`
+}
+
+type PipelineDraft struct {
+	Name        string `json:"name"`
+	Source      string `json:"source"`
+	Target      string `json:"target"`
+	Parallelism int    `json:"parallelism"`
+	Checkpoint  string `json:"checkpoint"`
+}
+
+type PipelineAction struct {
+	Action string `json:"action"`
+}

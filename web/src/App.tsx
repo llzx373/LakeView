@@ -1,0 +1,69 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useLakeview } from './api';
+import type { PageKey, PipelineDraft, Service } from './types';
+import { Header, StatusBar } from './components/Shell';
+import Overview from './components/Overview';
+import { AssetsPage, InfrastructurePage, ObservabilityPage, PipelinesPage } from './components/Pages';
+import PipelineBuilder from './components/PipelineBuilder';
+import { CommandPalette, OfflineNotice, ServiceDrawer, Toast } from './components/Overlays';
+
+export default function App() {
+  const { snapshot, connection, lastUpdated, refresh, createPipeline, setPipelineStatus } = useLakeview();
+  const [page, setPage] = useState<PageKey>('overview');
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [builderOpen, setBuilderOpen] = useState(false);
+  const [selectedService, setSelectedService] = useState<Service | null>(null);
+  const [toast, setToast] = useState<{ title: string; detail: string } | null>(null);
+
+  const navigate = useCallback((next: PageKey) => {
+    setPage(next);
+    setSelectedService(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
+
+  const launchPipeline = async (draft: PipelineDraft) => {
+    await createPipeline(draft);
+    setBuilderOpen(false);
+    setToast({ title: '数据通路已建立', detail: `${draft.name} · ${draft.source} → ${draft.target} · 并行度 ${draft.parallelism}` });
+    navigate('pipelines');
+  };
+
+  const changeStatus = async (id: string, action: 'pause' | 'resume') => {
+    try {
+      await setPipelineStatus(id, action);
+      setToast({ title: action === 'pause' ? '链路已安全暂停' : '链路已恢复运行', detail: `控制指令 ${action.toUpperCase()} 已应用 · 状态快照已刷新` });
+    } catch (reason) {
+      setToast({ title: '控制指令未执行', detail: reason instanceof Error ? reason.message : '请检查控制面连接' });
+    }
+  };
+
+  return <div className="app-shell">
+    <div className="ambient-field"><i /><i /><i /></div>
+    <Header page={page} onNavigate={navigate} onCommand={() => setCommandOpen(true)} connection={connection} />
+    <OfflineNotice connection={connection} onRetry={() => void refresh()} />
+    <main className="workspace" key={page}>
+      {page === 'overview' && <Overview snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onService={setSelectedService} onNavigate={navigate} />}
+      {page === 'pipelines' && <PipelinesPage snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onStatus={changeStatus} />}
+      {page === 'assets' && <AssetsPage snapshot={snapshot} />}
+      {page === 'infrastructure' && <InfrastructurePage snapshot={snapshot} onService={setSelectedService} onRefresh={() => void refresh()} />}
+      {page === 'observability' && <ObservabilityPage snapshot={snapshot} />}
+    </main>
+    <StatusBar connection={connection} runtime={snapshot.runtime} onCommand={() => setCommandOpen(true)} />
+    <div className="last-updated">LAST SYNC {lastUpdated.toLocaleTimeString('zh-CN', { hour12: false })}</div>
+    {commandOpen && <CommandPalette snapshot={snapshot} onClose={() => setCommandOpen(false)} onNavigate={navigate} onService={setSelectedService} />}
+    {builderOpen && <PipelineBuilder onClose={() => setBuilderOpen(false)} onSubmit={launchPipeline} />}
+    {selectedService && <ServiceDrawer service={selectedService} onClose={() => setSelectedService(null)} onNavigate={navigate} />}
+    {toast && <Toast title={toast.title} detail={toast.detail} onClose={() => setToast(null)} />}
+  </div>;
+}

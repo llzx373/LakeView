@@ -1,0 +1,171 @@
+package control
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+type Handler struct {
+	state *State
+	mux   *http.ServeMux
+}
+
+func NewHandler(state *State, uiDist string) http.Handler {
+	handler := &Handler{state: state, mux: http.NewServeMux()}
+	handler.mux.HandleFunc("GET /api/health", handler.health)
+	handler.mux.HandleFunc("GET /api/v1/overview", handler.overview)
+	handler.mux.HandleFunc("GET /api/v1/stream", handler.stream)
+	handler.mux.HandleFunc("POST /api/v1/pipelines", handler.createPipeline)
+	handler.mux.HandleFunc("PATCH /api/v1/pipelines/{id}", handler.updatePipeline)
+	handler.mux.Handle("GET /", spaHandler(uiDist))
+	return cors(handler.mux)
+}
+
+func (h *Handler) health(writer http.ResponseWriter, request *http.Request) {
+	writeJSON(writer, http.StatusOK, map[string]any{"status": "ok", "service": "lakeview-control-plane", "time": time.Now()})
+}
+
+func (h *Handler) overview(writer http.ResponseWriter, request *http.Request) {
+	writeJSON(writer, http.StatusOK, h.state.Snapshot())
+}
+
+func (h *Handler) stream(writer http.ResponseWriter, request *http.Request) {
+	flusher, ok := writer.(http.Flusher)
+	if !ok {
+		writeError(writer, http.StatusInternalServerError, "当前服务器不支持流式响应")
+		return
+	}
+	writer.Header().Set("Content-Type", "text/event-stream")
+	writer.Header().Set("Cache-Control", "no-cache")
+	writer.Header().Set("Connection", "keep-alive")
+	writer.Header().Set("X-Accel-Buffering", "no")
+	writer.WriteHeader(http.StatusOK)
+	_, _ = writer.Write([]byte("retry: 3000\n\n"))
+	flusher.Flush()
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		payload, err := json.Marshal(h.state.Snapshot())
+		if err == nil {
+			_, _ = writer.Write([]byte("event: snapshot\ndata: "))
+			_, _ = writer.Write(payload)
+			_, _ = writer.Write([]byte("\n\n"))
+			flusher.Flush()
+		}
+		select {
+		case <-request.Context().Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (h *Handler) createPipeline(writer http.ResponseWriter, request *http.Request) {
+	var draft PipelineDraft
+	if err := decodeJSON(writer, request, &draft); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	snapshot, err := h.state.CreatePipeline(draft)
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusCreated, snapshot)
+}
+
+func (h *Handler) updatePipeline(writer http.ResponseWriter, request *http.Request) {
+	var action PipelineAction
+	if err := decodeJSON(writer, request, &action); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	snapshot, err := h.state.SetPipelineStatus(request.PathValue("id"), action.Action)
+	if err != nil {
+		status := http.StatusBadRequest
+		if strings.Contains(err.Error(), "未找到") {
+			status = http.StatusNotFound
+		}
+		writeError(writer, status, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, snapshot)
+}
+
+func decodeJSON(writer http.ResponseWriter, request *http.Request, target any) error {
+	defer request.Body.Close()
+	decoder := json.NewDecoder(http.MaxBytesReader(writer, request.Body, 64<<10))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		return errors.New("请求 JSON 无效: " + err.Error())
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		return errors.New("请求只能包含一个 JSON 对象")
+	}
+	return nil
+}
+
+func cors(next http.Handler) http.Handler {
+	origin := env("CORS_ORIGIN", "http://localhost:5173")
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Access-Control-Allow-Origin", origin)
+		writer.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		writer.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+		writer.Header().Set("Vary", "Origin")
+		if request.Method == http.MethodOptions {
+			writer.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(writer, request)
+	})
+}
+
+func writeJSON(writer http.ResponseWriter, status int, value any) {
+	writer.Header().Set("Content-Type", "application/json; charset=utf-8")
+	writer.WriteHeader(status)
+	if err := json.NewEncoder(writer).Encode(value); err != nil {
+		log.Printf("write response: %v", err)
+	}
+}
+
+func writeError(writer http.ResponseWriter, status int, message string) {
+	writeJSON(writer, status, map[string]string{"error": message})
+}
+
+func spaHandler(dist string) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if strings.HasPrefix(request.URL.Path, "/api/") {
+			writeError(writer, http.StatusNotFound, "API endpoint not found")
+			return
+		}
+		index := filepath.Join(dist, "index.html")
+		if _, err := os.Stat(index); err != nil {
+			writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			writer.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = writer.Write([]byte("LakeView UI 尚未构建。请运行 cd web && npm run build，或使用 Vite 开发服务器。"))
+			return
+		}
+		cleanPath := filepath.Clean(strings.TrimPrefix(request.URL.Path, "/"))
+		if cleanPath == ".." || strings.HasPrefix(cleanPath, ".."+string(filepath.Separator)) {
+			writeError(writer, http.StatusBadRequest, "invalid resource path")
+			return
+		}
+		candidate := filepath.Join(dist, cleanPath)
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			if strings.HasPrefix(cleanPath, "assets"+string(filepath.Separator)) {
+				writer.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			}
+			http.ServeFile(writer, request, candidate)
+			return
+		}
+		http.ServeFile(writer, request, index)
+	})
+}

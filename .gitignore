@@ -1,0 +1,8 @@
+web/node_modules/
+web/dist/
+lakeview
+lakeview.exe
+*.log
+*.tsbuildinfo
+.env
+.DS_Store

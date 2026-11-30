@@ -1,0 +1,9 @@
+.git
+.gitignore
+web/node_modules
+web/dist
+lakeview
+lakeview.exe
+*.log
+.env
+deploy/**/data
