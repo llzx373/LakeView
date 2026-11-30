@@ -1,4 +1,4 @@
-import type { Pipeline, Service } from './types';
+import type { Pipeline, PipelineStatus, Service } from './types';
 
 const clusterOrder = ['flink', 'starrocks', 'rustfs'];
 
@@ -22,6 +22,40 @@ export function getRelatedPipelines(service: Service, pipelines: Pipeline[]) {
     if (service.id === 'rustfs') return target.includes('iceberg');
     return false;
   });
+}
+
+export interface SolarRoute {
+  id: string;
+  source: string;
+  target: string;
+  pipelineIds: string[];
+  throughput: number;
+  latency: number;
+  status: PipelineStatus;
+}
+
+export function getSolarRoutes(pipelines: Pipeline[], services: Service[]): SolarRoute[] {
+  const clusters = new Set(services.filter(isRuntimeCluster).map((service) => service.id));
+  const routes = new Map<string, { source: string; target: string; pipelines: Pipeline[] }>();
+  pipelines.forEach((pipeline) => {
+    const targetName = pipeline.target.toLowerCase();
+    const target = targetName.includes('starrocks') ? 'starrocks' : targetName.includes('iceberg') ? 'rustfs' : null;
+    const source = 'flink';
+    if (!target || !clusters.has(source) || !clusters.has(target)) return;
+    const id = `${source}-${target}`;
+    const route = routes.get(id) ?? { source, target, pipelines: [] };
+    route.pipelines.push(pipeline);
+    routes.set(id, route);
+  });
+  return Array.from(routes, ([id, route]) => ({
+    id,
+    source: route.source,
+    target: route.target,
+    pipelineIds: route.pipelines.map((pipeline) => pipeline.id),
+    throughput: route.pipelines.reduce((sum, pipeline) => sum + pipeline.throughput, 0),
+    latency: Math.max(...route.pipelines.map((pipeline) => pipeline.latency)),
+    status: route.pipelines.some((pipeline) => pipeline.status === 'failed') ? 'failed' : route.pipelines.every((pipeline) => pipeline.status === 'paused') ? 'paused' : 'running',
+  }));
 }
 
 export interface ClusterNode {

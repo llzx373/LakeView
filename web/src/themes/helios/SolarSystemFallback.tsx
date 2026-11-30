@@ -14,14 +14,14 @@ const identities = {
   rustfs: { className: 'rustfs', icon: Box },
 };
 
-export default function SolarSystemFallback({ services, metrics, selectedId, onSelect }: { services: Service[]; metrics: Metric[]; selectedId: string | null; onSelect: (id: string) => void }) {
+export default function SolarSystemFallback({ services, metrics, selectedId, onSelect, onHome }: { services: Service[]; metrics: Metric[]; selectedId: string | null; onSelect: (id: string) => void; onHome: () => void }) {
   return <div className="solar-fallback" aria-label="二维太阳系集群视图">
     <div className="fallback-orbit orbit-one" /><div className="fallback-orbit orbit-two" /><div className="fallback-orbit orbit-three" />
-    <div className="fallback-core">
+    <button className="fallback-core" onClick={onHome} aria-label="点击太阳返回太阳系全景">
       <span>LAKE CORE</span>
       <strong>{metrics[0]?.value ?? '—'}<small>{metrics[0]?.unit}</small></strong>
       <div>{metrics.slice(1, 4).map((metric) => <span key={metric.id}><small>{metric.label}</small><b>{metric.value} {metric.unit}</b></span>)}</div>
-    </div>
+    </button>
     {services.map((service, index) => {
       const identity = identities[service.id as keyof typeof identities] ?? identities.flink;
       const Icon = identity.icon;

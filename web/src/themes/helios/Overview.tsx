@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowRight, ArrowUpRight, CirclePause, CirclePlay, Expand, GitBranch, Minimize, Network, Orbit, Plus, Radio, RotateCcw, Sparkles } from 'lucide-react';
+import { Activity, ArrowRight, ArrowUpRight, CirclePause, CirclePlay, Expand, GitBranch, Minimize, Network, Orbit, Plus, Radio, RotateCcw, Sparkles, Sun } from 'lucide-react';
 import type { PageKey, Snapshot } from '../../types';
-import { getRelatedPipelines, getRuntimeClusters } from '../../resources';
+import { getRelatedPipelines, getRuntimeClusters, getSolarRoutes } from '../../resources';
 import { AreaChart } from '../../components/Charts';
 import SolarSystemFallback from './SolarSystemFallback';
 import ClusterInspector from './ClusterInspector';
@@ -26,9 +26,10 @@ function SectionTitle({ eyebrow, title, children }: { eyebrow: string; title: st
 
 export default function HeliosOverview({ snapshot, onCreate, onNavigate }: { snapshot: Snapshot; onCreate: () => void; onNavigate: (page: PageKey) => void }) {
   const clusters = useMemo(() => getRuntimeClusters(snapshot.services), [snapshot.services]);
+  const solarRoutes = useMemo(() => getSolarRoutes(snapshot.pipelines, clusters), [snapshot.pipelines, clusters]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [sceneKey, setSceneKey] = useState(0);
+  const [resetSignal, setResetSignal] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const [chartMetric, setChartMetric] = useState<'throughput' | 'latency'>('throughput');
   const compact = useCompactSolar();
@@ -56,7 +57,27 @@ export default function HeliosOverview({ snapshot, onCreate, onNavigate }: { sna
 
   const resetView = () => {
     setSelectedId(null);
-    setSceneKey((key) => key + 1);
+    setResetSignal((key) => key + 1);
+  };
+
+  const handleSceneKeys = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!clusters.length || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (/^[1-9]$/.test(event.key)) {
+      const service = clusters[Number(event.key) - 1];
+      if (service) {
+        event.preventDefault();
+        setSelectedId(service.id);
+      }
+    } else if (event.key === '0') {
+      event.preventDefault();
+      resetView();
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      const direction = event.key === 'ArrowRight' ? 1 : -1;
+      const current = clusters.findIndex((service) => service.id === selectedId);
+      const next = (current + direction + clusters.length) % clusters.length;
+      setSelectedId(clusters[next].id);
+    }
   };
 
   return <div className="page helios-overview">
@@ -77,15 +98,21 @@ export default function HeliosOverview({ snapshot, onCreate, onNavigate }: { sna
           <button className="panel-icon" onClick={() => setFullscreen(!fullscreen)} title={fullscreen ? '退出沉浸模式' : '进入沉浸模式'} aria-label={fullscreen ? '退出沉浸模式' : '进入沉浸模式'}>{fullscreen ? <Minimize size={15} /> : <Expand size={15} />}</button>
         </div>
       </header>
-      <div className="solar-stage">
+      <div className="solar-stage" onKeyDown={handleSceneKeys}>
         <div className="solar-stage-meta"><span><i />{healthy} / {clusters.length} 集群健康</span><small>{onlineNodes} / {totalNodes} 节点在线 · {snapshot.mode === 'live' ? 'LIVE SERVICE HEALTH' : 'SIMULATED HEALTH'}</small></div>
         <div className="solar-coordinate"><span>LAKEVIEW / LOCAL SYSTEM</span><small>ORBITAL MODEL · REALTIME SNAPSHOT</small></div>
-        {!compact && <Suspense fallback={<div className="solar-loading"><Sparkles size={26} /><strong>正在校准星系轨道</strong><span>构建行星与节点卫星…</span></div>}><SolarSystemScene key={sceneKey} services={clusters} metrics={snapshot.metrics} selectedId={selected?.id ?? null} paused={paused} onSelect={setSelectedId} /></Suspense>}
-        {compact && <SolarSystemFallback services={clusters} metrics={snapshot.metrics} selectedId={selected?.id ?? null} onSelect={setSelectedId} />}
-        {selected && <ClusterInspector service={selected} pipelines={getRelatedPipelines(selected, snapshot.pipelines)} onClose={() => setSelectedId(null)} onNavigate={onNavigate} />}
+        <div className="solar-telemetry">
+          <div className="solar-telemetry-primary"><span>LAKE CORE / INGEST</span><strong>{snapshot.metrics[0]?.value ?? '—'}<small>{snapshot.metrics[0]?.unit}</small></strong><b>{snapshot.metrics[0]?.delta}<i>实时摄取吞吐</i></b></div>
+          <div className="solar-telemetry-grid">{snapshot.metrics.slice(1, 4).map((metric) => <div key={metric.id}><span>{metric.label}</span><strong>{metric.value}<small>{metric.unit}</small></strong></div>)}</div>
+        </div>
+        {!compact && <Suspense fallback={<div className="solar-loading"><Sparkles size={26} /><strong>正在校准星系轨道</strong><span>构建行星与节点卫星…</span></div>}><SolarSystemScene services={clusters} metrics={snapshot.metrics} routes={solarRoutes} selectedId={selected?.id ?? null} paused={paused} resetSignal={resetSignal} onSelect={setSelectedId} onHome={resetView} /></Suspense>}
+        {compact && <SolarSystemFallback services={clusters} metrics={snapshot.metrics} selectedId={selected?.id ?? null} onSelect={setSelectedId} onHome={resetView} />}
+        {selected && <div className="solar-focus-chip"><span><i />TARGET LOCKED</span><strong>{selected.name}</strong><small>再次点击其他行星可直接切换轨道</small></div>}
+        {selected && <ClusterInspector service={selected} pipelines={getRelatedPipelines(selected, snapshot.pipelines)} onClose={resetView} onNavigate={onNavigate} />}
         {paused && <div className="solar-motion-badge"><CirclePause size={12} />视觉运动已暂停 · 遥测仍在更新</div>}
-        <div className="solar-legend">{clusters.map((service) => <button key={service.id} className={cx(selectedId === service.id && 'active', service.id)} onClick={() => setSelectedId(service.id)}><i />{service.name.replace('Apache ', '')}</button>)}</div>
-        <div className="solar-hint">{compact ? '点击行星展开集群详情' : '拖拽旋转 · 滚轮缩放 · 点击行星进入集群'}</div>
+        <div className="solar-flow-legend"><span><i />DATA STREAM</span><strong>{formatNumber(solarRoutes.reduce((sum, route) => sum + route.throughput, 0))} <small>evt/s</small></strong><b>{solarRoutes.length} 条集群间逻辑通路</b></div>
+        <div className="solar-legend"><button className={cx('core', !selectedId && 'active')} onClick={resetView} aria-label="返回太阳系全景"><Sun size={13} /><span>太阳</span><kbd>0</kbd></button>{clusters.map((service, index) => <button key={service.id} className={cx(selectedId === service.id && 'active', service.id)} onClick={() => setSelectedId(service.id)}><i /><span>{service.name.replace('Apache ', '')}</span><kbd>{index + 1}</kbd></button>)}</div>
+        <div className="solar-hint">{compact ? '点击行星聚焦 · 点击太阳返回' : selected ? '← → 切换行星 · 点击太阳或按 0 返回全景' : '拖拽环绕 · 滚轮缩放 · 1–3 聚焦行星 · 0 返回'}</div>
       </div>
     </section>
 
