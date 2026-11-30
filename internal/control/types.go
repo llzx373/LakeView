@@ -14,6 +14,7 @@ type Metric struct {
 
 type Service struct {
 	ID           string  `json:"id"`
+	Kind         string  `json:"kind,omitempty"`
 	Name         string  `json:"name"`
 	Role         string  `json:"role"`
 	Status       string  `json:"status"`

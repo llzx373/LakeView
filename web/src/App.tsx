@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLakeview } from './api';
+import { useTheme } from './theme/ThemeProvider';
+import { isRuntimeCluster } from './resources';
 import type { PageKey, PipelineDraft, Service } from './types';
 import { Header, StatusBar } from './components/Shell';
 import Overview from './components/Overview';
+import HeliosOverview from './themes/helios/Overview';
 import { AssetsPage, InfrastructurePage, ObservabilityPage, PipelinesPage } from './components/Pages';
 import PipelineBuilder from './components/PipelineBuilder';
 import { CommandPalette, OfflineNotice, ServiceDrawer, Toast } from './components/Overlays';
 
 export default function App() {
   const { snapshot, connection, lastUpdated, refresh, createPipeline, setPipelineStatus } = useLakeview();
+  const { theme } = useTheme();
   const [page, setPage] = useState<PageKey>('overview');
   const [commandOpen, setCommandOpen] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [toast, setToast] = useState<{ title: string; detail: string } | null>(null);
+  const dismissToast = useCallback(() => setToast(null), []);
 
   const navigate = useCallback((next: PageKey) => {
     setPage(next);
@@ -48,12 +53,14 @@ export default function App() {
     }
   };
 
-  return <div className="app-shell">
+  return <div className={`app-shell theme-${theme}`}>
     <div className="ambient-field"><i /><i /><i /></div>
     <Header page={page} onNavigate={navigate} onCommand={() => setCommandOpen(true)} connection={connection} />
     <OfflineNotice connection={connection} onRetry={() => void refresh()} />
     <main className="workspace" key={page}>
-      {page === 'overview' && <Overview snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onService={setSelectedService} onNavigate={navigate} />}
+      {page === 'overview' && (theme === 'helios'
+        ? <HeliosOverview snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onNavigate={navigate} />
+        : <Overview snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onService={setSelectedService} onNavigate={navigate} />)}
       {page === 'pipelines' && <PipelinesPage snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onStatus={changeStatus} />}
       {page === 'assets' && <AssetsPage snapshot={snapshot} />}
       {page === 'infrastructure' && <InfrastructurePage snapshot={snapshot} onService={setSelectedService} onRefresh={() => void refresh()} />}
@@ -63,7 +70,7 @@ export default function App() {
     <div className="last-updated">LAST SYNC {lastUpdated.toLocaleTimeString('zh-CN', { hour12: false })}</div>
     {commandOpen && <CommandPalette snapshot={snapshot} onClose={() => setCommandOpen(false)} onNavigate={navigate} onService={setSelectedService} />}
     {builderOpen && <PipelineBuilder onClose={() => setBuilderOpen(false)} onSubmit={launchPipeline} />}
-    {selectedService && <ServiceDrawer service={selectedService} onClose={() => setSelectedService(null)} onNavigate={navigate} />}
-    {toast && <Toast title={toast.title} detail={toast.detail} onClose={() => setToast(null)} />}
+    {selectedService && (theme === 'eclipse' || isRuntimeCluster(selectedService)) && <ServiceDrawer service={selectedService} onClose={() => setSelectedService(null)} onNavigate={navigate} />}
+    {toast && <Toast title={toast.title} detail={toast.detail} onClose={dismissToast} />}
   </div>;
 }

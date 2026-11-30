@@ -1,0 +1,36 @@
+:root[data-theme='helios'] {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  color: #17233b;
+  background: #f3f6fb;
+  --bg: #f3f6fb;
+  --panel: rgba(255, 255, 255, .72);
+  --panel-raised: rgba(255, 255, 255, .9);
+  --text: #17233b;
+  --muted: #64728a;
+  --dim: #8a96aa;
+  --mint: #158d78;
+  --cyan: #238db8;
+  --violet: #7468d9;
+  --amber: #ae6a16;
+  --line: rgba(76, 96, 135, .13);
+  --line-bright: rgba(82, 103, 232, .28);
+  --mono: 'SFMono-Regular', 'Cascadia Code', Consolas, monospace;
+  --helios-accent: #5267e8;
+  --helios-accent-strong: #4054ce;
+  --helios-accent-soft: #edf0ff;
+  --helios-success: #16845f;
+  --helios-warning: #a86110;
+  --helios-danger: #c44454;
+  --helios-glass: rgba(255, 255, 255, .64);
+  --helios-glass-strong: rgba(255, 255, 255, .86);
+  --helios-highlight: rgba(255, 255, 255, .94);
+  --helios-shadow: 0 18px 55px rgba(52, 70, 112, .1), 0 2px 8px rgba(52, 70, 112, .04);
+  --helios-radius: 20px;
+  --chart-fill: #647be4;
+  --chart-start: #7b8dec;
+  --chart-middle: #42b5c5;
+  --chart-end: #7769d8;
+  --chart-hover: #5267d4;
+  --gauge-start: #58bfa4;
+  --gauge-end: #687fe3;
+}

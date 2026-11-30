@@ -1,5 +1,6 @@
 export type PageKey = 'overview' | 'pipelines' | 'assets' | 'infrastructure' | 'observability';
 export type ServiceStatus = 'healthy' | 'degraded' | 'offline';
+export type ServiceKind = 'cluster' | 'definition';
 export type PipelineStatus = 'running' | 'paused' | 'failed';
 
 export interface Metric {
@@ -14,6 +15,7 @@ export interface Metric {
 
 export interface Service {
   id: string;
+  kind?: ServiceKind;
   name: string;
   role: string;
   status: ServiceStatus;

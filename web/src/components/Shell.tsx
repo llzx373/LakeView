@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Bell, ChevronDown, CircleHelp, Command, Search, Settings2, ShieldCheck, X } from 'lucide-react';
+import { Bell, Check, ChevronDown, CircleHelp, Command, Moon, Palette, Search, Settings2, ShieldCheck, Sun, X } from 'lucide-react';
 import type { PageKey } from '../types';
 import type { ConnectionState } from '../api';
+import { useTheme } from '../theme/ThemeProvider';
+import { themeOptions } from '../theme/registry';
 import { cx, formatTime } from '../utils';
 
 const navItems: Array<{ id: PageKey; label: string; code: string }> = [
@@ -20,6 +22,7 @@ export function Brand() {
 }
 
 export function Header({ page, onNavigate, onCommand, connection }: { page: PageKey; onNavigate: (page: PageKey) => void; onCommand: () => void; connection: ConnectionState }) {
+  const { theme, setTheme, toggleTheme } = useTheme();
   const [now, setNow] = useState(new Date());
   const [notifications, setNotifications] = useState(false);
   const [profile, setProfile] = useState(false);
@@ -36,6 +39,7 @@ export function Header({ page, onNavigate, onCommand, connection }: { page: Page
     </nav>
     <div className="header-actions">
       <button className="command-trigger" onClick={onCommand} aria-label="打开全局命令面板"><Search size={15} /><span>搜索资源</span><kbd><Command size={10} /> K</kbd></button>
+      <button className="icon-button theme-quick-toggle" onClick={toggleTheme} aria-label={theme === 'helios' ? '切换到 Eclipse 暗夜主题' : '切换到 Helios Glass 日光主题'} title="切换主题">{theme === 'helios' ? <Sun size={17} /> : <Moon size={17} />}</button>
       <div className="header-divider" />
       <div className="header-clock"><strong>{formatTime(now)}</strong><span>UTC+08 · SHANGHAI</span></div>
       <div className="popover-anchor">
@@ -50,6 +54,14 @@ export function Header({ page, onNavigate, onCommand, connection }: { page: Page
         <button className="profile-button" onClick={() => { setProfile(!profile); setNotifications(false); }}><span>LV</span><ChevronDown size={12} /></button>
         {profile && <div className="header-popover profile-popover">
           <strong>Platform Operator</strong><span>本地管理员 · 工作区 LakeView</span>
+          <div className="theme-menu-heading"><Palette size={14} />外观主题</div>
+          <div className="theme-options" role="group" aria-label="外观主题">
+            {themeOptions.map((option) => <button key={option.id} className={cx('theme-option', theme === option.id && 'selected')} onClick={() => setTheme(option.id)} aria-pressed={theme === option.id}>
+              <span className={`theme-option-swatch ${option.id}`}>{option.id === 'helios' ? <Sun size={15} /> : <Moon size={15} />}</span>
+              <span><strong>{option.name}</strong><small>{option.label}</small></span>
+              {theme === option.id && <Check size={14} />}
+            </button>)}
+          </div>
           <button onClick={() => { onNavigate('infrastructure'); setProfile(false); }}><Settings2 size={14} /> 运行环境设置</button>
           <button onClick={() => setProfile(false)}><CircleHelp size={14} /> 关闭菜单</button>
         </div>}

@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, ArrowUpRight, Box, Braces, CheckCircle2, CirclePause, CirclePlay, Clock3, Cpu, Database, FileClock, Filter, GitBranch, Layers3, ListFilter, MemoryStick, MoreHorizontal, Plus, Radio, RefreshCw, Search, Server, ShieldCheck, Sparkles, TerminalSquare, Waves, X, Zap } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Box, Braces, CheckCircle2, CirclePause, CirclePlay, Clock3, Cpu, Database, FileClock, Filter, GitBranch, Layers3, ListFilter, MemoryStick, MoreHorizontal, Plus, RefreshCw, Search, Server, ShieldCheck, Sparkles, TerminalSquare, Waves, X, Zap } from 'lucide-react';
 import type { Asset, Pipeline, Service, Snapshot } from '../types';
 import { AreaChart, RadialGauge } from './Charts';
+import PipelineTopology from './PipelineTopology';
 import { cx, formatNumber } from '../utils';
+import { getRuntimeClusters } from '../resources';
+import { useTheme } from '../theme/ThemeProvider';
 
 export function WorkspaceHeading({ code, title, description, children }: { code: string; title: string; description: string; children?: React.ReactNode }) {
   return <section className="page-heading compact"><div><div className="eyebrow"><span>{code}</span><i /><span>LAKEVIEW CONTROL PLANE</span></div><h1>{title}<span className="title-dot">.</span></h1><p>{description}</p></div><div className="heading-actions">{children}</div></section>;
@@ -28,17 +31,7 @@ export function PipelinesPage({ snapshot, onCreate, onStatus }: { snapshot: Snap
       <div className="heading-stat"><span>端到端可用性</span><strong>99.99<small>%</small></strong></div>
       <button className="primary-action" onClick={onCreate}><span className="action-orbit"><Plus size={17} /></span><span>构筑同步链路<small>NEW DATA PIPELINE</small></span><ArrowUpRight size={16} /></button>
     </WorkspaceHeading>
-    <section className="pipeline-hero panel">
-      <div className="pipeline-hero-top"><div><span>LIVE STREAM MAP</span><h2>实时链路矩阵</h2></div><div className="stream-status"><Radio size={13} />{snapshot.pipelines.filter((p) => p.status === 'running').length} 条链路正在传输</div></div>
-      <div className="stream-map">
-        <div className="stream-column"><small>SOURCE / 业务数据源</small>{['PostgreSQL', 'Kafka', 'MySQL'].map((name, index) => <div className="stream-node source" key={name}><span>{index === 1 ? <Radio size={16} /> : <Database size={16} />}</span><div><strong>{name}</strong><small>{['CDC WAL · 3 connections', 'event-stream · 24 partitions', 'BINLOG · 2 connections'][index]}</small></div><i /></div>)}</div>
-        <div className="stream-conduits left"><i /><i /><i /><b className="packet p1" /><b className="packet p2" /><b className="packet p3" /></div>
-        <div className="stream-core"><div className="stream-core-orbit"><Waves size={28} /><i /><i /></div><strong>Apache Flink</strong><span>EXACTLY ONCE</span><small>8 TASK SLOTS · 12 PARALLELISM</small></div>
-        <div className="stream-conduits right"><i /><i /><b className="packet p1" /><b className="packet p2" /></div>
-        <div className="stream-column"><small>SINK / 湖仓与分析</small><div className="stream-node sink"><span><Layers3 size={16} /></span><div><strong>Apache Iceberg</strong><small>RustFS · S3 / PARQUET</small></div><i /></div><div className="stream-node sink violet"><span><Zap size={16} /></span><div><strong>StarRocks</strong><small>REALTIME OLAP · 3 BE</small></div><i /></div></div>
-      </div>
-      {active && <div className="selected-stream"><GitBranch size={14} /><span>当前聚焦</span><strong>{active.name}</strong><i /><span>{active.source}</span><ArrowRight size={12} /><span>{active.target}</span><b>{formatNumber(active.throughput)} evt/s</b></div>}
-    </section>
+    <PipelineTopology snapshot={snapshot} selectedPipelineId={active?.id} onSelectPipeline={setSelected} />
     <section className="panel data-panel">
       <div className="data-toolbar"><div className="search-field"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索链路、数据源或目标表" /><kbd>/</kbd></div><div className="filter-tabs">{[['all', '全部'], ['running', '运行中'], ['paused', '已暂停']].map(([value, label]) => <button key={value} className={status === value ? 'active' : ''} onClick={() => setStatus(value)}>{label}<span>{value === 'all' ? snapshot.pipelines.length : snapshot.pipelines.filter((p) => p.status === value).length}</span></button>)}</div><button className="filter-button" onClick={() => { setQuery(''); setStatus('all'); }} title="重置筛选"><ListFilter size={15} />重置</button></div>
       <div className="data-table pipeline-table"><div className="data-table-head"><span>链路 / 标识</span><span>数据通路</span><span>吞吐 / 延迟</span><span>Checkpoint</span><span>状态</span><span>操作</span></div>
@@ -85,15 +78,17 @@ function AssetInspector({ asset, onClose }: { asset: Asset; onClose: () => void 
 }
 
 export function InfrastructurePage({ snapshot, onService, onRefresh }: { snapshot: Snapshot; onService: (service: Service) => void; onRefresh: () => void }) {
+  const { theme } = useTheme();
   const [selected, setSelected] = useState('all');
-  const services = selected === 'all' ? snapshot.services : snapshot.services.filter((service) => service.id === selected);
+  const visibleServices = theme === 'helios' ? getRuntimeClusters(snapshot.services) : snapshot.services;
+  const services = selected === 'all' ? visibleServices : visibleServices.filter((service) => service.id === selected);
   return <div className="page">
     <WorkspaceHeading code="DISTRIBUTED RUNTIME" title="计算与存储" description="原生 Podman 容器编排 · 分布式节点与资源池实时透视">
       <div className="runtime-chip"><span className="live-dot" /><div><strong>PODMAN / LAKEVIEW</strong><small>8 vCPU · 8 GiB PROFILE</small></div></div>
       <button className="secondary-action" onClick={onRefresh}><RefreshCw size={15} />同步节点状态</button>
     </WorkspaceHeading>
-    <section className="infrastructure-summary panel"><div className="infra-ring"><RadialGauge value={96} label="96.4" sublabel="CLUSTER HEALTH" /></div><div><span>CLUSTER FABRIC</span><h2>LakeView 本地分布式集群</h2><p>所有工作负载运行在独立 Podman 网络 <code>lakeview-net</code></p></div><div className="infra-summary-stat"><span>运行容器</span><strong>{snapshot.services.reduce((sum, service) => sum + service.healthyNodes, 0)}<small>/ {snapshot.services.reduce((sum, service) => sum + service.nodes, 0)}</small></strong></div><div className="infra-summary-stat"><span>可用算力</span><strong>128<small>vCPU</small></strong></div><div className="infra-summary-stat"><span>对象冗余</span><strong>EC 2+2<small>4 NODES</small></strong></div></section>
-    <div className="filter-tabs infrastructure-tabs">{[['all', '全部服务'], ...snapshot.services.map((s) => [s.id, s.name])].map(([id, label]) => <button key={id} className={selected === id ? 'active' : ''} onClick={() => setSelected(id)}>{label}</button>)}</div>
+    <section className="infrastructure-summary panel"><div className="infra-ring"><RadialGauge value={96} label="96.4" sublabel="CLUSTER HEALTH" /></div><div><span>CLUSTER FABRIC</span><h2>LakeView 本地分布式集群</h2><p>所有工作负载运行在独立 Podman 网络 <code>lakeview-net</code></p></div><div className="infra-summary-stat"><span>运行容器</span><strong>{visibleServices.reduce((sum, service) => sum + service.healthyNodes, 0)}<small>/ {visibleServices.reduce((sum, service) => sum + service.nodes, 0)}</small></strong></div><div className="infra-summary-stat"><span>可用算力</span><strong>128<small>vCPU</small></strong></div><div className="infra-summary-stat"><span>对象冗余</span><strong>EC 2+2<small>4 NODES</small></strong></div></section>
+    <div className="filter-tabs infrastructure-tabs">{[['all', '全部服务'], ...visibleServices.map((s) => [s.id, s.name])].map(([id, label]) => <button key={id} className={selected === id ? 'active' : ''} onClick={() => setSelected(id)}>{label}</button>)}</div>
     <section className="service-card-grid">{services.map((service) => <article className="panel service-card" key={service.id} onClick={() => onService(service)}><div className="service-card-top"><span className={cx('service-logo large', service.id)}>{service.id === 'flink' ? <Waves size={21} /> : service.id === 'rustfs' ? <Box size={21} /> : service.id === 'iceberg' ? <Layers3 size={21} /> : <Zap size={21} />}</span><StatePill status={service.status} /></div><span className="service-role">{service.role}</span><h2>{service.name}</h2><p>{service.description}</p><div className="service-version"><span>VERSION {service.version}</span><code>{service.endpoint}</code></div><div className="service-resource"><span><Cpu size={12} />CPU <b>{service.cpu}%</b></span><div><i style={{ width: `${service.cpu}%` }} /></div></div><div className="service-resource"><span><MemoryStick size={12} />MEMORY <b>{service.memory}%</b></span><div><i style={{ width: `${service.memory}%` }} /></div></div><div className="node-matrix"><div><span>分布式节点</span><strong>{service.healthyNodes} / {service.nodes}</strong></div><div>{Array.from({ length: service.nodes }, (_, index) => <span key={index} className={index < service.healthyNodes ? 'online' : 'offline'}><Server size={13} /><small>{index === 0 ? 'controller' : `worker-0${index}`}</small><i /></span>)}</div></div><button className="service-card-action">进入服务控制面<ArrowUpRight size={14} /></button></article>)}</section>
     <section className="panel container-terminal"><div><TerminalSquare size={16} /><span>PODMAN RUNTIME</span><i />NATIVE CONTAINER FABRIC</div><code><span>$</span> podman ps --filter name=lakeview --format json</code><span><CheckCircle2 size={13} />健康检查由 Go 控制面每 15 秒执行</span></section>
   </div>;

@@ -18,10 +18,10 @@ export const demoSnapshot: Snapshot = {
   throughputSeries: wave(82, 18, 48),
   latencySeries: wave(238, 34, 48, 1.5),
   services: [
-    { id: 'flink', name: 'Apache Flink', role: 'STREAM COMPUTE', status: 'healthy', version: '2.3.0', nodes: 3, healthyNodes: 3, cpu: 46, memory: 62, latency: 42, description: '实时计算引擎 · Exactly-once 状态一致性', endpoint: 'jobmanager:8081', url: 'http://localhost:8081' },
-    { id: 'starrocks', name: 'StarRocks', role: 'REALTIME OLAP', status: 'healthy', version: '4.0', nodes: 4, healthyNodes: 4, cpu: 38, memory: 54, latency: 18, description: '实时分析引擎 · 3 BE + 1 FE', endpoint: 'frontend:9030', url: 'http://localhost:8030' },
-    { id: 'rustfs', name: 'RustFS', role: 'OBJECT STORAGE', status: 'healthy', version: '1.0.0', nodes: 4, healthyNodes: 4, cpu: 24, memory: 31, latency: 8, description: 'S3 兼容对象存储 · 分布式 Erasure Coding', endpoint: 's3:9000', url: 'http://localhost:19001' },
-    { id: 'iceberg', name: 'Apache Iceberg', role: 'OPEN TABLE FORMAT', status: 'healthy', version: '1.12', nodes: 1, healthyNodes: 1, cpu: 18, memory: 22, latency: 126, description: '开放表格式 · ACID / Schema Evolution', endpoint: 'catalog:8181' },
+    { id: 'flink', kind: 'cluster', name: 'Apache Flink', role: 'STREAM COMPUTE', status: 'healthy', version: '2.3.0', nodes: 3, healthyNodes: 3, cpu: 46, memory: 62, latency: 42, description: '实时计算引擎 · Exactly-once 状态一致性', endpoint: 'jobmanager:8081', url: 'http://localhost:8081' },
+    { id: 'starrocks', kind: 'cluster', name: 'StarRocks', role: 'REALTIME OLAP', status: 'healthy', version: '4.0', nodes: 4, healthyNodes: 4, cpu: 38, memory: 54, latency: 18, description: '实时分析引擎 · 3 BE + 1 FE', endpoint: 'frontend:9030', url: 'http://localhost:8030' },
+    { id: 'rustfs', kind: 'cluster', name: 'RustFS', role: 'OBJECT STORAGE', status: 'healthy', version: '1.0.0', nodes: 4, healthyNodes: 4, cpu: 24, memory: 31, latency: 8, description: 'S3 兼容对象存储 · 分布式 Erasure Coding', endpoint: 's3:9000', url: 'http://localhost:19001' },
+    { id: 'iceberg', kind: 'definition', name: 'Apache Iceberg', role: 'OPEN TABLE FORMAT', status: 'healthy', version: '1.12', nodes: 1, healthyNodes: 1, cpu: 18, memory: 22, latency: 126, description: '开放表格式 · ACID / Schema Evolution', endpoint: 'catalog:8181' },
   ],
   pipelines: [
     { id: 'pl-orders', name: '交易订单实时入湖', source: 'PostgreSQL', target: 'Iceberg / orders', status: 'running', throughput: 42860, latency: 184, parallelism: 8, checkpoint: '12 秒前', updatedAt: new Date().toISOString() },

@@ -54,12 +54,12 @@ export function AreaChart({ values, secondary, labels }: { values: number[]; sec
         }}>
         <defs>
           <linearGradient id={`${id}-fill`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#55e7d0" stopOpacity=".23" />
-            <stop offset=".75" stopColor="#55e7d0" stopOpacity=".025" />
-            <stop offset="1" stopColor="#55e7d0" stopOpacity="0" />
+            <stop offset="0" stopColor="var(--chart-fill, #55e7d0)" stopOpacity=".23" />
+            <stop offset=".75" stopColor="var(--chart-fill, #55e7d0)" stopOpacity=".025" />
+            <stop offset="1" stopColor="var(--chart-fill, #55e7d0)" stopOpacity="0" />
           </linearGradient>
           <linearGradient id={`${id}-stroke`} x1="0" y1="0" x2="1" y2="0">
-            <stop stopColor="#4c9fff" /><stop offset=".55" stopColor="#64f5d4" /><stop offset="1" stopColor="#b5ffe9" />
+            <stop stopColor="var(--chart-start, #4c9fff)" /><stop offset=".55" stopColor="var(--chart-middle, #64f5d4)" /><stop offset="1" stopColor="var(--chart-end, #b5ffe9)" />
           </linearGradient>
           <filter id={`${id}-glow`}><feGaussianBlur stdDeviation="3" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
         </defs>
@@ -68,9 +68,9 @@ export function AreaChart({ values, secondary, labels }: { values: number[]; sec
         {secondary && <path d={line2} fill="none" stroke="#78859c" strokeOpacity=".45" strokeWidth="1" strokeDasharray="4 6" vectorEffect="non-scaling-stroke" />}
         <path d={line} fill="none" stroke={`url(#${id}-stroke)`} strokeWidth="2" vectorEffect="non-scaling-stroke" filter={`url(#${id}-glow)`} />
         {hover !== null && <g>
-          <line x1={xFor(hover)} x2={xFor(hover)} y1="4" y2={height} stroke="#83f8df" strokeOpacity=".35" strokeDasharray="3 4" />
-          <circle cx={xFor(hover)} cy={yFor(values[hover])} r="8" fill="#66f5d6" opacity=".12" />
-          <circle cx={xFor(hover)} cy={yFor(values[hover])} r="3" fill="#b6ffee" stroke="#0a2222" strokeWidth="1.5" />
+          <line x1={xFor(hover)} x2={xFor(hover)} y1="4" y2={height} stroke="var(--chart-hover, #83f8df)" strokeOpacity=".35" strokeDasharray="3 4" />
+          <circle cx={xFor(hover)} cy={yFor(values[hover])} r="8" fill="var(--chart-hover, #66f5d6)" opacity=".12" />
+          <circle cx={xFor(hover)} cy={yFor(values[hover])} r="3" fill="var(--chart-hover, #b6ffee)" stroke="var(--panel-raised, #0a2222)" strokeWidth="1.5" />
         </g>}
         {(labels ?? ['10:00', '10:15', '10:30', '10:45']).map((label, index, all) => <text key={label} x={index * (width / (all.length - 1))} y={height + 19} textAnchor={index === 0 ? 'start' : index === all.length - 1 ? 'end' : 'middle'} className="chart-label">{label}</text>)}
       </svg>
@@ -88,10 +88,10 @@ export function RadialGauge({ value, label, sublabel }: { value: number; label: 
   return (
     <div className="radial-gauge">
       <svg viewBox="0 0 128 128">
-        <defs><linearGradient id="gauge-color" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#68f6d5" /><stop offset="1" stopColor="#51a8ff" /></linearGradient></defs>
-        <circle cx="64" cy="64" r={radius} fill="none" stroke="#1c2b33" strokeWidth="5" strokeDasharray={`${circumference} 1000`} transform="rotate(135 64 64)" />
+        <defs><linearGradient id="gauge-color" x1="0" y1="0" x2="1" y2="1"><stop stopColor="var(--gauge-start, #68f6d5)" /><stop offset="1" stopColor="var(--gauge-end, #51a8ff)" /></linearGradient></defs>
+        <circle cx="64" cy="64" r={radius} fill="none" stroke="var(--chart-track, #1c2b33)" strokeWidth="5" strokeDasharray={`${circumference} 1000`} transform="rotate(135 64 64)" />
         <circle cx="64" cy="64" r={radius} fill="none" stroke="url(#gauge-color)" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${circumference * value / 100} 1000`} transform="rotate(135 64 64)" className="gauge-progress" />
-        <circle cx="64" cy="64" r="39" fill="none" stroke="#14232a" strokeWidth="1" strokeDasharray="2 5" />
+        <circle cx="64" cy="64" r="39" fill="none" stroke="var(--chart-track, #14232a)" strokeWidth="1" strokeDasharray="2 5" />
       </svg>
       <div className="gauge-copy"><strong>{label}</strong><span>{sublabel}</span></div>
     </div>

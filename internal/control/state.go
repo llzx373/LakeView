@@ -28,10 +28,10 @@ func NewState() *State {
 		ThroughputSeries: series(82, 18, 48, 0),
 		LatencySeries:    series(238, 34, 48, 1.5),
 		Services: []Service{
-			{ID: "flink", Name: "Apache Flink", Role: "STREAM COMPUTE", Status: "offline", Version: "2.3.0", Nodes: 3, CPU: 0, Memory: 0, Latency: 0, Description: "实时计算引擎 · Exactly-once 状态一致性", Endpoint: "jobmanager:8081", URL: "http://localhost:8081"},
-			{ID: "starrocks", Name: "StarRocks", Role: "REALTIME OLAP", Status: "offline", Version: "4.0", Nodes: 4, CPU: 0, Memory: 0, Latency: 0, Description: "实时分析引擎 · 3 BE + 1 FE", Endpoint: "frontend:9030", URL: "http://localhost:8030"},
-			{ID: "rustfs", Name: "RustFS", Role: "OBJECT STORAGE", Status: "offline", Version: "1.0.0", Nodes: 4, CPU: 0, Memory: 0, Latency: 0, Description: "S3 兼容对象存储 · 分布式 Erasure Coding", Endpoint: "s3:9000", URL: "http://localhost:19001"},
-			{ID: "iceberg", Name: "Apache Iceberg", Role: "OPEN TABLE FORMAT", Status: "offline", Version: "1.12", Nodes: 1, CPU: 0, Memory: 0, Latency: 0, Description: "开放表格式 · ACID / Schema Evolution", Endpoint: "catalog:8181"},
+			{ID: "flink", Kind: "cluster", Name: "Apache Flink", Role: "STREAM COMPUTE", Status: "offline", Version: "2.3.0", Nodes: 3, CPU: 0, Memory: 0, Latency: 0, Description: "实时计算引擎 · Exactly-once 状态一致性", Endpoint: "jobmanager:8081", URL: "http://localhost:8081"},
+			{ID: "starrocks", Kind: "cluster", Name: "StarRocks", Role: "REALTIME OLAP", Status: "offline", Version: "4.0", Nodes: 4, CPU: 0, Memory: 0, Latency: 0, Description: "实时分析引擎 · 3 BE + 1 FE", Endpoint: "frontend:9030", URL: "http://localhost:8030"},
+			{ID: "rustfs", Kind: "cluster", Name: "RustFS", Role: "OBJECT STORAGE", Status: "offline", Version: "1.0.0", Nodes: 4, CPU: 0, Memory: 0, Latency: 0, Description: "S3 兼容对象存储 · 分布式 Erasure Coding", Endpoint: "s3:9000", URL: "http://localhost:19001"},
+			{ID: "iceberg", Kind: "definition", Name: "Apache Iceberg", Role: "OPEN TABLE FORMAT", Status: "offline", Version: "1.12", Nodes: 1, CPU: 0, Memory: 0, Latency: 0, Description: "开放表格式 · ACID / Schema Evolution", Endpoint: "catalog:8181"},
 		},
 		Pipelines: []Pipeline{
 			{ID: "pl-orders", Name: "交易订单实时入湖", Source: "PostgreSQL", Target: "Iceberg / orders", Status: "running", Throughput: 42860, Latency: 184, Parallelism: 8, Checkpoint: "12 秒前", UpdatedAt: now},
