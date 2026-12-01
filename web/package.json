@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "test:animation": "node --test src/themes/helios/animationTiming.test.ts",
     "test:telemetry": "node --test src/telemetryChart.test.ts",
+    "test:pipelines": "node --test src/pipelineViews.test.ts",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {

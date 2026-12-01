@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ArrowUpRight, Box, Braces, CheckCircle2, CirclePause, CirclePlay, Clock3, Cpu, Database, FileClock, Filter, GitBranch, Layers3, ListFilter, MemoryStick, MoreHorizontal, Plus, RefreshCw, Search, Server, ShieldCheck, Sparkles, TerminalSquare, Waves, X, Zap } from 'lucide-react';
-import type { Asset, GeneratorConfig, GeneratorFault, GeneratorScenario, Pipeline, Service, Snapshot } from '../types';
-import { AreaChart, RadialGauge } from './Charts';
+import { Activity, ArrowUpRight, Box, Braces, CheckCircle2, CirclePause, CirclePlay, Clock3, Cpu, Database, FileClock, Filter, GitBranch, Layers3, MemoryStick, Plus, RefreshCw, Search, Server, ShieldCheck, Sparkles, TerminalSquare, Waves, X, Zap } from 'lucide-react';
+import type { Asset, GeneratorConfig, GeneratorFault, GeneratorScenario, Service, Snapshot } from '../types';
+import { AreaChart, RadialGauge, Sparkline } from './Charts';
 import GeneratorControl from './GeneratorControl';
-import PipelineTopology from './PipelineTopology';
+import PipelineExplorer from './PipelineExplorer';
 import { cx, formatNumber } from '../utils';
 import { getRuntimeClusters } from '../resources';
 import { useTheme } from '../theme/ThemeProvider';
@@ -17,36 +17,25 @@ function StatePill({ status }: { status: string }) {
 }
 
 export function PipelinesPage({ snapshot, onCreate, onStatus }: { snapshot: Snapshot; onCreate: () => void; onStatus: (id: string, action: 'pause' | 'resume') => Promise<void> }) {
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('all');
-  const [selected, setSelected] = useState(snapshot.pipelines[0]?.id);
-  const [busy, setBusy] = useState<string | null>(null);
-  const filtered = snapshot.pipelines.filter((pipeline) => (status === 'all' || pipeline.status === status) && `${pipeline.name}${pipeline.source}${pipeline.target}`.toLowerCase().includes(query.toLowerCase()));
-  const active = snapshot.pipelines.find((pipeline) => pipeline.id === selected) ?? snapshot.pipelines[0];
-  const toggle = async (pipeline: Pipeline) => {
-    setBusy(pipeline.id);
-    try { await onStatus(pipeline.id, pipeline.status === 'running' ? 'pause' : 'resume'); } finally { setBusy(null); }
-  };
+  const runningPipelines = snapshot.pipelines.filter((pipeline) => pipeline.status === 'running');
+  const pausedCount = snapshot.pipelines.filter((pipeline) => pipeline.status === 'paused').length;
+  const failedCount = snapshot.pipelines.filter((pipeline) => pipeline.status === 'failed').length;
+  const totalThroughput = runningPipelines.reduce((sum, pipeline) => sum + pipeline.throughput, 0);
+  const peakLatency = Math.max(0, ...runningPipelines.map((pipeline) => pipeline.latency));
+  const runningParallelism = runningPipelines.reduce((sum, pipeline) => sum + pipeline.parallelism, 0);
+  const totalParallelism = snapshot.pipelines.reduce((sum, pipeline) => sum + pipeline.parallelism, 0);
   return <div className="page">
     <WorkspaceHeading code="STREAM ORCHESTRATION" title="数据链路" description="编排、监控并治理每一条实时数据通路">
-      <div className="heading-stat"><span>当前链路在线率</span><strong>{snapshot.pipelines.length ? (snapshot.pipelines.filter((pipeline) => pipeline.status === 'running').length / snapshot.pipelines.length * 100).toFixed(2) : '0.00'}<small>%</small></strong></div>
+      <div className="heading-stat"><span>当前链路在线率</span><strong>{snapshot.pipelines.length ? (runningPipelines.length / snapshot.pipelines.length * 100).toFixed(2) : '0.00'}<small>%</small></strong></div>
       <button className="primary-action" onClick={onCreate}><span className="action-orbit"><Plus size={17} /></span><span>构筑同步链路<small>NEW DATA PIPELINE</small></span><ArrowUpRight size={16} /></button>
     </WorkspaceHeading>
-    <PipelineTopology snapshot={snapshot} selectedPipelineId={active?.id} onSelectPipeline={setSelected} />
-    <section className="panel data-panel">
-      <div className="data-toolbar"><div className="search-field"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索链路、数据源或目标表" /><kbd>/</kbd></div><div className="filter-tabs">{[['all', '全部'], ['running', '运行中'], ['paused', '已暂停']].map(([value, label]) => <button key={value} className={status === value ? 'active' : ''} onClick={() => setStatus(value)}>{label}<span>{value === 'all' ? snapshot.pipelines.length : snapshot.pipelines.filter((p) => p.status === value).length}</span></button>)}</div><button className="filter-button" onClick={() => { setQuery(''); setStatus('all'); }} title="重置筛选"><ListFilter size={15} />重置</button></div>
-      <div className="data-table pipeline-table"><div className="data-table-head"><span>链路 / 标识</span><span>数据通路</span><span>吞吐 / 延迟</span><span>Checkpoint</span><span>状态</span><span>操作</span></div>
-        {filtered.map((pipeline) => <div className={cx('data-table-row', selected === pipeline.id && 'selected')} key={pipeline.id} onClick={() => setSelected(pipeline.id)}>
-          <span className="name-cell"><span className="pipeline-glyph"><GitBranch size={15} /></span><span><strong>{pipeline.name}</strong><small>{pipeline.id.toUpperCase()}</small></span></span>
-          <span className="route-cell"><b>{pipeline.source}</b><i><ArrowRight size={12} /></i><b>{pipeline.target}</b></span>
-          <span className="throughput-cell"><strong>{formatNumber(pipeline.throughput)} <small>evt/s</small></strong><small>P95 {pipeline.latency} ms · 并行度 {pipeline.parallelism}</small></span>
-          <span className="checkpoint-cell"><CheckCircle2 size={14} /><span><strong>{pipeline.checkpoint}</strong><small>状态一致</small></span></span>
-          <StatePill status={pipeline.status} />
-          <span className="row-actions"><button disabled={busy === pipeline.id} onClick={(e) => { e.stopPropagation(); void toggle(pipeline); }} title={pipeline.status === 'running' ? '暂停链路' : '恢复链路'}>{busy === pipeline.id ? <RefreshCw size={15} className="spin" /> : pipeline.status === 'running' ? <CirclePause size={16} /> : <CirclePlay size={16} />}</button><button onClick={(e) => { e.stopPropagation(); setSelected(pipeline.id); }} title="查看链路"><MoreHorizontal size={16} /></button></span>
-        </div>)}
-        {!filtered.length && <div className="empty-state"><Search size={28} /><strong>没有匹配的数据链路</strong><span>调整关键词或状态筛选后重试</span></div>}
-      </div>
+    <section className="pipeline-summary panel" aria-label="数据链路运行摘要">
+      <div className="pipeline-summary-item"><span className="pipeline-summary-icon"><Activity size={17} /></span><div><span>活跃链路</span><strong>{runningPipelines.length}<small> / {snapshot.pipelines.length}</small></strong><p>{pausedCount} 条暂停 · {failedCount} 条异常</p></div><div className="summary-health-track"><i style={{ width: `${snapshot.pipelines.length ? runningPipelines.length / snapshot.pipelines.length * 100 : 0}%` }} /></div></div>
+      <div className="pipeline-summary-item"><span className="pipeline-summary-icon"><Zap size={17} /></span><div><span>实时总吞吐</span><strong>{formatNumber(totalThroughput)}<small> evt/s</small></strong><p>仅聚合运行中的链路</p></div><Sparkline values={snapshot.throughputSeries} color="#55bfa6" /></div>
+      <div className="pipeline-summary-item"><span className="pipeline-summary-icon"><Clock3 size={17} /></span><div><span>峰值 P95 延迟</span><strong>{formatNumber(peakLatency)}<small> ms</small></strong><p>运行链路中的最大值</p></div><Sparkline values={snapshot.latencySeries} color="#8b7ee8" /></div>
+      <div className="pipeline-summary-item"><span className="pipeline-summary-icon"><Cpu size={17} /></span><div><span>运行并行度</span><strong>{runningParallelism}<small> / {totalParallelism} slots</small></strong><p>已运行 / 已配置并行度</p></div><div className="summary-slot-grid" aria-hidden="true">{snapshot.pipelines.slice(0, 24).map((pipeline) => <i key={pipeline.id} className={pipeline.status} style={{ flexGrow: pipeline.parallelism }} />)}</div></div>
     </section>
+    <PipelineExplorer snapshot={snapshot} onStatus={onStatus} />
   </div>;
 }
 

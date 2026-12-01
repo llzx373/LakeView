@@ -5,5 +5,6 @@ import './styles.css';
 import './themes/helios/tokens.css';
 import './themes/helios/theme.css';
 import './components/PipelineTopology.css';
+import './components/PipelineExplorer.css';
 
 createRoot(document.getElementById('root')!).render(<ThemeProvider><App /></ThemeProvider>);
