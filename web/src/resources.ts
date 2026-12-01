@@ -67,7 +67,8 @@ export interface SolarRoute {
   source: string;
   target: string;
   label: string;
-  kind: 'ingest' | 'lakehouse';
+  kind: 'ingest' | 'lakehouse' | 'catalog';
+  verification?: 'verified' | 'not-observed';
   pipelineIds: string[];
   throughput: number;
   latency: number;
@@ -89,7 +90,7 @@ export function getSolarRoutes(pipelines: Pipeline[], services: Service[]): Sola
     route.pipelines.push(pipeline);
     routes.set(id, route);
   });
-  return Array.from(routes, ([id, route]) => ({
+  const result: SolarRoute[] = Array.from(routes, ([id, route]): SolarRoute => ({
     id,
     source: route.source,
     target: route.target,
@@ -100,6 +101,34 @@ export function getSolarRoutes(pipelines: Pipeline[], services: Service[]): Sola
     latency: Math.max(0, ...route.pipelines.map((pipeline) => pipeline.latency)),
     status: route.pipelines.some((pipeline) => pipeline.status === 'failed') ? 'failed' : route.pipelines.some(isRunning) ? 'running' : 'paused',
   }));
+  const lakePipelines = pipelines.filter((pipeline) => getEndpointCluster(pipeline.target) === 'rustfs');
+  if (lakePipelines.length && clusters.has('starrocks') && clusters.has('rustfs')) {
+    const available = ['starrocks', 'rustfs'].every((id) => services.find((service) => service.id === id)?.status !== 'offline');
+    result.push({
+      id: 'rustfs-starrocks-catalog',
+      source: 'rustfs',
+      target: 'starrocks',
+      label: 'Iceberg 外表读取',
+      kind: 'catalog',
+      verification: 'verified',
+      pipelineIds: lakePipelines.map((pipeline) => pipeline.id),
+      throughput: 0,
+      latency: 0,
+      status: available ? 'running' : 'paused',
+    }, {
+      id: 'starrocks-rustfs-catalog-write',
+      source: 'starrocks',
+      target: 'rustfs',
+      label: '湖仓写回',
+      kind: 'catalog',
+      verification: 'not-observed',
+      pipelineIds: [],
+      throughput: 0,
+      latency: 0,
+      status: available ? 'running' : 'paused',
+    });
+  }
+  return result;
 }
 
 export interface ClusterNode {

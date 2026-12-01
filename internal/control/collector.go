@@ -238,7 +238,13 @@ func (s *State) ApplyRuntime(containers []Container, probes map[string]Probe, st
 			s.snapshot.Services[i].CPU, s.snapshot.Services[i].Memory = 0, 0
 		}
 	}
-	s.snapshot.Timestamp = time.Now()
+	s.observedServices = make(map[string]Service, len(s.snapshot.Services))
+	for _, service := range s.snapshot.Services {
+		s.observedServices[service.ID] = service
+	}
+	s.observedMode = s.snapshot.Mode
+	s.observedRuntime = s.snapshot.Runtime
+	s.generator.ApplyServices(&s.snapshot, time.Now())
 }
 
 func percent(value string) float64 {

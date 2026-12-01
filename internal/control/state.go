@@ -10,14 +10,19 @@ import (
 )
 
 type State struct {
-	mu       sync.RWMutex
-	snapshot Snapshot
-	sequence int
+	mu               sync.RWMutex
+	snapshot         Snapshot
+	sequence         int
+	generator        *MonitorGenerator
+	manualStatuses   map[string]string
+	observedServices map[string]Service
+	observedMode     string
+	observedRuntime  string
 }
 
 func NewState() *State {
 	now := time.Now()
-	return &State{snapshot: Snapshot{
+	state := &State{manualStatuses: map[string]string{}, generator: NewMonitorGenerator(), snapshot: Snapshot{
 		Timestamp: now, Mode: "simulation", Runtime: "SIMULATION · GO CONTROL PLANE ONLINE",
 		Metrics: []Metric{
 			{ID: "throughput", Label: "实时摄取吞吐", Value: "128.46", Unit: "K evt/s", Delta: "+12.8%", Trend: "up", Hint: "较上一小时"},
@@ -55,6 +60,14 @@ func NewState() *State {
 			{ID: "e5", Time: now.Add(-22 * time.Second).Format("15:04:05"), Type: "system", Title: "RustFS 分片校验通过", Detail: "4 / 4 节点 · 128 / 128 数据块"},
 		},
 	}}
+	state.observedServices = make(map[string]Service, len(state.snapshot.Services))
+	for _, service := range state.snapshot.Services {
+		state.observedServices[service.ID] = service
+	}
+	state.observedMode = state.snapshot.Mode
+	state.observedRuntime = state.snapshot.Runtime
+	state.generator.Generate(&state.snapshot, now, state.manualStatuses)
+	return state
 }
 
 func series(base, amplitude float64, count int, phase float64) []float64 {
@@ -86,22 +99,7 @@ func cloneSnapshot(in Snapshot) Snapshot {
 func (s *State) Advance() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := time.Now()
-	t := now.UnixMilli() / 2000
-	throughput := 82 + math.Sin(float64(t)*.19)*12 + math.Cos(float64(t)*.07)*5
-	latency := 238 + math.Sin(float64(t)*.13)*22 + math.Cos(float64(t)*.21)*8
-	s.snapshot.Timestamp = now
-	s.snapshot.ThroughputSeries = append(s.snapshot.ThroughputSeries[1:], math.Round(throughput*10)/10)
-	s.snapshot.LatencySeries = append(s.snapshot.LatencySeries[1:], math.Round(latency*10)/10)
-	s.snapshot.Metrics[0].Value = fmt.Sprintf("%.2f", throughput*1.55)
-	s.snapshot.Metrics[1].Value = fmt.Sprintf("%.0f", latency)
-	for i := range s.snapshot.Pipelines {
-		if s.snapshot.Pipelines[i].Status == "running" {
-			base := 11000 + float64(i*12700)
-			s.snapshot.Pipelines[i].Throughput = math.Round((base+math.Sin(float64(t+int64(i))*.15)*base*.08)*100) / 100
-			s.snapshot.Pipelines[i].Latency = math.Round((180+float64(i*25)+math.Sin(float64(t+int64(i))*.11)*18)*100) / 100
-		}
-	}
+	s.generator.Generate(&s.snapshot, time.Now(), s.manualStatuses)
 }
 
 func (s *State) CreatePipeline(draft PipelineDraft) (Snapshot, error) {
@@ -124,6 +122,7 @@ func (s *State) CreatePipeline(draft PipelineDraft) (Snapshot, error) {
 	s.snapshot.Pipelines = append([]Pipeline{pipeline}, s.snapshot.Pipelines...)
 	s.snapshot.Events = append([]Event{{ID: "event-" + id, Time: now.Format("15:04:05"), Type: "system", Title: "新同步链路已进入运行态", Detail: fmt.Sprintf("%s · %s → %s · parallelism=%d", draft.Name, draft.Source, draft.Target, draft.Parallelism)}}, s.snapshot.Events...)
 	s.snapshot.Timestamp = now
+	s.generator.Generate(&s.snapshot, now, s.manualStatuses)
 	return cloneSnapshot(s.snapshot), nil
 }
 
@@ -148,11 +147,63 @@ func (s *State) SetPipelineStatus(id, action string) (Snapshot, error) {
 			s.snapshot.Pipelines[i].Latency = 240
 		}
 		s.snapshot.Pipelines[i].UpdatedAt = now
+		s.manualStatuses[id] = map[string]string{"pause": "paused", "resume": "running"}[action]
 		s.snapshot.Events = append([]Event{{ID: fmt.Sprintf("event-%d", now.UnixNano()), Time: now.Format("15:04:05"), Type: "system", Title: map[string]string{"pause": "链路已安全暂停", "resume": "链路已恢复运行"}[action], Detail: s.snapshot.Pipelines[i].Name + " · 控制面操作已确认"}}, s.snapshot.Events...)
 		s.snapshot.Timestamp = now
+		s.generator.Generate(&s.snapshot, now, s.manualStatuses)
 		return cloneSnapshot(s.snapshot), nil
 	}
 	return Snapshot{}, errors.New("未找到指定链路")
+}
+
+func (s *State) GeneratorConfig() GeneratorConfig {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.generator.Config()
+}
+
+func (s *State) SetGeneratorConfig(config GeneratorConfig) (Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.generator.SetConfig(config); err != nil {
+		return Snapshot{}, err
+	}
+	if !config.Enabled {
+		s.restoreObservedServices()
+	}
+	s.generator.Generate(&s.snapshot, time.Now(), s.manualStatuses)
+	return cloneSnapshot(s.snapshot), nil
+}
+
+func (s *State) SetGeneratorFault(fault GeneratorFault, active bool) (Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.generator.SetFault(fault, active); err != nil {
+		return Snapshot{}, err
+	}
+	s.generator.Generate(&s.snapshot, time.Now(), s.manualStatuses)
+	return cloneSnapshot(s.snapshot), nil
+}
+
+func (s *State) ClearGeneratorFaults() Snapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.generator.ClearFaults()
+	s.generator.Generate(&s.snapshot, time.Now(), s.manualStatuses)
+	return cloneSnapshot(s.snapshot)
+}
+
+func (s *State) restoreObservedServices() {
+	if s.observedServices == nil {
+		return
+	}
+	for index := range s.snapshot.Services {
+		if observed, ok := s.observedServices[s.snapshot.Services[index].ID]; ok {
+			s.snapshot.Services[index] = observed
+		}
+	}
+	s.snapshot.Mode = s.observedMode
+	s.snapshot.Runtime = s.observedRuntime
 }
 
 func oneOf(value string, allowed ...string) bool {

@@ -475,6 +475,28 @@
 [data-theme='helios'] .solar-route-link:hover { color: #d5dfff; border-color: rgba(139,164,255,.45); background: rgba(52,68,108,.65); }
 [data-theme='helios'] .solar-actions .panel-icon { color: #91a2bf; border-color: rgba(139,159,199,.2); background: rgba(26,37,59,.6); }
 [data-theme='helios'] .solar-actions .panel-icon:hover { color: #e2e9ff; border-color: rgba(139,164,255,.45); background: rgba(52,68,108,.65); }
+[data-theme='helios'] .solar-presentation-toggle { min-height: 36px; display: flex; align-items: center; gap: 7px; padding: 0 12px; color: #a6b7d1; border: 1px solid rgba(139,159,199,.22); border-radius: 11px; background: rgba(26,37,59,.65); font-size: 10px; white-space: nowrap; transition: color .2s, border-color .2s, background .2s, box-shadow .2s; }
+[data-theme='helios'] .solar-presentation-toggle:hover { color: #eef3ff; border-color: rgba(163,182,255,.5); }
+[data-theme='helios'] .solar-presentation-toggle.active { color: #f4efff; border-color: rgba(180,157,255,.5); background: linear-gradient(135deg, rgba(70,116,180,.72), rgba(112,76,171,.75)); box-shadow: 0 0 22px rgba(118,129,238,.14), inset 0 1px 0 rgba(255,255,255,.12); }
+[data-theme='helios'] .is-presentation .solar-header { background: rgba(12,24,47,.94); }
+[data-theme='helios'] .is-presentation .solar-stage { background: radial-gradient(ellipse at 58% 44%, #203a68 0, #0d2142 35%, #07152c 66%, #050e20 100%); }
+[data-theme='helios'] .is-presentation .solar-stage::before { opacity: .34; }
+[data-theme='helios'] .is-presentation .solar-telemetry-primary > strong { color: #f5f8ff; font-size: 36px; text-shadow: 0 0 26px rgba(132,183,255,.18); }
+[data-theme='helios'] .is-presentation .solar-telemetry-primary > span, [data-theme='helios'] .is-presentation .solar-telemetry-grid span { color: #9baec9; }
+[data-theme='helios'] .is-presentation .solar-telemetry-grid strong { color: #e1e9f7; }
+[data-theme='helios'] .is-presentation .solar-planet-label { background: rgba(9,20,40,.9); box-shadow: 0 9px 28px rgba(0,0,0,.28), 0 0 22px color-mix(in srgb, var(--load-color) 10%, transparent); }
+[data-theme='helios'] .is-presentation .solar-planet-label strong { font-size: 12px; }
+[data-theme='helios'] .is-presentation .solar-planet-label .planet-health, [data-theme='helios'] .is-presentation .solar-planet-label .planet-visitors { color: #a9bad1; }
+[data-theme='helios'] .is-presentation .solar-planet-label .planet-io { color: #e0e9f7; }
+[data-theme='helios'] .is-presentation .solar-route-label { color: #d3def0; font-size: 7px; background: rgba(10,22,43,.9); }
+[data-theme='helios'] .is-presentation .solar-flow-legend > b { color: #a7bdd8; }
+[data-theme='helios'] .is-presentation .solar-flow-legend > small { color: #8ca3c2; }
+[data-theme='helios'] .is-presentation .solar-legend { background: rgba(10,22,43,.84); }
+[data-theme='helios'] .is-presentation .solar-legend button { color: #a9bad3; }
+[data-theme='helios'] .is-presentation .planet-telemetry-ring .telemetry-series { stroke-width: 2.4; }
+[data-theme='helios'] .is-presentation .planet-telemetry-ring .telemetry-track { stroke-opacity: .6; }
+[data-theme='helios'] .is-presentation .fallback-core { border-color: rgba(224,190,132,.38); background: linear-gradient(135deg, rgba(36,38,59,.96), rgba(26,29,48,.94)); }
+[data-theme='helios'] .is-presentation .fallback-planet { border-color: color-mix(in srgb, var(--load-color) 44%, #405270); background: linear-gradient(135deg, rgba(18,36,63,.97), rgba(10,23,44,.96)); box-shadow: 0 14px 38px rgba(0,0,0,.24), 0 0 24px color-mix(in srgb, var(--load-color) 8%, transparent); }
 [data-theme='helios'] .solar-window-switch { display: flex; gap: 2px; margin-right: 4px; padding: 3px; border: 1px solid rgba(139,159,199,.18); border-radius: 10px; background: rgba(15,25,43,.72); }
 [data-theme='helios'] .solar-window-switch button { min-width: 43px; min-height: 28px; padding: 0 8px; color: #7488a6; border-radius: 7px; font-family: var(--mono); font-size: 7px; letter-spacing: .4px; }
 [data-theme='helios'] .solar-window-switch button:hover { color: #c5d4eb; }
@@ -484,6 +506,11 @@
 [data-theme='helios'] .solar-alert-center svg { grid-row: span 2; }
 [data-theme='helios'] .solar-alert-center span { font-family: var(--mono); font-size: 8px; font-weight: 600; letter-spacing: .45px; }
 [data-theme='helios'] .solar-alert-center small { color: #c48696; font-size: 7px; }
+[data-theme='helios'] .generator-readout { position: absolute; z-index: 8; left: 50%; top: 18px; display: grid; grid-template-columns: auto auto; align-items: center; gap: 3px 6px; padding: 7px 10px; color: #8ddcc9; border: 1px solid rgba(93,190,165,.24); border-radius: 10px; background: rgba(8,24,31,.68); pointer-events: none; transform: translateX(-50%); }
+[data-theme='helios'] .generator-readout svg { grid-row: span 2; }
+[data-theme='helios'] .generator-readout span { font-family: var(--mono); font-size: 7px; letter-spacing: .6px; }
+[data-theme='helios'] .generator-readout small { color: #718f96; font-family: var(--mono); font-size: 6px; white-space: nowrap; }
+[data-theme='helios'] .has-selection .generator-readout { display: none; }
 [data-theme='helios'] .service-logo-image { display: block; flex: 0 0 auto; object-fit: contain; user-select: none; }
 [data-theme='helios'] .read-dot, [data-theme='helios'] .write-dot { width: 5px; height: 5px; display: inline-block; flex: 0 0 auto; border-radius: 50%; background: #63dce9; }
 [data-theme='helios'] .write-dot { background: #b69cff; }
@@ -493,6 +520,7 @@
 [data-theme='helios'] .solar-webgl { position: absolute; inset: 0; z-index: 2; outline: none; }
 [data-theme='helios'] .solar-webgl:focus-visible { box-shadow: inset 0 0 0 2px rgba(119,151,255,.55); }
 [data-theme='helios'] .solar-webgl canvas { position: absolute; inset: 0; touch-action: none; }
+[data-theme='helios'] .solar-animation-debug { position: absolute; z-index: 30; left: 12px; bottom: 12px; margin: 0; padding: 10px 12px; color: #b9f6e4; border: 1px solid rgba(99,220,190,.35); border-radius: 8px; background: rgba(2,10,17,.9); font-family: var(--mono); font-size: 9px; line-height: 1.55; pointer-events: none; }
 [data-theme='helios'] .solar-stage-meta, [data-theme='helios'] .solar-coordinate { position: absolute; z-index: 7; top: 21px; display: flex; flex-direction: column; gap: 5px; pointer-events: none; }
 [data-theme='helios'] .solar-stage-meta { left: 24px; }
 [data-theme='helios'] .solar-coordinate { right: 24px; text-align: right; }
@@ -520,11 +548,15 @@
 [data-theme='helios'] .solar-planet-label .planet-visitors { color: #8291a7; font-family: var(--mono); font-size: 6px; letter-spacing: .25px; }
 [data-theme='helios'] .planet-alert-count { position: absolute; right: -8px; top: -9px; min-width: 25px; padding: 3px 5px; color: #ffe8ed; border: 1px solid rgba(255,164,184,.5); border-radius: 999px; background: #9f3652; box-shadow: 0 4px 14px rgba(118,26,53,.35); font-family: var(--mono); font-size: 7px; font-weight: 650; }
 [data-theme='helios'] .planet-alert-count[hidden] { display: none; }
-[data-theme='helios'] .solar-satellite-label { display: block; padding: 3px 6px; color: #c7d8ef; border: 1px solid rgba(154,181,222,.2); border-radius: 5px; background: rgba(6,12,24,.88); font-family: var(--mono); font-size: 7px; white-space: nowrap; box-shadow: 0 0 12px rgba(74,130,214,.1); }
+[data-theme='helios'] .solar-satellite-label { display: block; padding: 4px 7px; color: #c7d8ef; border: 1px solid rgba(154,181,222,.28); border-radius: 5px; background: rgba(6,12,24,.92); font-family: var(--mono); font-size: 7px; white-space: nowrap; box-shadow: 0 0 12px rgba(74,130,214,.1); cursor: pointer; }
+[data-theme='helios'] .solar-satellite-label:hover { color: #eff8ff; border-color: rgba(99,220,233,.65); background: rgba(15,34,52,.96); }
+[data-theme='helios'] .solar-satellite-label.selected { color: #dffcff; border-color: #63dce9; box-shadow: 0 0 18px rgba(99,220,233,.25); }
 [data-theme='helios'] .solar-satellite-label.offline { color: #a2a8b4; border-style: dashed; }
 [data-theme='helios'] .solar-route-label { display: block; padding: 5px 8px; color: #a8bed2; border: 1px solid rgba(105,205,221,.18); border-radius: 6px; background: rgba(5,12,23,.84); font-family: var(--mono); font-size: 6px; white-space: nowrap; }
 [data-theme='helios'] .solar-route-label.paused { color: #d9b578; border-color: rgba(212,161,87,.3); border-style: dashed; }
 [data-theme='helios'] .solar-route-label.failed { color: #ff9cae; border-color: rgba(239,96,121,.4); }
+[data-theme='helios'] .solar-route-label.catalog { color: #d3c5ff; border-color: rgba(184,156,255,.32); }
+[data-theme='helios'] .solar-route-label.unobserved { color: #9a93ad; border-color: rgba(147,137,174,.24); border-style: dashed; background: rgba(15,16,29,.82); }
 [data-theme='helios'] .solar-hover-tooltip { width: 264px; position: absolute; z-index: 12; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; pointer-events: none; color: #e9f1ff; border: 1px solid rgba(145,172,227,.24); border-radius: 12px; background: rgba(6,12,25,.94); box-shadow: 0 14px 38px rgba(0,0,0,.35); backdrop-filter: blur(16px); }
 [data-theme='helios'] .solar-hover-tooltip[hidden] { display: none; }
 [data-theme='helios'] .solar-hover-tooltip strong { font-size: 12px; font-weight: 600; }
@@ -630,6 +662,30 @@
 [data-theme='helios'] .cluster-state.degraded { color: #9d681f; border-color: #ede1cf; background: #fbf6ed; }
 [data-theme='helios'] .cluster-state.offline { color: #8a7180; border-color: #e8dfe4; background: #f8f3f6; }
 [data-theme='helios'] .cluster-description { margin: 13px 17px 15px; color: #738096; font-size: 11px; line-height: 1.6; }
+[data-theme='helios'] .cluster-node-detail { margin: 0 16px 16px; padding: 13px; border: 1px solid #d7e5f3; border-radius: 15px; background: linear-gradient(145deg, rgba(244,250,255,.96), rgba(237,244,252,.88)); box-shadow: inset 0 1px 0 #fff, 0 8px 24px rgba(61,87,125,.07); animation: helios-node-enter .24s ease-out; }
+[data-theme='helios'] .cluster-node-detail.offline { border-color: #ead8de; background: linear-gradient(145deg, #fff8fa, #f8f0f3); }
+[data-theme='helios'] .node-detail-heading { display: flex; align-items: center; gap: 10px; }
+[data-theme='helios'] .node-detail-icon { width: 38px; height: 38px; position: relative; display: grid; place-items: center; flex: 0 0 auto; color: #4e73c6; border: 1px solid #d9e5f5; border-radius: 11px; background: #fff; }
+[data-theme='helios'] .node-detail-icon i { width: 7px; height: 7px; position: absolute; right: -2px; top: -2px; border: 2px solid #fff; border-radius: 50%; background: #35a47f; }
+[data-theme='helios'] .offline .node-detail-icon { color: #9b6c7b; border-color: #ead8de; }
+[data-theme='helios'] .offline .node-detail-icon i { background: #c26076; }
+[data-theme='helios'] .node-detail-heading > div { min-width: 0; flex: 1; }
+[data-theme='helios'] .node-detail-heading > div > span { color: #8294ac; font-family: var(--mono); font-size: 6px; letter-spacing: .7px; }
+[data-theme='helios'] .node-detail-heading h3 { overflow: hidden; margin: 3px 0; color: #354b6c; font-family: var(--mono); font-size: 12px; font-weight: 600; text-overflow: ellipsis; }
+[data-theme='helios'] .node-detail-heading small { color: #7d8da2; font-size: 8px; }
+[data-theme='helios'] .node-detail-heading > button { width: 29px; height: 29px; display: grid; place-items: center; align-self: flex-start; color: #8190a4; border: 1px solid #dce5ef; border-radius: 8px; background: rgba(255,255,255,.7); }
+[data-theme='helios'] .node-detail-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 9px; padding: 8px 9px; border: 1px solid rgba(120,150,180,.13); border-radius: 9px; background: rgba(255,255,255,.6); }
+[data-theme='helios'] .node-detail-status > span { display: flex; align-items: center; gap: 5px; color: #288165; font-family: var(--mono); font-size: 7px; font-weight: 600; }
+[data-theme='helios'] .node-detail-status > span.offline { color: #ae5369; }
+[data-theme='helios'] .node-detail-status > span i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+[data-theme='helios'] .node-detail-status > small { color: #8391a3; font-size: 7px; }
+[data-theme='helios'] .cluster-node-detail dl { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 0; }
+[data-theme='helios'] .cluster-node-detail dl > div { min-width: 0; padding: 8px; border: 1px solid rgba(120,150,180,.12); border-radius: 8px; background: rgba(255,255,255,.48); }
+[data-theme='helios'] .cluster-node-detail dt { color: #94a1b2; font-family: var(--mono); font-size: 6px; letter-spacing: .4px; }
+[data-theme='helios'] .cluster-node-detail dd { overflow: hidden; margin: 4px 0 0; color: #536a87; font-family: var(--mono); font-size: 8px; white-space: nowrap; text-overflow: ellipsis; }
+[data-theme='helios'] .cluster-node-detail > p { display: flex; align-items: flex-start; gap: 5px; margin: 10px 0 0; color: #8a96a7; font-size: 8px; line-height: 1.5; }
+[data-theme='helios'] .cluster-node-detail > p svg { flex: 0 0 auto; margin-top: 1px; }
+[data-theme='helios'] .node-detail-back { display: flex; align-items: center; gap: 3px; margin-top: 9px; padding: 4px 0; color: #5d74c5; font-size: 8px; }
 [data-theme='helios'] .cluster-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; padding: 0 16px 16px; }
 [data-theme='helios'] .cluster-metrics > div { min-width: 0; display: flex; flex-direction: column; gap: 7px; padding: 11px; border: 1px solid #e4e9f1; border-radius: 12px; background: rgba(248,250,253,.75); }
 [data-theme='helios'] .cluster-metrics svg { color: #7284d1; }
@@ -678,18 +734,20 @@
 [data-theme='helios'] .cluster-section-title > span { color: #627189; font-size: 11px; font-weight: 600; }
 [data-theme='helios'] .cluster-section-title > small { color: #98a3b4; font-family: var(--mono); font-size: 7px; }
 [data-theme='helios'] .cluster-node-list { overflow: hidden; border: 1px solid #e2e8f0; border-radius: 13px; background: rgba(249,251,253,.7); }
-[data-theme='helios'] .cluster-node-list > div { min-height: 48px; display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-bottom: 1px solid #e8edf3; }
-[data-theme='helios'] .cluster-node-list > div:last-child { border: 0; }
+[data-theme='helios'] .cluster-node-list > button { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 9px; padding: 8px 10px; text-align: left; border-bottom: 1px solid #e8edf3; transition: background .18s, box-shadow .18s; }
+[data-theme='helios'] .cluster-node-list > button:hover { background: #f1f5ff; }
+[data-theme='helios'] .cluster-node-list > button.selected { background: #edf3ff; box-shadow: inset 3px 0 #6379df; }
+[data-theme='helios'] .cluster-node-list > button:last-child { border: 0; }
 [data-theme='helios'] .cluster-node-icon { width: 29px; height: 29px; position: relative; display: grid; place-items: center; flex: 0 0 auto; color: #5c73c8; border: 1px solid #e0e6f4; border-radius: 9px; background: #f2f5ff; }
 [data-theme='helios'] .cluster-node-icon i { position: absolute; right: -2px; top: -2px; width: 6px; height: 6px; border: 1px solid #fff; border-radius: 50%; background: #36a27e; }
 [data-theme='helios'] .cluster-node-icon.offline { color: #9a8490; background: #f7f3f5; }
 [data-theme='helios'] .cluster-node-icon.offline i { background: #b99da8; }
-[data-theme='helios'] .cluster-node-list > div > span:nth-child(2) { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
+[data-theme='helios'] .cluster-node-list > button > span:nth-child(2) { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
 [data-theme='helios'] .cluster-node-list strong { overflow: hidden; color: #53627a; font-family: var(--mono); font-size: 9px; font-weight: 500; text-overflow: ellipsis; }
 [data-theme='helios'] .cluster-node-list small { color: #929dae; font-size: 8px; }
 [data-theme='helios'] .cluster-node-list b { color: #31886b; font-family: var(--mono); font-size: 7px; font-weight: 500; }
 [data-theme='helios'] .cluster-node-list b.offline { color: #a07685; }
-[data-theme='helios'] .cluster-no-nodes { justify-content: center; color: #8c98aa; font-size: 10px; }
+[data-theme='helios'] .cluster-no-nodes { min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 7px; color: #8c98aa; font-size: 10px; }
 [data-theme='helios'] .cluster-links > button { width: 100%; min-height: 47px; display: flex; align-items: center; gap: 8px; padding: 7px 4px; text-align: left; border-bottom: 1px solid #e8edf3; }
 [data-theme='helios'] .cluster-links > button:hover strong { color: #5267d4; }
 [data-theme='helios'] .pipeline-link-dot { width: 5px; height: 5px; flex: 0 0 auto; border-radius: 50%; background: #32a27b; }
@@ -790,6 +848,7 @@
 [data-theme='helios'] .helios-event:hover { background: #f6f8fc; }
 [data-theme='helios'] .helios-event:focus-visible { outline-offset: -2px; }
 @keyframes helios-inspector-enter { from { opacity: 0; transform: translateX(18px) scale(.985); } to { opacity: 1; transform: translateX(0) scale(1); } }
+@keyframes helios-node-enter { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes helios-focus-enter { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 @media (max-width: 1280px) {
@@ -820,12 +879,17 @@
 @media (max-width: 760px) {
   [data-theme='helios'] .helios-heading { gap: 16px; }
   [data-theme='helios'] .helios-solar-panel { border-radius: 21px; }
-  [data-theme='helios'] .solar-header { height: 68px; padding: 0 13px; }
+  [data-theme='helios'] .solar-header { height: 68px; gap: 8px; padding: 0 10px; }
+  [data-theme='helios'] .solar-title { min-width: 0; flex: 1; }
+  [data-theme='helios'] .solar-title > div { min-width: 0; }
+  [data-theme='helios'] .solar-title h2, [data-theme='helios'] .solar-title > div > span { max-width: 100px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   [data-theme='helios'] .solar-title-icon { width: 35px; height: 35px; }
   [data-theme='helios'] .solar-title > div > span { font-size: 7px; }
   [data-theme='helios'] .solar-title h2 { font-size: 14px; }
   [data-theme='helios'] .solar-title-icon { display: none; }
-  [data-theme='helios'] .solar-actions { gap: 5px; }
+  [data-theme='helios'] .solar-actions { flex: 0 0 auto; gap: 4px; }
+  [data-theme='helios'] .solar-actions .panel-icon, [data-theme='helios'] .solar-presentation-toggle, [data-theme='helios'] .solar-route-link { width: 32px; min-width: 32px; padding: 0; justify-content: center; }
+  [data-theme='helios'] .solar-presentation-toggle > span { display: none; }
   [data-theme='helios'] .solar-route-link { width: 35px; padding: 0; justify-content: center; }
   [data-theme='helios'] .solar-route-link svg { margin: 0; }
   [data-theme='helios'] .solar-route-link { font-size: 0; }
@@ -835,6 +899,8 @@
   [data-theme='helios'] .solar-stage-meta { left: 16px; top: 16px; }
   [data-theme='helios'] .solar-stage-meta small { max-width: 320px; font-size: 6px; line-height: 1.5; }
   [data-theme='helios'] .solar-coordinate { display: none; }
+  [data-theme='helios'] .generator-readout { left: 16px; top: 62px; transform: none; }
+  [data-theme='helios'] .generator-readout small { display: none; }
   [data-theme='helios'] .solar-alert-center { right: 12px; top: 56px; padding: 6px 8px; }
   [data-theme='helios'] .has-selection .solar-alert-center { display: none; }
   [data-theme='helios'] .solar-motion-badge { left: 16px; top: 58px; font-size: 7px; }
@@ -866,7 +932,7 @@
   [data-theme='helios'] .cluster-identity { padding-top: 14px; }
   [data-theme='helios'] .cluster-description { margin-top: 10px; margin-bottom: 10px; }
   [data-theme='helios'] .cluster-node-list { display: grid; grid-template-columns: 1fr 1fr; }
-  [data-theme='helios'] .cluster-node-list > div { min-width: 0; }
+  [data-theme='helios'] .cluster-node-list > button { min-width: 0; }
   [data-theme='helios'] .cluster-node-list b { display: none; }
   [data-theme='helios'] .cluster-endpoint { display: none; }
   [data-theme='helios'] .helios-event-list { display: block; }

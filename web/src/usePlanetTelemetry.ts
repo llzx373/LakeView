@@ -5,12 +5,19 @@ import type { PlanetIOSample } from './telemetry';
 
 const maximumSamples = 150;
 
-export default function usePlanetTelemetry(snapshot: Snapshot, services: Service[]) {
+export default function usePlanetTelemetry(snapshot: Snapshot, services: Service[], sessionKey = 'live') {
   const current = useMemo(() => getPlanetIO(snapshot.pipelines, services, snapshot.timestamp), [snapshot.pipelines, snapshot.timestamp, services]);
   const [history, setHistory] = useState<Record<string, PlanetIOSample[]>>({});
   const lastTimestamp = useRef<string | null>(null);
+  const lastSession = useRef(sessionKey);
 
   useEffect(() => {
+    if (lastSession.current !== sessionKey) {
+      lastSession.current = sessionKey;
+      lastTimestamp.current = snapshot.timestamp;
+      setHistory(Object.fromEntries(current.map((planet) => [planet.id, [{ timestamp: planet.timestamp, read: planet.read, write: planet.write }]])));
+      return;
+    }
     if (lastTimestamp.current) {
       const previousTime = Date.parse(lastTimestamp.current);
       const currentTime = Date.parse(snapshot.timestamp);
@@ -24,7 +31,7 @@ export default function usePlanetTelemetry(snapshot: Snapshot, services: Service
       });
       return next;
     });
-  }, [current, snapshot.timestamp]);
+  }, [current, snapshot.timestamp, sessionKey]);
 
   return { current, history };
 }

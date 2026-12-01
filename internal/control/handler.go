@@ -22,6 +22,10 @@ func NewHandler(state *State, uiDist string) http.Handler {
 	handler.mux.HandleFunc("GET /api/health", handler.health)
 	handler.mux.HandleFunc("GET /api/v1/overview", handler.overview)
 	handler.mux.HandleFunc("GET /api/v1/stream", handler.stream)
+	handler.mux.HandleFunc("GET /api/v1/generator", handler.generatorConfig)
+	handler.mux.HandleFunc("PUT /api/v1/generator", handler.updateGenerator)
+	handler.mux.HandleFunc("POST /api/v1/generator/faults", handler.injectFault)
+	handler.mux.HandleFunc("DELETE /api/v1/generator/faults", handler.clearFaults)
 	handler.mux.HandleFunc("POST /api/v1/pipelines", handler.createPipeline)
 	handler.mux.HandleFunc("PATCH /api/v1/pipelines/{id}", handler.updatePipeline)
 	handler.mux.Handle("GET /", spaHandler(uiDist))
@@ -65,6 +69,46 @@ func (h *Handler) stream(writer http.ResponseWriter, request *http.Request) {
 		case <-ticker.C:
 		}
 	}
+}
+
+func (h *Handler) generatorConfig(writer http.ResponseWriter, request *http.Request) {
+	writeJSON(writer, http.StatusOK, h.state.GeneratorConfig())
+}
+
+func (h *Handler) updateGenerator(writer http.ResponseWriter, request *http.Request) {
+	var config GeneratorConfig
+	if err := decodeJSON(writer, request, &config); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	snapshot, err := h.state.SetGeneratorConfig(config)
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, snapshot)
+}
+
+func (h *Handler) injectFault(writer http.ResponseWriter, request *http.Request) {
+	var input struct {
+		GeneratorFault
+		Active *bool `json:"active"`
+	}
+	if err := decodeJSON(writer, request, &input); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	active := input.Active == nil || *input.Active
+	snapshot, err := h.state.SetGeneratorFault(input.GeneratorFault, active)
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, snapshot)
+}
+
+func (h *Handler) clearFaults(writer http.ResponseWriter, request *http.Request) {
+	writeJSON(writer, http.StatusOK, h.state.ClearGeneratorFaults())
 }
 
 func (h *Handler) createPipeline(writer http.ResponseWriter, request *http.Request) {
@@ -118,7 +162,7 @@ func cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set("Access-Control-Allow-Origin", origin)
 		writer.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-		writer.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+		writer.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		writer.Header().Set("Vary", "Origin")
 		if request.Method == http.MethodOptions {
 			writer.WriteHeader(http.StatusNoContent)

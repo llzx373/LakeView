@@ -3,6 +3,7 @@ import { getEndpointCluster, isRuntimeCluster } from './resources';
 
 export type IOValue = number | null;
 export type IOChannel = 'read' | 'write';
+export const ringAmplitude = 18;
 
 export interface PlanetIO {
   id: string;

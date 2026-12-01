@@ -17,12 +17,15 @@ interface ClusterInspectorProps {
   windowSeconds: number;
   onWindowChange: (seconds: number) => void;
   alerts: OperationalAlert[];
+  selectedNodeId: string | null;
+  onSelectNode: (nodeId: string | null) => void;
   onClose: () => void;
   onNavigate: (page: PageKey) => void;
 }
 
-export default function ClusterInspector({ service, pipelines, telemetry, telemetryScale, windowSeconds, onWindowChange, alerts, onClose, onNavigate }: ClusterInspectorProps) {
+export default function ClusterInspector({ service, pipelines, telemetry, telemetryScale, windowSeconds, onWindowChange, alerts, selectedNodeId, onSelectNode, onClose, onNavigate }: ClusterInspectorProps) {
   const nodes = getClusterNodes(service);
+  const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? null;
   const load = getServiceLoad(service);
   const capability = service.id === 'flink'
     ? `反压与 Checkpoint 时长未接入 · 最近状态 ${pipelines[0]?.checkpoint ?? 'N/A'}`
@@ -37,6 +40,13 @@ export default function ClusterInspector({ service, pipelines, telemetry, teleme
       <span className={cx('cluster-state', service.status)}><i />{statusLabels[service.status]}</span>
     </div>
     <p className="cluster-description">{service.description}</p>
+    {selectedNode && <section className={cx('cluster-node-detail', !selectedNode.online && 'offline')} aria-label={`${selectedNode.name} 节点详情`}>
+      <div className="node-detail-heading"><span className="node-detail-icon"><Server size={20} /><i /></span><div><span>NODE DETAIL / 节点详情</span><h3>{selectedNode.name}</h3><small>{selectedNode.role} · {service.name}</small></div><button onClick={() => onSelectNode(null)} aria-label="关闭节点详情"><X size={15} /></button></div>
+      <div className="node-detail-status"><span className={selectedNode.online ? 'online' : 'offline'}><i />{selectedNode.online ? 'ONLINE / 在线' : 'OFFLINE / 离线'}</span><small>{selectedNode.online ? '当前快照中可用' : '需要检查容器与服务进程'}</small></div>
+      <dl><div><dt>NODE ID</dt><dd>{selectedNode.id}</dd></div><div><dt>CONTAINER RUNTIME</dt><dd>Podman</dd></div><div><dt>SERVICE ENDPOINT</dt><dd>{service.endpoint}</dd></div><div><dt>NODE TELEMETRY</dt><dd>未接入</dd></div></dl>
+      <p><TriangleAlert size={12} />当前仅有集群级资源数据，不为单个节点推算 CPU、内存或延迟。</p>
+      <button className="node-detail-back" onClick={() => onSelectNode(null)}><ChevronLeft size={13} />返回节点列表</button>
+    </section>}
     <div className="cluster-metrics">
       <div><Cpu size={15} /><span>集群 CPU</span><strong>{service.cpu}<small>%</small></strong></div>
       <div><MemoryStick size={15} /><span>集群内存</span><strong>{service.memory}<small>%</small></strong></div>
@@ -66,7 +76,7 @@ export default function ClusterInspector({ service, pipelines, telemetry, teleme
     <section className="cluster-section">
       <div className="cluster-section-title"><span>节点卫星</span><small>{service.healthyNodes} / {service.nodes} ONLINE</small></div>
       <div className="cluster-node-list">
-        {nodes.map((node) => <div key={node.id}><span className={cx('cluster-node-icon', !node.online && 'offline')}><Server size={15} /><i /></span><span><strong>{node.name}</strong><small>{node.role} · Podman</small></span><b className={node.online ? 'online' : 'offline'}>{node.online ? 'ONLINE' : 'OFFLINE'}</b></div>)}
+        {nodes.map((node) => <button key={node.id} className={cx(selectedNodeId === node.id && 'selected')} onClick={() => onSelectNode(node.id)} aria-label={`查看节点 ${node.name} 详情`} aria-pressed={selectedNodeId === node.id}><span className={cx('cluster-node-icon', !node.online && 'offline')}><Server size={15} /><i /></span><span><strong>{node.name}</strong><small>{node.role} · Podman</small></span><b className={node.online ? 'online' : 'offline'}>{node.online ? 'ONLINE' : 'OFFLINE'}</b></button>)}
         {!nodes.length && <div className="cluster-no-nodes"><Circle size={14} />尚未发现运行节点</div>}
       </div>
     </section>

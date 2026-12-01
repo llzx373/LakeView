@@ -9,8 +9,9 @@ import type { Service } from '../../types';
 import type { PlanetTraffic, SolarRoute } from '../../resources';
 import { getClusterNodes } from '../../resources';
 import type { IOChannel, OperationalAlert, PlanetTelemetry } from '../../telemetry';
-import { formatEventRate, getRingPoint, getServiceLoad, hasTelemetryGap } from '../../telemetry';
+import { formatEventRate, getRingPoint, getServiceLoad, hasTelemetryGap, ringAmplitude } from '../../telemetry';
 import SolarSystemFallback from './SolarSystemFallback';
+import { animationProgress, cameraEase, cameraHomeDurationMs, cameraTheta, logoHomeDurationMs, minimumArcOffset, returningLogoSize } from './animationTiming';
 
 interface TelemetryRingRuntime {
   group: THREE.Group;
@@ -57,6 +58,8 @@ interface SatelliteRuntime {
   glow: THREE.Sprite;
   label: HTMLElement;
   labelObject: CSS2DObject;
+  nodeId: string;
+  name: string;
   role: string;
   offset: number;
   speed: number;
@@ -69,6 +72,9 @@ interface PlanetRuntime {
   atmosphere: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   logo: CSS2DObject;
   logoImage: HTMLImageElement;
+  logoSize: number;
+  logoFrom: number;
+  logoTo: number;
   radius: number;
   planetRadius: number;
   angleOffset: number;
@@ -106,6 +112,7 @@ interface RouteRuntime {
   packets: THREE.Group[];
   packetMaterial: THREE.MeshBasicMaterial;
   glowMaterial: THREE.SpriteMaterial;
+  arrow: THREE.Mesh<THREE.ConeGeometry, THREE.MeshBasicMaterial>;
   density: number;
   active: number;
   signature: string;
@@ -114,29 +121,39 @@ interface RouteRuntime {
 }
 
 interface CameraTransition {
-  elapsed: number;
+  startedAt: number;
   duration: number;
+  home: boolean;
   startTarget: THREE.Vector3;
   endTarget: THREE.Vector3;
   start: THREE.Spherical;
   end: THREE.Spherical;
   startFov: number;
   endFov: number;
+  thetaArc: number;
+}
+
+interface LogoReturn {
+  startedAt: number;
+  duration: number;
 }
 
 interface SolarSystemSceneProps {
   services: Service[];
   ingestThroughput: number;
   routes: SolarRoute[];
+  presentation: boolean;
   telemetry: PlanetTelemetry[];
   telemetryScale: number;
   windowSeconds: number;
   traffic: PlanetTraffic[];
   alerts: OperationalAlert[];
   selectedId: string | null;
+  selectedNodeId: string | null;
   paused: boolean;
   resetSignal: number;
   onSelect: (id: string) => void;
+  onSelectNode: (serviceId: string, nodeId: string) => void;
   onHome: () => void;
 }
 
@@ -271,7 +288,7 @@ function createTelemetryRing(radius: number): TelemetryRingRuntime {
 function updateRingSegments(line: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>, positions: Float32Array, telemetry: PlanetTelemetry, channel: IOChannel, scaleMax: number, capacity: number, radius: number, direction: 1 | -1) {
   const unit = radius / 53;
   const baseRadius = (channel === 'read' ? 82 : 66) * unit;
-  const amplitude = 9 * unit;
+  const amplitude = ringAmplitude * unit;
   let cursor = 0;
   for (let index = 1; index < telemetry.samples.length; index++) {
     const previous = getRingPoint(telemetry.samples, channel, index - 1, scaleMax, capacity, baseRadius, amplitude, direction);
@@ -382,34 +399,40 @@ function createRouteMaterial(color: string) {
   });
 }
 
-export default function SolarSystemScene({ services, ingestThroughput, routes, telemetry, telemetryScale, windowSeconds, traffic, alerts, selectedId, paused, resetSignal, onSelect, onHome }: SolarSystemSceneProps) {
+export default function SolarSystemScene({ services, ingestThroughput, routes, presentation, telemetry, telemetryScale, windowSeconds, traffic, alerts, selectedId, selectedNodeId, paused, resetSignal, onSelect, onSelectNode, onHome }: SolarSystemSceneProps) {
   const host = useRef<HTMLDivElement>(null);
   const servicesRef = useRef(services);
   const routesRef = useRef(routes);
+  const presentationRef = useRef(presentation);
   const telemetryRef = useRef(telemetry);
   const scaleRef = useRef(telemetryScale);
   const windowRef = useRef(windowSeconds);
   const trafficRef = useRef(traffic);
   const alertsRef = useRef(alerts);
   const selectedRef = useRef(selectedId);
+  const selectedNodeRef = useRef(selectedNodeId);
   const pausedRef = useRef(paused);
   const resetRef = useRef(resetSignal);
   const onSelectRef = useRef(onSelect);
+  const onSelectNodeRef = useRef(onSelectNode);
   const onHomeRef = useRef(onHome);
   const [error, setError] = useState(false);
   const serviceLayout = services.map((service) => `${service.id}:${service.nodes}`).join('|');
   const routeLayout = routes.map((route) => route.id).join('|');
   servicesRef.current = services;
   routesRef.current = routes;
+  presentationRef.current = presentation;
   telemetryRef.current = telemetry;
   scaleRef.current = telemetryScale;
   windowRef.current = windowSeconds;
   trafficRef.current = traffic;
   alertsRef.current = alerts;
   selectedRef.current = selectedId;
+  selectedNodeRef.current = selectedNodeId;
   pausedRef.current = paused;
   resetRef.current = resetSignal;
   onSelectRef.current = onSelect;
+  onSelectNodeRef.current = onSelectNode;
   onHomeRef.current = onHome;
 
   useEffect(() => {
@@ -431,11 +454,15 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
     const camera = new THREE.PerspectiveCamera(42, 1, .05, 180);
     camera.position.copy(defaultTarget).add(new THREE.Vector3().setFromSpherical(defaultSpherical));
     camera.lookAt(defaultTarget);
+    const overviewCamera = new THREE.PerspectiveCamera(42, 1, .05, 180);
+    overviewCamera.position.copy(defaultTarget).add(new THREE.Vector3().setFromSpherical(defaultSpherical));
+    overviewCamera.lookAt(defaultTarget);
+    overviewCamera.updateMatrixWorld();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = .96;
-    renderer.domElement.setAttribute('aria-label', '交互式太阳系集群视图。点击行星聚焦，点击太阳返回全景。');
+    renderer.domElement.setAttribute('aria-label', '交互式太阳系集群视图。点击行星聚焦，点击卫星展开节点详情，点击太阳返回全景。');
     element.appendChild(renderer.domElement);
 
     const labels = new CSS2DRenderer();
@@ -461,7 +488,8 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
     controls.rotateSpeed = .55;
     controls.zoomSpeed = .7;
 
-    scene.add(new THREE.HemisphereLight(0xbfd8ff, 0x101426, 1.05));
+    const hemiLight = new THREE.HemisphereLight(0xbfd8ff, 0x101426, 1.05);
+    scene.add(hemiLight);
     const keyLight = new THREE.DirectionalLight(0xe8f4ff, 2.1);
     keyLight.position.set(-5, 9, 8);
     scene.add(keyLight);
@@ -526,15 +554,18 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
     const coreAction = document.createElement('small');
     coreAction.className = 'core-action';
     coreLabel.append(coreName, coreHealth, coreAction);
-    coreLabel.addEventListener('click', () => onHomeRef.current());
+    coreLabel.addEventListener('click', () => requestHome());
     const coreLabelObject = new CSS2DObject(coreLabel);
     coreLabelObject.position.set(0, -1.78, 0);
     core.add(coreLabelObject);
 
     const planets: PlanetRuntime[] = [];
     const planetMeshes: THREE.Mesh[] = [];
+    const satelliteHitMeshes: THREE.Mesh[] = [];
     const onlineMoonGeometry = new THREE.SphereGeometry(.078, 16, 16);
     const offlineMoonGeometry = new THREE.OctahedronGeometry(.09, 0);
+    const satelliteHitGeometry = new THREE.SphereGeometry(.19, 8, 8);
+    const satelliteHitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
     servicesRef.current.forEach((service, index) => {
       const identityColor = planetColors[service.id] ?? '#6f8fe0';
       const radius = 4.1 + index * 1.85;
@@ -610,6 +641,9 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
         atmosphere,
         logo,
         logoImage,
+        logoSize: 0,
+        logoFrom: 0,
+        logoTo: 0,
         radius,
         planetRadius,
         angleOffset: [.28, 2.42, 4.5][index % 3],
@@ -654,14 +688,22 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
         const moonGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: '#68d9bb', transparent: true, opacity: .22, depthWrite: false, blending: THREE.AdditiveBlending }));
         moonGlow.scale.setScalar(.36);
         moon.add(moonGlow);
-        const satelliteLabel = document.createElement('span');
+        const hitArea = new THREE.Mesh(satelliteHitGeometry, satelliteHitMaterial);
+        hitArea.userData.serviceId = service.id;
+        hitArea.userData.nodeId = node.id;
+        moon.add(hitArea);
+        satelliteHitMeshes.push(hitArea);
+        const satelliteLabel = document.createElement('button');
         satelliteLabel.className = 'solar-satellite-label';
+        satelliteLabel.style.pointerEvents = 'auto';
+        satelliteLabel.setAttribute('aria-label', `查看节点 ${node.name} 详情`);
         satelliteLabel.textContent = `${node.role} · ${node.online ? 'ONLINE' : 'OFFLINE'}`;
+        satelliteLabel.addEventListener('click', () => onSelectNodeRef.current(service.id, node.id));
         const satelliteLabelObject = new CSS2DObject(satelliteLabel);
         satelliteLabelObject.visible = false;
         satelliteLabelObject.position.set(0, .18, 0);
         moon.add(satelliteLabelObject);
-        runtime.satellites.push({ mesh: moon, pivot, material: moonMaterial, orbitMaterial: satelliteOrbitMaterial, glow: moonGlow, label: satelliteLabel, labelObject: satelliteLabelObject, role: node.role, offset: nodeIndex / Math.max(1, service.nodes) * Math.PI * 2, speed: .26 + nodeIndex * .025 });
+        runtime.satellites.push({ mesh: moon, pivot, material: moonMaterial, orbitMaterial: satelliteOrbitMaterial, glow: moonGlow, label: satelliteLabel, labelObject: satelliteLabelObject, nodeId: node.id, name: node.name, role: node.role, offset: nodeIndex / Math.max(1, service.nodes) * Math.PI * 2, speed: .26 + nodeIndex * .025 });
       });
       runtime.angle = runtime.angleOffset + 1.8 * runtime.speed;
       group.position.set(Math.cos(runtime.angle) * runtime.radius, Math.sin(runtime.angle * 1.4 + index) * .22, Math.sin(runtime.angle) * runtime.radius * .58);
@@ -670,6 +712,7 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
 
     const routeRuntimes: RouteRuntime[] = [];
     const packetGeometry = new THREE.SphereGeometry(.03, 9, 9);
+    const arrowGeometry = new THREE.ConeGeometry(.05, .17, 6);
     routesRef.current.forEach((route) => {
       const source = planets.find((planet) => planet.id === route.source);
       const target = planets.find((planet) => planet.id === route.target);
@@ -682,7 +725,7 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
       geometry.setAttribute('aProgress', new THREE.BufferAttribute(progress, 1));
-      const routeTint = route.kind === 'lakehouse' ? '#a994f4' : '#68cddd';
+      const routeTint = route.kind === 'ingest' ? '#68cddd' : '#a994f4';
       const material = createRouteMaterial(routeTint);
       const line = new THREE.Line(geometry, material);
       line.frustumCulled = false;
@@ -699,12 +742,15 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
         scene.add(packet);
         return packet;
       });
+      const arrow = new THREE.Mesh(arrowGeometry, new THREE.MeshBasicMaterial({ color: routeTint, transparent: true, opacity: .7, depthWrite: false }));
+      arrow.visible = route.kind === 'catalog';
+      scene.add(arrow);
       const routeLabel = document.createElement('span');
       routeLabel.className = `solar-route-label ${route.status}`;
       const routeLabelObject = new CSS2DObject(routeLabel);
       routeLabelObject.visible = false;
       scene.add(routeLabelObject);
-      routeRuntimes.push({ id: route.id, source, target, curve, line, positions, packets, packetMaterial, glowMaterial, density: 3, active: .5, signature: '', label: routeLabel, labelObject: routeLabelObject });
+      routeRuntimes.push({ id: route.id, source, target, curve, line, positions, packets, packetMaterial, glowMaterial, arrow, density: 3, active: .5, signature: '', label: routeLabel, labelObject: routeLabelObject });
     });
 
     const tooltip = document.createElement('div');
@@ -718,6 +764,12 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
     tooltip.append(tooltipName, tooltipRole, tooltipMetrics, tooltipIO, tooltipHint);
     tooltip.hidden = true;
     element.appendChild(tooltip);
+    const debugPanel = new URLSearchParams(window.location.search).get('debug') === 'animation' ? document.createElement('pre') : null;
+    if (debugPanel) {
+      debugPanel.className = 'solar-animation-debug';
+      debugPanel.setAttribute('aria-label', '动画性能诊断');
+      element.appendChild(debugPanel);
+    }
 
     let hoveredId: string | null = null;
     const showTooltip = (id: string, clientX: number, clientY: number) => {
@@ -735,6 +787,20 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
       tooltip.style.top = `${Math.max(12, Math.min(clientY - rect.top + 18, rect.height - 132))}px`;
       tooltip.hidden = false;
     };
+    const showNodeTooltip = (serviceId: string, nodeId: string, clientX: number, clientY: number) => {
+      const service = servicesRef.current.find((item) => item.id === serviceId);
+      const node = service ? getClusterNodes(service).find((item) => item.id === nodeId) : null;
+      if (!service || !node) return;
+      const rect = element.getBoundingClientRect();
+      tooltipName.textContent = node.name;
+      tooltipRole.textContent = `${node.role} · ${node.online ? 'ONLINE' : 'OFFLINE'}`;
+      tooltipMetrics.textContent = `${service.name} · Podman · ${service.endpoint}`;
+      tooltipIO.textContent = '节点级 CPU / 内存 / 延迟未接入';
+      tooltipHint.textContent = '点击展开该节点详情';
+      tooltip.style.left = `${Math.max(12, Math.min(clientX - rect.left + 18, rect.width - 276))}px`;
+      tooltip.style.top = `${Math.max(12, Math.min(clientY - rect.top + 18, rect.height - 132))}px`;
+      tooltip.hidden = false;
+    };
     planets.forEach((planet) => {
       planet.label.addEventListener('pointerenter', (event) => {
         hoveredId = planet.id;
@@ -746,15 +812,21 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
         tooltip.hidden = true;
       });
     });
+    planets.forEach((planet) => planet.satellites.forEach((satellite) => {
+      satellite.label.addEventListener('pointerenter', (event) => showNodeTooltip(planet.id, satellite.nodeId, event.clientX, event.clientY));
+      satellite.label.addEventListener('pointermove', (event) => showNodeTooltip(planet.id, satellite.nodeId, event.clientX, event.clientY));
+      satellite.label.addEventListener('pointerleave', () => { tooltip.hidden = true; });
+    }));
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let pointerStart = { x: 0, y: 0 };
-    const hitPlanet = (event: PointerEvent) => {
+    const hitTarget = (event: PointerEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1);
       raycaster.setFromCamera(pointer, camera);
-      return raycaster.intersectObjects([sun, ...planetMeshes], false)[0]?.object.userData.serviceId as string | undefined;
+      const data = raycaster.intersectObjects([sun, ...planetMeshes, ...satelliteHitMeshes], false)[0]?.object.userData;
+      return data ? { serviceId: data.serviceId as string, nodeId: data.nodeId as string | undefined } : null;
     };
     const onPointerDown = (event: PointerEvent) => {
       element.focus({ preventScroll: true });
@@ -764,15 +836,17 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
     const onPointerUp = (event: PointerEvent) => {
       renderer.domElement.style.cursor = 'grab';
       if (Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 6) return;
-      const id = hitPlanet(event);
-      if (id === 'core') onHomeRef.current();
-      else if (id) onSelectRef.current(id);
+      const target = hitTarget(event);
+      if (target?.serviceId === 'core') requestHome();
+      else if (target?.nodeId) onSelectNodeRef.current(target.serviceId, target.nodeId);
+      else if (target) onSelectRef.current(target.serviceId);
     };
     const onPointerMove = (event: PointerEvent) => {
-      const id = hitPlanet(event) ?? null;
-      hoveredId = id === 'core' ? null : id;
-      renderer.domElement.style.cursor = id ? 'pointer' : 'grab';
-      if (hoveredId) showTooltip(hoveredId, event.clientX, event.clientY);
+      const target = hitTarget(event);
+      hoveredId = target?.serviceId === 'core' ? null : target?.serviceId ?? null;
+      renderer.domElement.style.cursor = target ? 'pointer' : 'grab';
+      if (target?.nodeId) showNodeTooltip(target.serviceId, target.nodeId, event.clientX, event.clientY);
+      else if (hoveredId) showTooltip(hoveredId, event.clientX, event.clientY);
       else tooltip.hidden = true;
     };
     const onPointerLeave = () => {
@@ -801,7 +875,29 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
     resize();
 
     let transition: CameraTransition | null = null;
+    let logoReturn: LogoReturn | null = null;
     let transitionDirection = 1;
+    let lastCameraDuration: number | null = null;
+    let lastLogoDuration: number | null = null;
+    const getOverviewLogoSize = (planet: PlanetRuntime) => {
+      tempVectorB.setFromMatrixPosition(planet.logo.matrixWorld).applyMatrix4(overviewCamera.matrixWorldInverse);
+      const depth = Math.max(.1, -tempVectorB.z);
+      const pixelsPerUnit = element.clientHeight / (2 * Math.tan(THREE.MathUtils.degToRad(overviewCamera.fov / 2)) * depth);
+      const presenting = presentationRef.current;
+      return THREE.MathUtils.clamp(planet.planetRadius * (presenting ? 1.2 : 1.12) * (1 + planet.hover * .035) * pixelsPerUnit, 24, presenting ? 96 : 88);
+    };
+    const startLogoReturn = () => {
+      const now = performance.now();
+      scene.updateMatrixWorld();
+      planets.forEach((planet) => {
+        planet.logoFrom = planet.logoSize || parseFloat(planet.logoImage.style.width) || 24;
+        planet.logoTo = getOverviewLogoSize(planet);
+      });
+      logoReturn = { startedAt: now, duration: reducedMotion && pausedRef.current ? 0 : logoHomeDurationMs };
+      performance.mark('lakeview:home-request');
+      window.dispatchEvent(new CustomEvent('lakeview:home-start', { detail: { startedAt: now } }));
+      needsRender = true;
+    };
     const getDestination = (id: string | null) => {
       const planet = planets.find((item) => item.id === id);
       if (!planet) return { target: defaultTarget.clone(), spherical: defaultSpherical.clone(), fov: 42 };
@@ -810,29 +906,38 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
       return { target, spherical: new THREE.Spherical(5.35, 1.13, theta), fov: 39 };
     };
     const beginTransition = (id: string | null) => {
+      if (id) logoReturn = null;
+      else if (!logoReturn) startLogoReturn();
       const destination = getDestination(id);
       const start = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
       const delta = Math.atan2(Math.sin(destination.spherical.theta - start.theta), Math.cos(destination.spherical.theta - start.theta));
       if (Math.abs(delta) > .08) transitionDirection = Math.sign(delta);
       const minimumArc = id ? .82 : .58;
-      const theta = Math.abs(delta) < minimumArc ? start.theta + transitionDirection * minimumArc : start.theta + delta;
-      destination.spherical.theta = theta;
+      const thetaArc = minimumArcOffset(start.theta, destination.spherical.theta, transitionDirection, minimumArc);
       transition = {
-        elapsed: 0,
-        duration: reducedMotion && pausedRef.current ? .01 : 1.3,
+        startedAt: performance.now(),
+        duration: reducedMotion && pausedRef.current ? .01 : cameraHomeDurationMs / 1000,
+        home: !id,
         startTarget: controls.target.clone(),
         endTarget: destination.target,
         start,
         end: destination.spherical,
         startFov: camera.fov,
         endFov: destination.fov,
+        thetaArc,
       };
       controls.enabled = false;
       tooltip.hidden = true;
       needsRender = true;
     };
+    const requestHome = () => {
+      if (!logoReturn) startLogoReturn();
+      beginTransition(null);
+      onHomeRef.current();
+    };
     const onControlsStart = () => {
       if (transition) transition = null;
+      controls.enabled = true;
       tooltip.hidden = true;
     };
     controls.addEventListener('start', onControlsStart);
@@ -853,6 +958,7 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
     let lastSelected = selectedRef.current;
+    let lastSelectedNode = selectedNodeRef.current;
     let lastReset = resetRef.current;
     if (lastSelected) beginTransition(lastSelected);
 
@@ -862,6 +968,7 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
     let flowTime = 0;
     let previous = performance.now();
     let lastDataSignature = '';
+    let lastDebugAt = 0;
     const currentTarget = new THREE.Vector3();
     const relative = new THREE.Vector3();
     const routeColor = new THREE.Color();
@@ -888,11 +995,12 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
       planet.trafficReadout.textContent = inboundRate + outboundRate > 0 ? `EXT ↓${formatEventRate(inboundRate, false)} ↑${formatEventRate(outboundRate, false)} · SAMPLED` : 'EXT · NO DIRECT TRAFFIC';
       const isSelected = selected === planet.id;
       const dimmed = Boolean(selected && !isSelected);
-      planet.visitors.inboundMaterial.opacity = dimmed ? 0 : .8;
-      planet.visitors.outboundMaterial.opacity = dimmed ? 0 : .8;
-      planet.visitors.inboundGlow.opacity = dimmed ? 0 : .3;
-      planet.visitors.outboundGlow.opacity = dimmed ? 0 : .26;
-      planet.visitors.trails.material.opacity = selected ? (isSelected ? .4 : 0) : .3;
+      const presenting = presentationRef.current;
+      planet.visitors.inboundMaterial.opacity = dimmed ? 0 : presenting ? .95 : .8;
+      planet.visitors.outboundMaterial.opacity = dimmed ? 0 : presenting ? .95 : .8;
+      planet.visitors.inboundGlow.opacity = dimmed ? 0 : presenting ? .42 : .3;
+      planet.visitors.outboundGlow.opacity = dimmed ? 0 : presenting ? .38 : .26;
+      planet.visitors.trails.material.opacity = selected ? (isSelected ? (presenting ? .52 : .4) : 0) : presenting ? .42 : .3;
       planet.visitors.trails.visible = inbound + outbound > 0 && !dimmed;
       camera.updateMatrixWorld();
       visitorRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
@@ -939,17 +1047,34 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
     };
 
     const animate = (now: number) => {
-      const delta = Math.min(.05, (now - previous) / 1000);
+      const frameMs = Math.max(0, now - previous);
+      const delta = Math.min(.05, frameMs / 1000);
       previous = now;
       if (document.hidden) {
         animation = requestAnimationFrame(animate);
         return;
       }
       const selected = selectedRef.current;
+      const selectedNode = selectedNodeRef.current;
+      const presenting = presentationRef.current;
+      (scene.background as THREE.Color).set(presenting ? '#08172e' : '#040812');
+      (scene.fog as THREE.FogExp2).color.set(presenting ? '#0a1930' : '#050a16');
+      renderer.toneMappingExposure = presenting ? 1.12 : .96;
+      bloom.strength = presenting ? .42 : .28;
+      hemiLight.intensity = presenting ? 1.32 : 1.05;
+      keyLight.intensity = presenting ? 3 : 2.1;
+      rimLight.intensity = presenting ? 1.8 : 1.1;
+      coreLight.intensity = presenting ? 26 : 20;
+      stars.material.opacity = presenting ? .76 : .58;
       if (selected !== lastSelected || resetRef.current !== lastReset) {
-        beginTransition(selected);
+        if (selected !== null || !transition?.home) beginTransition(selected);
         lastSelected = selected;
         lastReset = resetRef.current;
+      }
+      if (selectedNode !== lastSelectedNode) {
+        lastSelectedNode = selectedNode;
+        tooltip.hidden = true;
+        needsRender = true;
       }
       const motionRunning = !pausedRef.current;
       const reduceEffects = reducedMotion && pausedRef.current;
@@ -957,7 +1082,7 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
       if (motionRunning && !selected) orbitTime += delta;
       if (motionRunning) flowTime += delta;
       let focusChanging = false;
-      const dataSignature = `${telemetryRef.current.map((planet) => `${planet.id}:${planet.timestamp}:${planet.samples.length}`).join('|')}·${servicesRef.current.map((service) => `${service.id}:${service.status}:${service.cpu}:${service.memory}:${service.healthyNodes}`).join('|')}·${alertsRef.current.map((alert) => alert.id).join('|')}·${scaleRef.current}:${windowRef.current}`;
+      const dataSignature = `${telemetryRef.current.map((planet) => `${planet.id}:${planet.timestamp}:${planet.samples.length}`).join('|')}·${servicesRef.current.map((service) => `${service.id}:${service.status}:${service.cpu}:${service.memory}:${service.healthyNodes}`).join('|')}·${alertsRef.current.map((alert) => alert.id).join('|')}·${scaleRef.current}:${windowRef.current}:${presenting}`;
       if (dataSignature !== lastDataSignature) {
         lastDataSignature = dataSignature;
         needsRender = true;
@@ -968,8 +1093,8 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
         stars.rotation.y += delta * .001;
       }
       const coreScale = selected ? .68 : 1;
-      corona.material.opacity = selected ? .1 : .22;
-      sunMaterial.emissiveIntensity = selected ? .28 : .48;
+      corona.material.opacity = selected ? (presenting ? .16 : .1) : presenting ? .32 : .22;
+      sunMaterial.emissiveIntensity = selected ? (presenting ? .38 : .28) : presenting ? .62 : .48;
       const nextCoreScale = reduceEffects ? coreScale : THREE.MathUtils.damp(core.scale.x, coreScale, 4, delta);
       focusChanging ||= Math.abs(nextCoreScale - core.scale.x) > .001;
       core.scale.setScalar(nextCoreScale);
@@ -1001,13 +1126,16 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
         const dimmed = Boolean(selected && !isSelected);
         if (latest) {
           const load = getServiceLoad(latest);
-          const loadSignature = `${load.band}:${load.value}:${load.dominant}`;
+          const loadSignature = `${load.band}:${load.value}:${load.dominant}:${presenting}`;
           if (loadSignature !== planet.loadSignature) {
             planet.loadSignature = loadSignature;
             loadColor.set(load.color);
-            bodyColor.set('#111a29').lerp(loadColor, latest.status === 'offline' ? .18 : .42 + load.value / 100 * .18);
+            if (presenting) loadColor.offsetHSL(0, .035, .055);
+            bodyColor.set(presenting ? '#1a2942' : '#111a29').lerp(loadColor, latest.status === 'offline' ? .18 : presenting ? .58 + load.value / 100 * .16 : .42 + load.value / 100 * .18);
             planet.sphere.material.color.copy(bodyColor);
             planet.sphere.material.emissive.copy(loadColor);
+            planet.sphere.material.roughness = presenting ? .58 : .72;
+            planet.sphere.material.clearcoat = presenting ? .48 : .28;
             planet.atmosphere.material.color.copy(loadColor);
             planet.label.style.setProperty('--load-color', load.color);
           }
@@ -1024,8 +1152,8 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
             updateRingSegments(planet.telemetry.read, planet.telemetry.readPositions, currentTelemetry, 'read', scaleRef.current, capacity, planet.planetRadius, 1);
             updateRingSegments(planet.telemetry.write, planet.telemetry.writePositions, currentTelemetry, 'write', scaleRef.current, capacity, planet.planetRadius, -1);
             const unit = planet.planetRadius / 53;
-            const readPoint = getRingPoint(currentTelemetry.samples, 'read', currentTelemetry.samples.length - 1, scaleRef.current, capacity, 82 * unit, 9 * unit, 1);
-            const writePoint = getRingPoint(currentTelemetry.samples, 'write', currentTelemetry.samples.length - 1, scaleRef.current, capacity, 66 * unit, 9 * unit, -1);
+            const readPoint = getRingPoint(currentTelemetry.samples, 'read', currentTelemetry.samples.length - 1, scaleRef.current, capacity, 82 * unit, ringAmplitude * unit, 1);
+            const writePoint = getRingPoint(currentTelemetry.samples, 'write', currentTelemetry.samples.length - 1, scaleRef.current, capacity, 66 * unit, ringAmplitude * unit, -1);
             planet.telemetry.readLatest.visible = Boolean(readPoint);
             planet.telemetry.writeLatest.visible = Boolean(writePoint);
             if (readPoint) planet.telemetry.readLatest.position.set(readPoint.x, readPoint.y, .02);
@@ -1039,23 +1167,20 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
         }
         planet.telemetry.readLatest.material.opacity = dimmed ? .12 : 1;
         planet.telemetry.writeLatest.material.opacity = dimmed ? .12 : 1;
+        planet.telemetry.readLatest.scale.setScalar(presenting ? 1.22 : 1);
+        planet.telemetry.writeLatest.scale.setScalar(presenting ? 1.22 : 1);
         planet.telemetry.group.quaternion.copy(camera.quaternion);
         planet.telemetry.group.children.forEach((child) => {
           if (child instanceof THREE.Line || child instanceof THREE.LineSegments) {
             const materials = Array.isArray(child.material) ? child.material : [child.material];
-            materials.forEach((material) => { material.opacity = (material.userData.baseOpacity ??= material.opacity) * (dimmed ? .12 : 1); });
+            materials.forEach((material) => { material.opacity = Math.min(1, (material.userData.baseOpacity ??= material.opacity) * (presenting ? 1.35 : 1)) * (dimmed ? .12 : 1); });
           }
         });
         planet.sphere.material.opacity = dimmed ? .12 : 1;
-        planet.sphere.material.emissiveIntensity = dimmed ? .01 : .045 + planet.hover * .06 + planet.focus * .025;
-        planet.atmosphere.material.opacity = dimmed ? .012 : .065 + planet.hover * .06 + planet.focus * .035;
-        const logoDistance = camera.position.distanceTo(planet.group.position);
-        const pixelsPerUnit = element.clientHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.max(.1, logoDistance));
-        const logoSize = THREE.MathUtils.clamp(planet.planetRadius * 1.12 * planet.group.scale.x * pixelsPerUnit, 24, 152);
-        planet.logoImage.style.width = `${logoSize}px`;
-        planet.logoImage.style.height = `${logoSize}px`;
+        planet.sphere.material.emissiveIntensity = dimmed ? .01 : presenting ? .09 + planet.hover * .08 + planet.focus * .04 : .045 + planet.hover * .06 + planet.focus * .025;
+        planet.atmosphere.material.opacity = dimmed ? .012 : presenting ? .12 + planet.hover * .07 + planet.focus * .045 : .065 + planet.hover * .06 + planet.focus * .035;
         planet.logoImage.style.opacity = dimmed ? '.12' : '1';
-        planet.orbitMaterial.opacity = dimmed ? .035 : planet.orbitOpacity + planet.hover * .18 + planet.focus * .2;
+        planet.orbitMaterial.opacity = dimmed ? .035 : (planet.orbitOpacity + planet.hover * .18 + planet.focus * .2) * (presenting ? 1.35 : 1);
         planet.label.classList.toggle('selected', isSelected);
         planet.label.classList.toggle('hovered', isHovered);
         planet.label.style.opacity = dimmed ? '.16' : '1';
@@ -1092,18 +1217,22 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
 
         updateVisitors(planet, selected);
         planet.satellites.forEach((satellite, nodeIndex) => {
+          const isNodeSelected = isSelected && selectedNode === satellite.nodeId;
           satellite.pivot.rotation.y = satellite.offset + flowTime * satellite.speed;
-          satellite.orbitMaterial.opacity = isSelected ? .32 : .075;
+          satellite.orbitMaterial.opacity = isSelected ? (presenting ? .44 : .32) : presenting ? .12 : .075;
           satellite.labelObject.visible = isSelected && planet.focus > .62;
           const online = latest ? nodeIndex < latest.healthyNodes : false;
           satellite.mesh.geometry = online ? onlineMoonGeometry : offlineMoonGeometry;
-          satellite.material.color.set(online ? '#68d9bb' : '#5f6878');
-          satellite.material.emissive.set(online ? '#2c7b70' : '#000000');
-          satellite.material.emissiveIntensity = online ? .25 : 0;
+          satellite.mesh.scale.setScalar(isNodeSelected ? 1.65 : 1);
+          satellite.material.color.set(isNodeSelected ? '#d8f7ff' : online ? '#68d9bb' : '#5f6878');
+          satellite.material.emissive.set(isNodeSelected ? '#63dce9' : online ? '#2c7b70' : '#000000');
+          satellite.material.emissiveIntensity = isNodeSelected ? .85 : online ? (presenting ? .45 : .25) : 0;
           satellite.material.opacity = dimmed ? .06 : online ? 1 : .52;
-          satellite.glow.visible = online && !dimmed;
+          satellite.glow.visible = (online || isNodeSelected) && !dimmed;
+          satellite.glow.material.opacity = isNodeSelected ? .65 : .22;
           satellite.label.classList.toggle('offline', !online);
-          satellite.label.textContent = `${satellite.role} · ${online ? 'ONLINE' : 'OFFLINE'}`;
+          satellite.label.classList.toggle('selected', isNodeSelected);
+          satellite.label.textContent = `${satellite.role} · ${online ? 'ONLINE' : 'OFFLINE'}${isNodeSelected ? ' · SELECTED' : ''}`;
         });
       });
 
@@ -1112,27 +1241,33 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
         if (!latest) {
           route.line.visible = false;
           route.labelObject.visible = false;
+          route.arrow.visible = false;
           route.packets.forEach((packet) => { packet.visible = false; });
           return;
         }
         route.line.visible = true;
-        const flowing = latest.status === 'running' && latest.throughput > 0;
-        const signature = `${latest.status}:${latest.throughput}:${selected}`;
+        const flowing = latest.throughput > 0;
+        const catalog = latest.kind === 'catalog';
+        const unobserved = latest.verification === 'not-observed';
+        const signature = `${latest.status}:${latest.throughput}:${latest.verification}:${selected}`;
         if (signature !== route.signature) {
           route.signature = signature;
-          const color = latest.status === 'failed' ? '#ef6079' : latest.status === 'paused' ? '#d4a157' : latest.kind === 'lakehouse' ? '#a994f4' : '#68cddd';
+          const color = unobserved ? '#7e769b' : latest.status === 'failed' ? '#ef6079' : latest.status === 'paused' ? '#d4a157' : latest.kind === 'ingest' ? '#68cddd' : '#b89cff';
           routeColor.set(color);
           route.density = Math.max(2, Math.min(route.packets.length, Math.round(Math.log10(latest.throughput + 1) * 2.7)));
           route.line.material.uniforms.uColor.value.copy(routeColor);
-          route.line.material.uniforms.uStrength.value = flowing ? .35 + Math.min(.75, Math.log10(latest.throughput + 1) * .14) : .12;
-          route.line.material.uniforms.uStatus.value = latest.status === 'failed' ? 2 : latest.status === 'paused' ? 1 : 0;
+          route.line.material.uniforms.uStrength.value = flowing ? .35 + Math.min(.75, Math.log10(latest.throughput + 1) * .14) : catalog ? .18 : .12;
+          route.line.material.uniforms.uStatus.value = latest.status === 'failed' ? 2 : latest.status === 'paused' || unobserved ? 1 : 0;
           route.glowMaterial.color.copy(routeColor);
           route.packetMaterial.color.copy(routeColor);
-          route.label.className = `solar-route-label ${latest.status}`;
-          route.label.textContent = `${latest.status === 'failed' ? 'FAILED · ' : latest.status === 'paused' ? 'PAUSED · ' : ''}${latest.label} · ${formatEventRate(latest.throughput)} · P95 ${latest.latency}ms`;
+          route.arrow.material.color.copy(routeColor);
+          route.label.className = `solar-route-label ${latest.status}${catalog ? ' catalog' : ''}${unobserved ? ' unobserved' : ''}`;
+          route.label.textContent = catalog
+            ? unobserved ? 'CAPABILITY · StarRocks → RustFS · 写回未观察' : 'LOGICAL · RustFS → StarRocks · Iceberg 外表读取 · 流量未计量'
+            : `${latest.status === 'failed' ? latest.throughput > 0 ? 'PARTIAL FAILURE · ' : 'FAILED · ' : latest.status === 'paused' ? 'PAUSED · ' : ''}${latest.label} · ${formatEventRate(latest.throughput)} · P95 ${latest.latency}ms`;
         }
         const isActive = selected === route.source.id || selected === route.target.id;
-        const targetActive = selected ? (isActive ? 1 : .035) : .58;
+        const targetActive = (selected ? (isActive ? 1 : .035) : presenting ? .72 : .58) * (unobserved ? .65 : 1);
         route.active = reduceEffects ? targetActive : THREE.MathUtils.damp(route.active, targetActive, 5, delta);
         route.line.material.uniforms.uActive.value = route.active;
         route.line.material.uniforms.uTime.value = flowTime;
@@ -1158,9 +1293,16 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
           route.positions[index * 3 + 2] = tempVectorC.z;
         }
         route.line.geometry.attributes.position.needsUpdate = true;
-        route.labelObject.visible = (Boolean(selected) && isActive) || latest.status !== 'running' || !flowing;
-        route.labelObject.position.copy(route.curve.getPoint(.5, tempVectorC));
-        route.labelObject.position.y += .18;
+        route.arrow.visible = catalog && route.active > .04;
+        if (route.arrow.visible) {
+          route.arrow.position.copy(route.curve.getPoint(.55, tempVectorC));
+          route.curve.getTangent(.55, tempVectorC).normalize();
+          route.arrow.quaternion.setFromUnitVectors(visitorAxis, tempVectorC);
+          route.arrow.material.opacity = route.active * (unobserved ? .4 : .85);
+        }
+        route.labelObject.visible = catalog ? Boolean(selected && isActive) : (Boolean(selected) && isActive) || latest.status !== 'running' || !flowing;
+        route.labelObject.position.copy(route.curve.getPoint(catalog ? (unobserved ? .28 : .38) : .5, tempVectorC));
+        route.labelObject.position.y += catalog ? (unobserved ? -.12 : .28) : .18;
         route.packets.forEach((packet, packetIndex) => {
           packet.visible = flowing && packetIndex < route.density && route.active > .08;
           if (!packet.visible) return;
@@ -1172,13 +1314,12 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
       });
 
       if (transition) {
-        transition.elapsed += delta;
-        const progress = Math.min(1, transition.elapsed / transition.duration);
-        const eased = progress < .5 ? 4 * progress * progress * progress : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+        const progress = animationProgress(transition.startedAt, transition.duration * 1000, now);
+        const eased = cameraEase(progress, transition.home);
         currentTarget.lerpVectors(transition.startTarget, transition.endTarget, eased);
         const radius = THREE.MathUtils.lerp(transition.start.radius, transition.end.radius, eased) + Math.sin(Math.PI * eased) * Math.min(1.6, transition.start.radius * .07);
         const phi = THREE.MathUtils.lerp(transition.start.phi, transition.end.phi, eased);
-        const theta = THREE.MathUtils.lerp(transition.start.theta, transition.end.theta, eased);
+        const theta = cameraTheta(transition.start.theta, transition.end.theta, eased, transition.thetaArc);
         relative.setFromSphericalCoords(radius, phi, theta);
         camera.position.copy(currentTarget).add(relative);
         camera.fov = THREE.MathUtils.lerp(transition.startFov, transition.endFov, eased) + Math.sin(Math.PI * eased) * 1.1;
@@ -1187,6 +1328,12 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
         camera.lookAt(currentTarget);
         needsRender = true;
         if (progress >= 1) {
+          if (transition.home) {
+            lastCameraDuration = Math.max(0, now - transition.startedAt);
+            performance.mark('lakeview:home-camera-complete');
+            performance.measure('lakeview:home-camera-duration', 'lakeview:home-request', 'lakeview:home-camera-complete');
+            window.dispatchEvent(new CustomEvent('lakeview:home-camera-complete', { detail: { duration: lastCameraDuration } }));
+          }
           transition = null;
           controls.enabled = true;
           controls.update();
@@ -1196,11 +1343,47 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
         needsRender ||= controlsChanged;
       }
 
-      if (motionRunning || needsRender || focusChanging || transition || warmupFrames > 0) {
+      scene.updateMatrixWorld();
+      camera.updateMatrixWorld();
+      planets.forEach((planet) => {
+        tempVector.setFromMatrixPosition(planet.logo.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+        const depth = Math.max(.1, -tempVector.z);
+        const pixelsPerUnit = element.clientHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth);
+        const sizeScale = planet.planetRadius * (presenting ? 1.2 : 1.12);
+        let logoSize = THREE.MathUtils.clamp(sizeScale * planet.group.scale.x * pixelsPerUnit, 24, presenting ? 96 : 88);
+        if (logoReturn) {
+          planet.logoTo = getOverviewLogoSize(planet);
+          logoSize = returningLogoSize(planet.logoFrom, planet.logoTo, logoReturn.startedAt, logoReturn.duration, now);
+        }
+        planet.logoSize = logoSize;
+        planet.logoImage.style.width = `${logoSize}px`;
+        planet.logoImage.style.height = `${logoSize}px`;
+      });
+      if (logoReturn && now - logoReturn.startedAt >= logoReturn.duration) {
+        lastLogoDuration = Math.max(0, now - logoReturn.startedAt);
+        performance.mark('lakeview:home-logo-complete');
+        performance.measure('lakeview:home-logo-duration', 'lakeview:home-request', 'lakeview:home-logo-complete');
+        window.dispatchEvent(new CustomEvent('lakeview:home-logo-complete', { detail: { duration: lastLogoDuration } }));
+        logoReturn = null;
+      }
+
+      if (motionRunning || needsRender || focusChanging || transition || logoReturn || warmupFrames > 0) {
         composer.render();
         labels.render(scene, camera);
         needsRender = false;
         warmupFrames = Math.max(0, warmupFrames - 1);
+      }
+      if (debugPanel && now - lastDebugAt >= 100) {
+        lastDebugAt = now;
+        const cameraMs = transition ? now - transition.startedAt : lastCameraDuration;
+        const logoMs = logoReturn ? now - logoReturn.startedAt : lastLogoDuration;
+        debugPanel.textContent = [
+          `ANIMATION DIAGNOSTICS · ${selectedRef.current ?? 'OVERVIEW'} · ${pausedRef.current ? 'PAUSED' : 'MOTION'}`,
+          `FPS ${(1000 / Math.max(1, frameMs)).toFixed(1)} · FRAME ${frameMs.toFixed(1)}ms`,
+          `CAMERA ${transition ? `RUNNING ${cameraMs?.toFixed(0)}ms` : `IDLE · LAST ${lastCameraDuration?.toFixed(0) ?? '—'}ms`}`,
+          `LOGO   ${logoReturn ? `RETURN ${logoMs?.toFixed(0)}ms` : `IDLE · LAST ${lastLogoDuration?.toFixed(0) ?? '—'}ms`}`,
+          ...planets.map((planet) => `${planet.id.toUpperCase()} ${planet.logoSize.toFixed(1)}px → ${planet.logoTo.toFixed(1)}px`),
+        ].join('\n');
       }
       animation = requestAnimationFrame(animate);
     };
@@ -1228,6 +1411,7 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
         }
       });
       geometries.add(packetGeometry);
+      geometries.add(arrowGeometry);
       geometries.add(onlineMoonGeometry);
       geometries.add(offlineMoonGeometry);
       geometries.forEach((geometry) => geometry.dispose());
@@ -1239,6 +1423,7 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, t
       renderer.domElement.remove();
       labels.domElement.remove();
       tooltip.remove();
+      debugPanel?.remove();
     };
   }, [serviceLayout, routeLayout]);
 

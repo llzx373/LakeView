@@ -1,17 +1,17 @@
 import { TriangleAlert } from 'lucide-react';
 import type { Service } from '../types';
 import type { PlanetTelemetry } from '../telemetry';
-import { formatEventRate, getCircularSeriesPath, getLatestRingPoint, getServiceLoad } from '../telemetry';
+import { formatEventRate, getCircularSeriesPath, getLatestRingPoint, getServiceLoad, ringAmplitude } from '../telemetry';
 import { cx } from '../utils';
 import ServiceLogo from './ServiceLogo';
 
 export default function PlanetTelemetryRing({ service, telemetry, scaleMax, windowSeconds, alertCount = 0, compact = false }: { service: Service; telemetry: PlanetTelemetry; scaleMax: number; windowSeconds: number; alertCount?: number; compact?: boolean }) {
   const capacity = Math.max(1, Math.round(windowSeconds / 2));
   const load = getServiceLoad(service);
-  const readPath = getCircularSeriesPath(telemetry.samples, 'read', scaleMax, capacity, 82, 9, 1);
-  const writePath = getCircularSeriesPath(telemetry.samples, 'write', scaleMax, capacity, 66, 9, -1);
-  const readPoint = getLatestRingPoint(telemetry.samples, 'read', scaleMax, capacity, 82, 9, 1);
-  const writePoint = getLatestRingPoint(telemetry.samples, 'write', scaleMax, capacity, 66, 9, -1);
+  const readPath = getCircularSeriesPath(telemetry.samples, 'read', scaleMax, capacity, 82, ringAmplitude, 1);
+  const writePath = getCircularSeriesPath(telemetry.samples, 'write', scaleMax, capacity, 66, ringAmplitude, -1);
+  const readPoint = getLatestRingPoint(telemetry.samples, 'read', scaleMax, capacity, 82, ringAmplitude, 1);
+  const writePoint = getLatestRingPoint(telemetry.samples, 'write', scaleMax, capacity, 66, ringAmplitude, -1);
   return <div className={cx('planet-telemetry-ring', compact && 'compact', `load-${load.band}`)} style={{ '--load-color': load.color } as React.CSSProperties} role="img" aria-label={`${service.name}，${load.label}，读取 ${formatEventRate(telemetry.read)}，写入 ${formatEventRate(telemetry.write)}，${alertCount} 个活动异常`}>
     <svg viewBox="0 0 200 200" aria-hidden="true">
       <g transform="translate(100 100)">
