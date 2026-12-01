@@ -3,6 +3,7 @@ package control
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -14,16 +15,25 @@ import (
 
 type Handler struct {
 	state *State
+	hub   *TelemetryHub
 	mux   *http.ServeMux
 }
 
-func NewHandler(state *State, uiDist string) http.Handler {
-	handler := &Handler{state: state, mux: http.NewServeMux()}
+func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler {
+	var hub *TelemetryHub
+	if len(hubs) > 0 {
+		hub = hubs[0]
+	}
+	if hub == nil {
+		hub = NewTelemetryHub(state.Snapshot())
+	}
+	handler := &Handler{state: state, hub: hub, mux: http.NewServeMux()}
 	handler.mux.HandleFunc("GET /api/health", handler.health)
 	handler.mux.HandleFunc("GET /api/v1/overview", handler.overview)
 	handler.mux.HandleFunc("GET /api/v1/stream", handler.stream)
 	handler.mux.HandleFunc("GET /api/v1/generator", handler.generatorConfig)
 	handler.mux.HandleFunc("PUT /api/v1/generator", handler.updateGenerator)
+	handler.mux.HandleFunc("PUT /api/v1/generator/scenario", handler.updateScenario)
 	handler.mux.HandleFunc("POST /api/v1/generator/faults", handler.injectFault)
 	handler.mux.HandleFunc("DELETE /api/v1/generator/faults", handler.clearFaults)
 	handler.mux.HandleFunc("POST /api/v1/pipelines", handler.createPipeline)
@@ -33,11 +43,11 @@ func NewHandler(state *State, uiDist string) http.Handler {
 }
 
 func (h *Handler) health(writer http.ResponseWriter, request *http.Request) {
-	writeJSON(writer, http.StatusOK, map[string]any{"status": "ok", "service": "lakeview-control-plane", "time": time.Now()})
+	writeJSON(writer, http.StatusOK, map[string]any{"status": "ok", "service": "lakeview-control-plane", "time": time.Now(), "sampleId": h.hub.Sequence(), "streamClients": h.hub.SubscriberCount()})
 }
 
 func (h *Handler) overview(writer http.ResponseWriter, request *http.Request) {
-	writeJSON(writer, http.StatusOK, h.state.Snapshot())
+	writeJSON(writer, http.StatusOK, h.hub.Latest())
 }
 
 func (h *Handler) stream(writer http.ResponseWriter, request *http.Request) {
@@ -53,22 +63,46 @@ func (h *Handler) stream(writer http.ResponseWriter, request *http.Request) {
 	writer.WriteHeader(http.StatusOK)
 	_, _ = writer.Write([]byte("retry: 3000\n\n"))
 	flusher.Flush()
-	ticker := time.NewTicker(2 * time.Second)
-	defer ticker.Stop()
+	latest, updates, cancel := h.hub.Subscribe()
+	defer cancel()
+	if !writeStreamSnapshot(writer, flusher, latest) {
+		return
+	}
+	heartbeat := time.NewTicker(15 * time.Second)
+	defer heartbeat.Stop()
 	for {
-		payload, err := json.Marshal(h.state.Snapshot())
-		if err == nil {
-			_, _ = writer.Write([]byte("event: snapshot\ndata: "))
-			_, _ = writer.Write(payload)
-			_, _ = writer.Write([]byte("\n\n"))
-			flusher.Flush()
-		}
 		select {
 		case <-request.Context().Done():
 			return
-		case <-ticker.C:
+		case snapshot := <-updates:
+			if !writeStreamSnapshot(writer, flusher, snapshot) {
+				return
+			}
+		case <-heartbeat.C:
+			if _, err := writer.Write([]byte(": keep-alive\n\n")); err != nil {
+				return
+			}
+			flusher.Flush()
 		}
 	}
+}
+
+func writeStreamSnapshot(writer http.ResponseWriter, flusher http.Flusher, snapshot Snapshot) bool {
+	payload, err := json.Marshal(snapshot)
+	if err != nil {
+		return false
+	}
+	if _, err := writer.Write([]byte(fmt.Sprintf("id: %d\nevent: snapshot\ndata: ", snapshot.SampleID))); err != nil {
+		return false
+	}
+	if _, err := writer.Write(payload); err != nil {
+		return false
+	}
+	if _, err := writer.Write([]byte("\n\n")); err != nil {
+		return false
+	}
+	flusher.Flush()
+	return true
 }
 
 func (h *Handler) generatorConfig(writer http.ResponseWriter, request *http.Request) {
@@ -86,7 +120,23 @@ func (h *Handler) updateGenerator(writer http.ResponseWriter, request *http.Requ
 		writeError(writer, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(writer, http.StatusOK, snapshot)
+	writeJSON(writer, http.StatusOK, h.hub.Publish(snapshot))
+}
+
+func (h *Handler) updateScenario(writer http.ResponseWriter, request *http.Request) {
+	var input struct {
+		Scenario string `json:"scenario"`
+	}
+	if err := decodeJSON(writer, request, &input); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	snapshot, err := h.state.SetGeneratorScenario(input.Scenario)
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, h.hub.Publish(snapshot))
 }
 
 func (h *Handler) injectFault(writer http.ResponseWriter, request *http.Request) {
@@ -104,11 +154,11 @@ func (h *Handler) injectFault(writer http.ResponseWriter, request *http.Request)
 		writeError(writer, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(writer, http.StatusOK, snapshot)
+	writeJSON(writer, http.StatusOK, h.hub.Publish(snapshot))
 }
 
 func (h *Handler) clearFaults(writer http.ResponseWriter, request *http.Request) {
-	writeJSON(writer, http.StatusOK, h.state.ClearGeneratorFaults())
+	writeJSON(writer, http.StatusOK, h.hub.Publish(h.state.ClearGeneratorFaults()))
 }
 
 func (h *Handler) createPipeline(writer http.ResponseWriter, request *http.Request) {
@@ -122,7 +172,7 @@ func (h *Handler) createPipeline(writer http.ResponseWriter, request *http.Reque
 		writeError(writer, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(writer, http.StatusCreated, snapshot)
+	writeJSON(writer, http.StatusCreated, h.hub.Publish(snapshot))
 }
 
 func (h *Handler) updatePipeline(writer http.ResponseWriter, request *http.Request) {
@@ -140,7 +190,7 @@ func (h *Handler) updatePipeline(writer http.ResponseWriter, request *http.Reque
 		writeError(writer, status, err.Error())
 		return
 	}
-	writeJSON(writer, http.StatusOK, snapshot)
+	writeJSON(writer, http.StatusOK, h.hub.Publish(snapshot))
 }
 
 func decodeJSON(writer http.ResponseWriter, request *http.Request, target any) error {

@@ -11,7 +11,18 @@ import PipelineBuilder from './components/PipelineBuilder';
 import { CommandPalette, OfflineNotice, ServiceDrawer, Toast } from './components/Overlays';
 
 export default function App() {
-  const { snapshot, connection, lastUpdated, refresh, createPipeline, setPipelineStatus } = useLakeview();
+  const {
+    snapshot,
+    connection,
+    lastUpdated,
+    refresh,
+    createPipeline,
+    setPipelineStatus,
+    setGeneratorConfig,
+    setGeneratorScenario,
+    setGeneratorFault,
+    clearGeneratorFaults,
+  } = useLakeview();
   const { theme } = useTheme();
   const [page, setPage] = useState<PageKey>('overview');
   const [commandOpen, setCommandOpen] = useState(false);
@@ -55,20 +66,26 @@ export default function App() {
 
   return <div className={`app-shell theme-${theme}`}>
     <div className="ambient-field"><i /><i /><i /></div>
-    <Header page={page} onNavigate={navigate} onCommand={() => setCommandOpen(true)} connection={connection} />
-    <OfflineNotice connection={connection} onRetry={() => void refresh()} />
+    <Header page={page} onNavigate={navigate} onCommand={() => setCommandOpen(true)} connection={connection} events={snapshot?.events ?? []} />
+    <OfflineNotice connection={connection} hasSnapshot={Boolean(snapshot)} onRetry={() => void refresh()} />
     <main className="workspace" key={page}>
-      {page === 'overview' && (theme === 'helios'
+      {!snapshot && <section className="data-gateway-state" role="status">
+        <span className="live-dot" />
+        <h1>{connection === 'offline' ? '无法连接统一数据接口' : '正在接入性能数据流'}</h1>
+        <p>{connection === 'offline' ? '未加载任何本地模拟数据。请启动 Go 控制面后重试。' : 'GET /api/v1/overview · SSE /api/v1/stream'}</p>
+        {connection === 'offline' && <button className="secondary-action" onClick={() => void refresh()}>重新连接</button>}
+      </section>}
+      {snapshot && page === 'overview' && (theme === 'helios'
         ? <HeliosOverview snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onNavigate={navigate} />
         : <Overview snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onService={setSelectedService} onNavigate={navigate} />)}
-      {page === 'pipelines' && <PipelinesPage snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onStatus={changeStatus} />}
-      {page === 'assets' && <AssetsPage snapshot={snapshot} />}
-      {page === 'infrastructure' && <InfrastructurePage snapshot={snapshot} onService={setSelectedService} onRefresh={() => void refresh()} />}
-      {page === 'observability' && <ObservabilityPage snapshot={snapshot} />}
+      {snapshot && page === 'pipelines' && <PipelinesPage snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onStatus={changeStatus} />}
+      {snapshot && page === 'assets' && <AssetsPage snapshot={snapshot} />}
+      {snapshot && page === 'infrastructure' && <InfrastructurePage snapshot={snapshot} onService={setSelectedService} onRefresh={() => void refresh()} />}
+      {snapshot && page === 'observability' && <ObservabilityPage snapshot={snapshot} onGeneratorConfig={setGeneratorConfig} onGeneratorScenario={setGeneratorScenario} onGeneratorFault={setGeneratorFault} onClearGeneratorFaults={clearGeneratorFaults} />}
     </main>
-    <StatusBar connection={connection} runtime={snapshot.runtime} onCommand={() => setCommandOpen(true)} />
-    <div className="last-updated">LAST SYNC {lastUpdated.toLocaleTimeString('zh-CN', { hour12: false })}</div>
-    {commandOpen && <CommandPalette snapshot={snapshot} onClose={() => setCommandOpen(false)} onNavigate={navigate} onService={setSelectedService} />}
+    <StatusBar connection={connection} runtime={snapshot?.runtime ?? 'WAITING FOR UNIFIED API'} onCommand={() => setCommandOpen(true)} />
+    <div className="last-updated">LAST SYNC {lastUpdated?.toLocaleTimeString('zh-CN', { hour12: false }) ?? '--:--:--'}</div>
+    {commandOpen && snapshot && <CommandPalette snapshot={snapshot} onClose={() => setCommandOpen(false)} onNavigate={navigate} onService={setSelectedService} />}
     {builderOpen && <PipelineBuilder onClose={() => setBuilderOpen(false)} onSubmit={launchPipeline} />}
     {selectedService && (theme === 'eclipse' || isRuntimeCluster(selectedService)) && <ServiceDrawer service={selectedService} onClose={() => setSelectedService(null)} onNavigate={navigate} />}
     {toast && <Toast title={toast.title} detail={toast.detail} onClose={dismissToast} />}

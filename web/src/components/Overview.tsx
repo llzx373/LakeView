@@ -21,11 +21,23 @@ export default function Overview({ snapshot, onCreate, onService, onNavigate }: 
   const [chartMetric, setChartMetric] = useState<'throughput' | 'latency'>('throughput');
   const [fullscreen, setFullscreen] = useState(false);
   const healthy = snapshot.services.filter((service) => service.status === 'healthy').length;
+  const healthScore = snapshot.services.length ? healthy / snapshot.services.length * 100 : 0;
+  const activeRoutes = snapshot.pipelines.filter((pipeline) => pipeline.status === 'running' && pipeline.throughput > 0).length;
+  const metricSeries: Record<string, number[]> = {
+    throughput: snapshot.throughputSeries,
+    latency: snapshot.latencySeries,
+    storage: snapshot.storageSeries,
+    jobs: snapshot.jobsSeries,
+  };
+  const chartValues = chartMetric === 'throughput' ? snapshot.throughputSeries : snapshot.latencySeries;
+  const chartPeak = Math.max(0, ...chartValues);
+  const peakIndex = Math.max(0, chartValues.lastIndexOf(chartPeak));
+  const peakTime = new Date(Date.parse(snapshot.timestamp) - (chartValues.length - 1 - peakIndex) * 2000).toLocaleTimeString('zh-CN', { hour12: false });
   return <div className="page overview-page">
     <section className="page-heading">
       <div><div className="eyebrow"><span>LAKEHOUSE COMMAND</span><i /><span>数据智能控制平面</span></div><h1>全域数据态势<span className="title-dot">.</span></h1><p>跨越流计算、开放湖仓与实时分析的统一控制界面</p></div>
       <div className="heading-actions">
-        <div className="live-capsule"><span className={cx('live-dot', paused && 'paused')} /><div><strong>{paused ? '实时流已暂停' : 'LIVE TELEMETRY'}</strong><small>{snapshot.mode === 'live' ? 'LIVE SERVICE HEALTH · DEMO ANALYTICS' : 'INTERACTIVE SIMULATION'}</small></div><button onClick={() => setPaused(!paused)} aria-label={paused ? '恢复实时流' : '暂停实时流'}><CirclePause size={16} /></button></div>
+        <div className="live-capsule"><span className={cx('live-dot', paused && 'paused')} /><div><strong>{paused ? '视图运动已暂停' : 'LIVE TELEMETRY'}</strong><small>{snapshot.mode === 'live' ? 'LIVE SERVICE HEALTH · BACKEND ANALYTICS' : 'BACKEND TEST DATA STREAM · 2S SSE'}</small></div><button onClick={() => setPaused(!paused)} aria-label={paused ? '恢复实时流' : '暂停实时流'}><CirclePause size={16} /></button></div>
         <button className="primary-action" onClick={onCreate}><span className="action-orbit"><Plus size={17} /></span><span>构筑同步链路<small>NEW DATA PIPELINE</small></span><ArrowUpRight size={16} /></button>
       </div>
     </section>
@@ -33,7 +45,7 @@ export default function Overview({ snapshot, onCreate, onService, onNavigate }: 
     <section className="metric-grid">
       {snapshot.metrics.map((metric, index) => {
         const Icon = metricIcons[index] ?? Activity;
-        const values = index === 1 ? snapshot.latencySeries.slice(-18) : snapshot.throughputSeries.slice(-18).map((value) => value * (1 + index * 0.12));
+        const values = (metricSeries[metric.id] ?? []).slice(-18);
         return <article className="metric-card" key={metric.id} style={{ '--metric-color': metricColors[index] } as React.CSSProperties}>
           <div className="metric-card-top"><span className="metric-icon"><Icon size={17} /></span><span className="metric-index">0{index + 1}</span></div>
           <div className="metric-label">{metric.label}</div>
@@ -57,14 +69,14 @@ export default function Overview({ snapshot, onCreate, onService, onNavigate }: 
           {!paused && <Suspense fallback={<div className="topology-paused"><Sparkles size={30} /><strong>正在构建数据引力场</strong><span>加载 WebGL 实时渲染引擎…</span></div>}><TopologyScene key={sceneKey} services={snapshot.services} throughput={snapshot.metrics[0]?.value ?? '0'} onService={onService} onExplore={() => onNavigate('pipelines')} /></Suspense>}
           {paused && <div className="topology-paused"><CirclePause size={34} /><strong>遥测视图已冻结</strong><span>点击下方继续实时演算</span><button onClick={() => setPaused(false)}>恢复数据流</button></div>}
           <div className="topology-legend"><span><i className="source" />业务数据源</span><span><i className="compute" />实时计算</span><span><i className="storage" />湖仓存储</span></div>
-          <div className="topology-caption"><span>06</span> DATA DOMAINS <i /> <span>24</span> ACTIVE ROUTES</div>
+          <div className="topology-caption"><span>{snapshot.assets.length.toString().padStart(2, '0')}</span> DATA ASSETS <i /> <span>{activeRoutes.toString().padStart(2, '0')}</span> ACTIVE ROUTES</div>
           <div className="stage-hint"><Maximize2 size={11} />拖拽旋转 · 滚轮缩放 · 点击节点下钻</div>
         </div>
       </article>
 
       <aside className="panel cluster-panel">
         <PanelTitle eyebrow="INFRASTRUCTURE PULSE" title="集群脉搏"><button className="text-link" onClick={() => onNavigate('infrastructure')}>全部节点<ChevronRight size={13} /></button></PanelTitle>
-        <div className="health-summary"><RadialGauge value={healthy === snapshot.services.length ? 98.6 : healthy / snapshot.services.length * 100} label={healthy === snapshot.services.length ? '98.6' : `${Math.round(healthy / snapshot.services.length * 100)}`} sublabel="HEALTH SCORE" /><div className="health-copy"><strong>{healthy === snapshot.services.length ? '全域运行稳定' : healthy > 0 ? '部分服务等待接入' : '等待集群接入'}</strong><span><i />{healthy} / {snapshot.services.length} 核心服务在线</span><small>{healthy > 0 ? '实时健康检查持续执行' : '启动 Podman 服务后自动接入'}</small></div></div>
+        <div className="health-summary"><RadialGauge value={healthScore} label={healthScore.toFixed(1)} sublabel="HEALTH SCORE" /><div className="health-copy"><strong>{healthy === snapshot.services.length ? '全域运行稳定' : healthy > 0 ? '部分服务需要关注' : '全部服务不可用'}</strong><span><i />{healthy} / {snapshot.services.length} 核心服务在线</span><small>{healthy > 0 ? '实时健康检查持续执行' : '启动 Podman 服务后自动接入'}</small></div></div>
         <div className="service-list">
           {snapshot.services.map((service) => {
             const Icon = serviceIcons[service.id as keyof typeof serviceIcons] ?? Database;
@@ -86,8 +98,8 @@ export default function Overview({ snapshot, onCreate, onService, onNavigate }: 
           <div className="chart-tabs"><button className={chartMetric === 'throughput' ? 'active' : ''} onClick={() => setChartMetric('throughput')}>吞吐</button><button className={chartMetric === 'latency' ? 'active' : ''} onClick={() => setChartMetric('latency')}>延迟</button></div>
           <button className="text-link" onClick={() => onNavigate('observability')}>深度分析<ArrowUpRight size={12} /></button>
         </PanelTitle>
-        <div className="chart-summary"><div><strong>{chartMetric === 'throughput' ? snapshot.metrics[0]?.value : snapshot.metrics[1]?.value}</strong><span>{chartMetric === 'throughput' ? 'K events / s' : 'ms / P95'}</span></div><span className="metric-delta up"><Zap size={12} />峰值 156.82K <small>10:24:16</small></span></div>
-        <AreaChart values={chartMetric === 'throughput' ? snapshot.throughputSeries : snapshot.latencySeries} secondary={chartMetric === 'throughput' ? snapshot.throughputSeries.map((value, index) => value * 0.82 + Math.sin(index) * 4) : undefined} />
+        <div className="chart-summary"><div><strong>{chartMetric === 'throughput' ? snapshot.metrics[0]?.value : snapshot.metrics[1]?.value}</strong><span>{chartMetric === 'throughput' ? 'K events / s' : 'ms / P95'}</span></div><span className="metric-delta neutral"><Zap size={12} />峰值 {chartPeak.toFixed(2)} <small>{peakTime}</small></span></div>
+        <AreaChart values={chartValues} secondary={chartMetric === 'throughput' ? snapshot.throughputBaseline : undefined} unit={chartMetric === 'throughput' ? 'K evt/s' : 'ms'} />
       </article>
       <article className="panel event-panel">
         <PanelTitle eyebrow="EVENT HORIZON" title="实时事件"><span className="event-count">{snapshot.events.length.toString().padStart(2, '0')}</span></PanelTitle>

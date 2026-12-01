@@ -3,7 +3,6 @@ package control
 import (
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 	"sync"
 	"time"
@@ -30,8 +29,11 @@ func NewState() *State {
 			{ID: "storage", Label: "湖仓数据总量", Value: "2.84", Unit: "PB", Delta: "+64.2 TB", Trend: "up", Hint: "本月净增长"},
 			{ID: "jobs", Label: "活跃同步链路", Value: "42", Unit: "/ 45", Delta: "99.99%", Trend: "neutral", Hint: "链路可用性"},
 		},
-		ThroughputSeries: series(82, 18, 48, 0),
-		LatencySeries:    series(238, 34, 48, 1.5),
+		ThroughputSeries:   []float64{},
+		ThroughputBaseline: []float64{},
+		LatencySeries:      []float64{},
+		StorageSeries:      []float64{},
+		JobsSeries:         []float64{},
 		Services: []Service{
 			{ID: "flink", Kind: "cluster", Name: "Apache Flink", Role: "STREAM COMPUTE", Status: "offline", Version: "2.3.0", Nodes: 3, CPU: 0, Memory: 0, Latency: 0, Description: "实时计算引擎 · Exactly-once 状态一致性", Endpoint: "jobmanager:8081", URL: "http://localhost:8081"},
 			{ID: "starrocks", Kind: "cluster", Name: "StarRocks", Role: "REALTIME OLAP", Status: "offline", Version: "4.0", Nodes: 4, CPU: 0, Memory: 0, Latency: 0, Description: "实时分析引擎 · 3 BE + 1 FE", Endpoint: "frontend:9030", URL: "http://localhost:8030"},
@@ -70,12 +72,11 @@ func NewState() *State {
 	return state
 }
 
-func series(base, amplitude float64, count int, phase float64) []float64 {
-	values := make([]float64, count)
-	for i := range values {
-		values[i] = math.Round((base+math.Sin(float64(i)*.37+phase)*amplitude+math.Cos(float64(i)*.13)*amplitude*.45)*10) / 10
-	}
-	return values
+func cloneObservability(in Observability) Observability {
+	out := in
+	out.Stages = append([]PerformanceStage(nil), in.Stages...)
+	out.SLOs = append([]ServiceLevelObjective(nil), in.SLOs...)
+	return out
 }
 
 func (s *State) Snapshot() Snapshot {
@@ -86,20 +87,26 @@ func (s *State) Snapshot() Snapshot {
 
 func cloneSnapshot(in Snapshot) Snapshot {
 	out := in
+	out.Generator.Faults = append([]GeneratorFault{}, in.Generator.Faults...)
 	out.Metrics = append([]Metric(nil), in.Metrics...)
 	out.ThroughputSeries = append([]float64(nil), in.ThroughputSeries...)
+	out.ThroughputBaseline = append([]float64(nil), in.ThroughputBaseline...)
 	out.LatencySeries = append([]float64(nil), in.LatencySeries...)
+	out.StorageSeries = append([]float64(nil), in.StorageSeries...)
+	out.JobsSeries = append([]float64(nil), in.JobsSeries...)
 	out.Services = append([]Service(nil), in.Services...)
 	out.Pipelines = append([]Pipeline(nil), in.Pipelines...)
 	out.Assets = append([]Asset(nil), in.Assets...)
 	out.Events = append([]Event(nil), in.Events...)
+	out.Observability = cloneObservability(in.Observability)
 	return out
 }
 
-func (s *State) Advance() {
+func (s *State) Advance() Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.generator.Generate(&s.snapshot, time.Now(), s.manualStatuses)
+	return cloneSnapshot(s.snapshot)
 }
 
 func (s *State) CreatePipeline(draft PipelineDraft) (Snapshot, error) {
@@ -170,6 +177,20 @@ func (s *State) SetGeneratorConfig(config GeneratorConfig) (Snapshot, error) {
 	}
 	if !config.Enabled {
 		s.restoreObservedServices()
+	}
+	s.generator.Generate(&s.snapshot, time.Now(), s.manualStatuses)
+	return cloneSnapshot(s.snapshot), nil
+}
+
+func (s *State) SetGeneratorScenario(name string) (Snapshot, error) {
+	config, err := ScenarioConfig(name)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.generator.SetConfig(config); err != nil {
+		return Snapshot{}, err
 	}
 	s.generator.Generate(&s.snapshot, time.Now(), s.manualStatuses)
 	return cloneSnapshot(s.snapshot), nil

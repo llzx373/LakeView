@@ -60,21 +60,66 @@ export interface EventItem {
   id: string;
   time: string;
   type: 'commit' | 'checkpoint' | 'schema' | 'system' | 'query';
+  level: 'INFO' | 'WARN' | 'ERROR' | 'DEBUG';
+  source: string;
   title: string;
   detail: string;
 }
 
+export type GeneratorScenario = 'normal' | 'burst' | 'stress' | 'fault' | 'custom';
+export type ServiceFaultKind = 'offline' | 'degraded' | 'overload';
+
+export interface GeneratorFault {
+  target: string;
+  kind: ServiceFaultKind | 'failed';
+}
+
+export interface GeneratorConfig {
+  enabled: boolean;
+  scenario: GeneratorScenario;
+  traffic: number;
+  volatility: number;
+  faults: GeneratorFault[];
+}
+
+export interface PerformanceStage {
+  id: string;
+  name: string;
+  latency: number;
+  share: number;
+}
+
+export interface ServiceLevelObjective {
+  id: string;
+  name: string;
+  value: number;
+  target: number;
+  window: string;
+}
+
+export interface Observability {
+  stages: PerformanceStage[];
+  slos: ServiceLevelObjective[];
+  errorBudget: number;
+}
+
 export interface Snapshot {
+  sampleId: number;
   timestamp: string;
   mode: 'live' | 'simulation';
   runtime: string;
+  generator: GeneratorConfig;
   metrics: Metric[];
   throughputSeries: number[];
+  throughputBaseline: number[];
   latencySeries: number[];
+  storageSeries: number[];
+  jobsSeries: number[];
   services: Service[];
   pipelines: Pipeline[];
   assets: Asset[];
   events: EventItem[];
+  observability: Observability;
 }
 
 export interface PipelineDraft {

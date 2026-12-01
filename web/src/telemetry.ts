@@ -1,9 +1,8 @@
 import type { Pipeline, Service } from './types';
-import { getEndpointCluster, isRuntimeCluster } from './resources';
+import { getEndpointCluster, isRuntimeCluster } from './resources.ts';
 
 export type IOValue = number | null;
 export type IOChannel = 'read' | 'write';
-export const ringAmplitude = 18;
 
 export interface PlanetIO {
   id: string;
@@ -21,6 +20,18 @@ export interface PlanetIOSample {
 export interface PlanetTelemetry extends PlanetIO {
   samples: PlanetIOSample[];
   coverageSeconds: number;
+}
+
+export function mergeTelemetrySample(samples: PlanetIOSample[], sample: PlanetIOSample, maximumSamples = 150) {
+  const previous = samples.at(-1);
+  if (!previous) return [sample];
+  const previousTime = Date.parse(previous.timestamp);
+  const currentTime = Date.parse(sample.timestamp);
+  if (Number.isFinite(previousTime) && Number.isFinite(currentTime) && currentTime < previousTime) return samples;
+  if (previous.timestamp === sample.timestamp) {
+    return [...samples.slice(0, -1), sample].slice(-maximumSamples);
+  }
+  return [...samples, sample].slice(-maximumSamples);
 }
 
 export type LoadBand = 'offline' | 'idle' | 'normal' | 'watch' | 'high' | 'critical';
@@ -134,45 +145,4 @@ export function formatEventRate(value: IOValue, withUnit = true) {
       ? `${(value / 1000).toFixed(absolute >= 100_000 ? 0 : 1)}K`
       : `${Math.round(value)}`;
   return withUnit ? `${formatted} evt/s` : formatted;
-}
-
-export function getRingPoint(samples: PlanetIOSample[], channel: IOChannel, index: number, scaleMax: number, capacity: number, baseRadius: number, amplitude: number, direction: 1 | -1) {
-  const sample = samples[index];
-  const value = sample?.[channel];
-  if (!sample || value === null) return null;
-  const ratio = Math.max(0, Math.min(1, value / Math.max(1, scaleMax)));
-  const radius = baseRadius + ratio * amplitude * direction;
-  const latestTime = Date.parse(samples[samples.length - 1].timestamp);
-  const sampleTime = Date.parse(sample.timestamp);
-  const age = Number.isFinite(latestTime) && Number.isFinite(sampleTime)
-    ? Math.max(0, (latestTime - sampleTime) / Math.max(1, capacity * 2000))
-    : (samples.length - 1 - index) / Math.max(1, capacity);
-  const angle = Math.PI / 2 + age * Math.PI * 2;
-  return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
-}
-
-export function hasTelemetryGap(previous: PlanetIOSample, current: PlanetIOSample) {
-  const previousTime = Date.parse(previous.timestamp);
-  const currentTime = Date.parse(current.timestamp);
-  return Number.isFinite(previousTime) && Number.isFinite(currentTime) && currentTime - previousTime > 5000;
-}
-
-export function getCircularSeriesPath(samples: PlanetIOSample[], channel: IOChannel, scaleMax: number, capacity: number, baseRadius: number, amplitude: number, direction: 1 | -1) {
-  let path = '';
-  let drawing = false;
-  samples.forEach((sample, index) => {
-    if (index > 0 && hasTelemetryGap(samples[index - 1], sample)) drawing = false;
-    const point = getRingPoint(samples, channel, index, scaleMax, capacity, baseRadius, amplitude, direction);
-    if (!point) {
-      drawing = false;
-      return;
-    }
-    path += `${drawing ? 'L' : 'M'}${point.x.toFixed(2)},${point.y.toFixed(2)}`;
-    drawing = true;
-  });
-  return path;
-}
-
-export function getLatestRingPoint(samples: PlanetIOSample[], channel: IOChannel, scaleMax: number, capacity: number, baseRadius: number, amplitude: number, direction: 1 | -1) {
-  return getRingPoint(samples, channel, samples.length - 1, scaleMax, capacity, baseRadius, amplitude, direction);
 }

@@ -3,7 +3,7 @@ import type { PageKey, Pipeline, Service } from '../../types';
 import { getClusterNodes } from '../../resources';
 import type { OperationalAlert, PlanetTelemetry } from '../../telemetry';
 import { formatEventRate, getServiceLoad } from '../../telemetry';
-import PlanetTelemetryRing from '../../components/PlanetTelemetryRing';
+import PlanetTelemetryChart from '../../components/PlanetTelemetryChart';
 import ServiceLogo from '../../components/ServiceLogo';
 import { cx, formatNumber } from '../../utils';
 
@@ -55,9 +55,9 @@ export default function ClusterInspector({ service, pipelines, telemetry, teleme
     <div className="cluster-pressure" style={{ '--load-color': load.color } as React.CSSProperties}><span><i />RESOURCE PRESSURE</span><strong>{load.label}</strong><div><i style={{ width: `${load.value}%` }} /></div><small>取 CPU 与内存较高值 · 延迟和故障独立表达</small></div>
 
     <section className="cluster-section cluster-telemetry-section">
-      <div className="cluster-section-title"><span>读写遥测环</span><div className="chart-tabs"><button className={windowSeconds === 60 ? 'active' : ''} aria-pressed={windowSeconds === 60} onClick={() => onWindowChange(60)}>60 秒</button><button className={windowSeconds === 300 ? 'active' : ''} aria-pressed={windowSeconds === 300} onClick={() => onWindowChange(300)}>5 分钟</button></div></div>
+      <div className="cluster-section-title"><span>读写性能趋势</span><div className="chart-tabs"><button className={windowSeconds === 60 ? 'active' : ''} aria-pressed={windowSeconds === 60} onClick={() => onWindowChange(60)}>60 秒</button><button className={windowSeconds === 300 ? 'active' : ''} aria-pressed={windowSeconds === 300} onClick={() => onWindowChange(300)}>5 分钟</button></div></div>
       <div className="cluster-telemetry-layout">
-        <PlanetTelemetryRing service={service} telemetry={telemetry} scaleMax={telemetryScale} windowSeconds={windowSeconds} alertCount={alerts.length} />
+        <PlanetTelemetryChart telemetry={telemetry} scaleMax={telemetryScale} windowSeconds={windowSeconds} variant="detail" />
         <div className="cluster-io-values">
           <div><span><ArrowDownToLine size={13} />READ / 读取</span><strong>{formatEventRate(telemetry.read, false)}<small>evt/s</small></strong><small>{telemetry.read === null ? '没有可确认的源端读取链路' : '由源端运行链路推导'}</small></div>
           <div><span><ArrowUpFromLine size={13} />WRITE / 写入</span><strong>{formatEventRate(telemetry.write, false)}<small>evt/s</small></strong><small>由目标端运行链路推导</small></div>

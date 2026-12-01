@@ -51,7 +51,7 @@ export function Toast({ title, detail, onClose }: { title: string; detail: strin
   return <div className="toast"><span><CheckCircle2 size={19} /><i /></span><div><strong>{title}</strong><p>{detail}</p></div><button onClick={onClose} aria-label="关闭通知"><X size={14} /></button></div>;
 }
 
-export function OfflineNotice({ connection, onRetry }: { connection: ConnectionState; onRetry: () => void }) {
+export function OfflineNotice({ connection, hasSnapshot, onRetry }: { connection: ConnectionState; hasSnapshot: boolean; onRetry: () => void }) {
   if (connection !== 'offline') return null;
-  return <button className="offline-notice" onClick={onRetry}><Radio size={13} /><span>Go 控制面未连接，当前为交互演示</span><b>重新连接<ChevronRight size={12} /></b></button>;
+  return <button className="offline-notice" onClick={onRetry}><Radio size={13} /><span>{hasSnapshot ? '统一接口连接中断，当前展示最后一次后端快照' : 'Go 控制面未连接，未加载本地模拟数据'}</span><b>重新连接<ChevronRight size={12} /></b></button>;
 }

@@ -17,10 +17,10 @@ export function Sparkline({ values, color = '#70f5d2' }: { values: number[]; col
   );
 }
 
-function toPoints(values: number[], width: number, height: number, pad: number) {
+function toPoints(values: number[], width: number, height: number, pad: number, domain?: { min: number; max: number }) {
   if (!values.length) return '';
-  const min = Math.min(...values) * 0.9;
-  const max = Math.max(...values) * 1.04;
+  const min = domain?.min ?? Math.min(...values) * 0.9;
+  const max = domain?.max ?? Math.max(...values) * 1.04;
   return values.map((value, index) => {
     const x = pad + index * ((width - pad * 2) / Math.max(1, values.length - 1));
     const y = pad + (1 - (value - min) / Math.max(1, max - min)) * (height - pad * 2);
@@ -28,20 +28,20 @@ function toPoints(values: number[], width: number, height: number, pad: number) 
   }).join(' ');
 }
 
-export function AreaChart({ values, secondary, labels }: { values: number[]; secondary?: number[]; labels?: string[] }) {
+export function AreaChart({ values, secondary, labels, unit = 'K evt/s' }: { values: number[]; secondary?: number[]; labels?: string[]; unit?: string }) {
   const id = useId().replaceAll(':', '');
   const [hover, setHover] = useState<number | null>(null);
   const width = 760;
   const height = 190;
   const pad = 12;
-  const line = useMemo(() => toPoints(values, width, height, pad), [values]);
-  const line2 = useMemo(() => secondary ? toPoints(secondary, width, height, pad) : '', [secondary]);
+  const domain = useMemo(() => {
+    const all = secondary ? [...values, ...secondary] : values;
+    return { min: Math.min(...all) * 0.9, max: Math.max(...all) * 1.04 };
+  }, [values, secondary]);
+  const line = useMemo(() => toPoints(values, width, height, pad, domain), [values, domain]);
+  const line2 = useMemo(() => secondary ? toPoints(secondary, width, height, pad, domain) : '', [secondary, domain]);
   const xFor = (index: number) => pad + index * ((width - pad * 2) / Math.max(1, values.length - 1));
-  const yFor = (value: number) => {
-    const min = Math.min(...values) * 0.9;
-    const max = Math.max(...values) * 1.04;
-    return pad + (1 - (value - min) / Math.max(1, max - min)) * (height - pad * 2);
-  };
+  const yFor = (value: number) => pad + (1 - (value - domain.min) / Math.max(1, domain.max - domain.min)) * (height - pad * 2);
   const active = hover === null ? null : values[hover];
   return (
     <div className="area-chart">
@@ -76,7 +76,7 @@ export function AreaChart({ values, secondary, labels }: { values: number[]; sec
       </svg>
       {hover !== null && active !== null && <div className="chart-tooltip" style={{ left: `${Math.max(12, Math.min(84, hover / (values.length - 1) * 100))}%`, top: `${Math.max(0, yFor(active) / (height + 22) * 100 - 8)}%` }}>
         <span>{labels?.[Math.round(hover / (values.length - 1) * ((labels.length - 1) || 1))] ?? '实时采样'}</span>
-        <strong>{active.toFixed(1)} <small>K evt/s</small></strong>
+        <strong>{active.toFixed(1)} <small>{unit}</small></strong>
       </div>}
     </div>
   );

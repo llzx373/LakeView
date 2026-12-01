@@ -59,21 +59,50 @@ type Event struct {
 	ID     string `json:"id"`
 	Time   string `json:"time"`
 	Type   string `json:"type"`
+	Level  string `json:"level"`
+	Source string `json:"source"`
 	Title  string `json:"title"`
 	Detail string `json:"detail"`
 }
 
+type PerformanceStage struct {
+	ID      string  `json:"id"`
+	Name    string  `json:"name"`
+	Latency float64 `json:"latency"`
+	Share   float64 `json:"share"`
+}
+
+type ServiceLevelObjective struct {
+	ID     string  `json:"id"`
+	Name   string  `json:"name"`
+	Value  float64 `json:"value"`
+	Target float64 `json:"target"`
+	Window string  `json:"window"`
+}
+
+type Observability struct {
+	Stages      []PerformanceStage      `json:"stages"`
+	SLOs        []ServiceLevelObjective `json:"slos"`
+	ErrorBudget float64                 `json:"errorBudget"`
+}
+
 type Snapshot struct {
-	Timestamp        time.Time  `json:"timestamp"`
-	Mode             string     `json:"mode"`
-	Runtime          string     `json:"runtime"`
-	Metrics          []Metric   `json:"metrics"`
-	ThroughputSeries []float64  `json:"throughputSeries"`
-	LatencySeries    []float64  `json:"latencySeries"`
-	Services         []Service  `json:"services"`
-	Pipelines        []Pipeline `json:"pipelines"`
-	Assets           []Asset    `json:"assets"`
-	Events           []Event    `json:"events"`
+	SampleID           uint64          `json:"sampleId"`
+	Timestamp          time.Time       `json:"timestamp"`
+	Mode               string          `json:"mode"`
+	Runtime            string          `json:"runtime"`
+	Generator          GeneratorConfig `json:"generator"`
+	Metrics            []Metric        `json:"metrics"`
+	ThroughputSeries   []float64       `json:"throughputSeries"`
+	ThroughputBaseline []float64       `json:"throughputBaseline"`
+	LatencySeries      []float64       `json:"latencySeries"`
+	StorageSeries      []float64       `json:"storageSeries"`
+	JobsSeries         []float64       `json:"jobsSeries"`
+	Services           []Service       `json:"services"`
+	Pipelines          []Pipeline      `json:"pipelines"`
+	Assets             []Asset         `json:"assets"`
+	Events             []Event         `json:"events"`
+	Observability      Observability   `json:"observability"`
 }
 
 type PipelineDraft struct {

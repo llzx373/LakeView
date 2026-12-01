@@ -8,22 +8,17 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import type { Service } from '../../types';
 import type { PlanetTraffic, SolarRoute } from '../../resources';
 import { getClusterNodes } from '../../resources';
-import type { IOChannel, OperationalAlert, PlanetTelemetry } from '../../telemetry';
-import { formatEventRate, getRingPoint, getServiceLoad, hasTelemetryGap, ringAmplitude } from '../../telemetry';
+import type { OperationalAlert, PlanetTelemetry } from '../../telemetry';
+import { formatEventRate, getServiceLoad } from '../../telemetry';
+import { renderTelemetrySparkline } from '../../telemetryChart';
 import SolarSystemFallback from './SolarSystemFallback';
 import { animationProgress, cameraEase, cameraHomeDurationMs, cameraTheta, logoHomeDurationMs, minimumArcOffset, returningLogoSize } from './animationTiming';
 
-interface TelemetryRingRuntime {
+interface StatusRingRuntime {
   group: THREE.Group;
-  read: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>;
-  write: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>;
-  readPositions: Float32Array;
-  writePositions: Float32Array;
-  readTrackMaterial: THREE.LineBasicMaterial;
-  writeTrackMaterial: THREE.LineBasicMaterial;
-  readLatest: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
-  writeLatest: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
-  signature: string;
+  progress: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
+  progressMaterial: THREE.LineBasicMaterial;
+  trackMaterial: THREE.LineBasicMaterial;
 }
 
 interface VisitorShip {
@@ -83,16 +78,20 @@ interface PlanetRuntime {
   hover: number;
   angle: number;
   label: HTMLButtonElement;
+  labelObject: CSS2DObject;
   health: HTMLElement;
   loadReadout: HTMLElement;
   ioReadout: HTMLElement;
+  performanceChart: HTMLElement;
+  performanceWindow: HTMLElement;
+  telemetrySignature: string;
   trafficReadout: HTMLElement;
   alertBadge: HTMLElement;
   orbitMaterial: THREE.LineBasicMaterial;
   orbitOpacity: number;
   selectionRing: THREE.Group;
   selectionMaterial: THREE.MeshBasicMaterial;
-  telemetry: TelemetryRingRuntime;
+  statusRing: StatusRingRuntime;
   visitors: VisitorRuntime;
   satellites: SatelliteRuntime[];
   alertKeys: Set<string>;
@@ -168,8 +167,7 @@ const defaultSpherical = new THREE.Spherical(19.4, 1.03, 0);
 const tempVector = new THREE.Vector3();
 const tempVectorB = new THREE.Vector3();
 const tempVectorC = new THREE.Vector3();
-const readColor = '#63dce9';
-const writeColor = '#b69cff';
+const telemetryChartBottomThreshold = .55;
 
 function randomGenerator(seed: number) {
   let value = seed;
@@ -187,12 +185,8 @@ function orbitGeometry(radius: number, flatten = .58) {
   return new THREE.BufferGeometry().setFromPoints(points);
 }
 
-function circleGeometry(radius: number) {
-  const points = Array.from({ length: 160 }, (_, index) => {
-    const angle = index / 160 * Math.PI * 2;
-    return new THREE.Vector3(Math.cos(angle) * radius, Math.sin(angle) * radius, 0);
-  });
-  return new THREE.BufferGeometry().setFromPoints(points);
+function telemetryChartPlacement(projectedY: number) {
+  return projectedY < telemetryChartBottomThreshold ? 1 : -1;
 }
 
 function createGlowTexture() {
@@ -243,66 +237,23 @@ function createSurfaceTexture(id: string) {
   return texture;
 }
 
-function createTelemetryRing(radius: number): TelemetryRingRuntime {
-  const group = new THREE.Group();
-  const unit = radius / 53;
-  const readRadius = 82 * unit;
-  const writeRadius = 66 * unit;
-  const boundary = new THREE.LineLoop(circleGeometry(96 * unit), new THREE.LineBasicMaterial({ color: '#66809f', transparent: true, opacity: .12, depthTest: false, depthWrite: false }));
-  group.add(boundary);
-  const readTrackMaterial = new THREE.LineBasicMaterial({ color: readColor, transparent: true, opacity: .18, depthTest: false, depthWrite: false });
-  const writeTrackMaterial = new THREE.LineBasicMaterial({ color: writeColor, transparent: true, opacity: .16, depthTest: false, depthWrite: false });
-  group.add(new THREE.LineLoop(circleGeometry(readRadius), readTrackMaterial));
-  group.add(new THREE.LineLoop(circleGeometry(writeRadius), writeTrackMaterial));
-  const tickPositions: number[] = [];
-  for (let index = 0; index < 48; index++) {
-    const angle = index / 48 * Math.PI * 2;
-    const inner = index % 4 === 0 ? 92 : 94;
-    tickPositions.push(Math.cos(angle) * inner * unit, Math.sin(angle) * inner * unit, 0, Math.cos(angle) * 97 * unit, Math.sin(angle) * 97 * unit, 0);
-  }
-  const tickGeometry = new THREE.BufferGeometry();
-  tickGeometry.setAttribute('position', new THREE.Float32BufferAttribute(tickPositions, 3));
-  group.add(new THREE.LineSegments(tickGeometry, new THREE.LineBasicMaterial({ color: '#8da2bd', transparent: true, opacity: .18, depthTest: false, depthWrite: false })));
-  const readPositions = new Float32Array(149 * 6);
-  const writePositions = new Float32Array(149 * 6);
-  const readGeometry = new THREE.BufferGeometry();
-  readGeometry.setAttribute('position', new THREE.BufferAttribute(readPositions, 3).setUsage(THREE.DynamicDrawUsage));
-  readGeometry.setDrawRange(0, 0);
-  const writeGeometry = new THREE.BufferGeometry();
-  writeGeometry.setAttribute('position', new THREE.BufferAttribute(writePositions, 3).setUsage(THREE.DynamicDrawUsage));
-  writeGeometry.setDrawRange(0, 0);
-  const read = new THREE.LineSegments(readGeometry, new THREE.LineBasicMaterial({ color: readColor, transparent: true, opacity: .94, depthTest: false, depthWrite: false }));
-  const write = new THREE.LineSegments(writeGeometry, new THREE.LineBasicMaterial({ color: writeColor, transparent: true, opacity: .94, depthTest: false, depthWrite: false }));
-  read.renderOrder = 7;
-  write.renderOrder = 7;
-  group.add(read, write);
-  const latestGeometry = new THREE.CircleGeometry(radius * .055, 16);
-  const readLatest = new THREE.Mesh(latestGeometry, new THREE.MeshBasicMaterial({ color: '#d9fcff', transparent: true, opacity: 1, depthTest: false, depthWrite: false }));
-  const writeLatest = new THREE.Mesh(latestGeometry, new THREE.MeshBasicMaterial({ color: '#eee7ff', transparent: true, opacity: 1, depthTest: false, depthWrite: false }));
-  readLatest.renderOrder = 8;
-  writeLatest.renderOrder = 8;
-  group.add(readLatest, writeLatest);
-  return { group, read, write, readPositions, writePositions, readTrackMaterial, writeTrackMaterial, readLatest, writeLatest, signature: '' };
+function statusArcGeometry(radius: number) {
+  const points = Array.from({ length: 161 }, (_, index) => {
+    const angle = Math.PI * .75 + index / 160 * Math.PI * 1.5;
+    return new THREE.Vector3(Math.cos(angle) * radius, Math.sin(angle) * radius, 0);
+  });
+  return new THREE.BufferGeometry().setFromPoints(points);
 }
 
-function updateRingSegments(line: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>, positions: Float32Array, telemetry: PlanetTelemetry, channel: IOChannel, scaleMax: number, capacity: number, radius: number, direction: 1 | -1) {
-  const unit = radius / 53;
-  const baseRadius = (channel === 'read' ? 82 : 66) * unit;
-  const amplitude = ringAmplitude * unit;
-  let cursor = 0;
-  for (let index = 1; index < telemetry.samples.length; index++) {
-    const previous = getRingPoint(telemetry.samples, channel, index - 1, scaleMax, capacity, baseRadius, amplitude, direction);
-    const current = getRingPoint(telemetry.samples, channel, index, scaleMax, capacity, baseRadius, amplitude, direction);
-    if (!previous || !current || hasTelemetryGap(telemetry.samples[index - 1], telemetry.samples[index]) || cursor + 6 > positions.length) continue;
-    positions[cursor++] = previous.x;
-    positions[cursor++] = previous.y;
-    positions[cursor++] = .01;
-    positions[cursor++] = current.x;
-    positions[cursor++] = current.y;
-    positions[cursor++] = .01;
-  }
-  line.geometry.setDrawRange(0, cursor / 3);
-  line.geometry.attributes.position.needsUpdate = true;
+function createStatusRing(radius: number): StatusRingRuntime {
+  const group = new THREE.Group();
+  const trackMaterial = new THREE.LineBasicMaterial({ color: '#66809f', transparent: true, opacity: .24, depthTest: false, depthWrite: false });
+  const progressMaterial = new THREE.LineBasicMaterial({ color: '#249a9b', transparent: true, opacity: .9, depthTest: false, depthWrite: false });
+  const track = new THREE.Line(statusArcGeometry(radius * 1.52), trackMaterial);
+  const progress = new THREE.Line(statusArcGeometry(radius * 1.52), progressMaterial);
+  progress.renderOrder = 7;
+  group.add(track, progress);
+  return { group, progress, progressMaterial, trackMaterial };
 }
 
 function createVisitorSystem(id: string, glowTexture: THREE.Texture, scene: THREE.Scene): VisitorRuntime {
@@ -592,8 +543,8 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, p
       logoImage.draggable = false;
       const logo = new CSS2DObject(logoImage);
       group.add(logo);
-      const telemetryRing = createTelemetryRing(planetRadius);
-      group.add(telemetryRing.group);
+      const statusRing = createStatusRing(planetRadius);
+      group.add(statusRing.group);
       const ripple = new THREE.Mesh(new THREE.RingGeometry(planetRadius * 1.06, planetRadius * 1.1, 64), new THREE.MeshBasicMaterial({ color: '#e1466f', transparent: true, opacity: 0, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
       ripple.visible = false;
       ripple.renderOrder = 6;
@@ -622,12 +573,19 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, p
       loadReadout.className = 'planet-load';
       const ioReadout = document.createElement('small');
       ioReadout.className = 'planet-io';
+      const performanceChart = document.createElement('span');
+      performanceChart.className = 'planet-performance-chart';
+      const performanceWindow = document.createElement('small');
+      performanceWindow.className = 'planet-performance-window';
+      const performanceBand = document.createElement('span');
+      performanceBand.className = 'planet-performance';
+      performanceBand.append(ioReadout, performanceChart, performanceWindow);
       const trafficReadout = document.createElement('small');
       trafficReadout.className = 'planet-visitors';
       const alertBadge = document.createElement('span');
       alertBadge.className = 'planet-alert-count';
       alertBadge.hidden = true;
-      label.append(name, health, loadReadout, ioReadout, trafficReadout, alertBadge);
+      label.append(name, health, loadReadout, performanceBand, trafficReadout, alertBadge);
       label.addEventListener('click', () => onSelectRef.current(service.id));
       const labelObject = new CSS2DObject(label);
       labelObject.position.set(0, -planetRadius * 2.25, 0);
@@ -652,16 +610,20 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, p
         hover: 0,
         angle: 0,
         label,
+        labelObject,
         health,
         loadReadout,
         ioReadout,
+        performanceChart,
+        performanceWindow,
+        telemetrySignature: '',
         trafficReadout,
         alertBadge,
         orbitMaterial,
         orbitOpacity,
         selectionRing,
         selectionMaterial,
-        telemetry: telemetryRing,
+        statusRing,
         visitors,
         satellites: [],
         alertKeys: new Set(),
@@ -1138,6 +1100,8 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, p
             planet.sphere.material.clearcoat = presenting ? .48 : .28;
             planet.atmosphere.material.color.copy(loadColor);
             planet.label.style.setProperty('--load-color', load.color);
+            planet.statusRing.progressMaterial.color.set(load.color);
+            planet.statusRing.progress.geometry.setDrawRange(0, latest.status === 'offline' ? 0 : Math.round(load.value / 100 * 160) + (load.value > 0 ? 1 : 0));
           }
           planet.health.textContent = `${latest.healthyNodes}/${latest.nodes} NODES · ${latest.status.toUpperCase()}`;
           planet.loadReadout.textContent = load.label;
@@ -1145,37 +1109,17 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, p
         }
         const currentTelemetry = telemetryRef.current.find((item) => item.id === planet.id);
         if (currentTelemetry) {
-          const capacity = Math.max(1, Math.round(windowRef.current / 2));
           const signature = `${currentTelemetry.timestamp}:${currentTelemetry.samples.length}:${scaleRef.current}:${windowRef.current}`;
-          if (signature !== planet.telemetry.signature) {
-            planet.telemetry.signature = signature;
-            updateRingSegments(planet.telemetry.read, planet.telemetry.readPositions, currentTelemetry, 'read', scaleRef.current, capacity, planet.planetRadius, 1);
-            updateRingSegments(planet.telemetry.write, planet.telemetry.writePositions, currentTelemetry, 'write', scaleRef.current, capacity, planet.planetRadius, -1);
-            const unit = planet.planetRadius / 53;
-            const readPoint = getRingPoint(currentTelemetry.samples, 'read', currentTelemetry.samples.length - 1, scaleRef.current, capacity, 82 * unit, ringAmplitude * unit, 1);
-            const writePoint = getRingPoint(currentTelemetry.samples, 'write', currentTelemetry.samples.length - 1, scaleRef.current, capacity, 66 * unit, ringAmplitude * unit, -1);
-            planet.telemetry.readLatest.visible = Boolean(readPoint);
-            planet.telemetry.writeLatest.visible = Boolean(writePoint);
-            if (readPoint) planet.telemetry.readLatest.position.set(readPoint.x, readPoint.y, .02);
-            if (writePoint) planet.telemetry.writeLatest.position.set(writePoint.x, writePoint.y, .02);
-            planet.telemetry.readTrackMaterial.opacity = currentTelemetry.read === null ? .055 : .18;
-            planet.telemetry.writeTrackMaterial.opacity = currentTelemetry.write === null ? .055 : .16;
-            planet.telemetry.readTrackMaterial.userData.baseOpacity = planet.telemetry.readTrackMaterial.opacity;
-            planet.telemetry.writeTrackMaterial.userData.baseOpacity = planet.telemetry.writeTrackMaterial.opacity;
+          if (signature !== planet.telemetrySignature) {
+            planet.telemetrySignature = signature;
+            planet.performanceChart.innerHTML = renderTelemetrySparkline(currentTelemetry, scaleRef.current, windowRef.current);
+            planet.performanceWindow.textContent = `${windowRef.current === 60 ? '60S' : '5MIN'} · SHARED LINEAR SCALE`;
+            planet.ioReadout.innerHTML = `<span class="read">R ${formatEventRate(currentTelemetry.read, false)}</span><span class="write">W ${formatEventRate(currentTelemetry.write, false)}</span><span>EVT/S</span>`;
           }
-          planet.ioReadout.textContent = `R ${formatEventRate(currentTelemetry.read, false)} · W ${formatEventRate(currentTelemetry.write, false)} EVT/S`;
         }
-        planet.telemetry.readLatest.material.opacity = dimmed ? .12 : 1;
-        planet.telemetry.writeLatest.material.opacity = dimmed ? .12 : 1;
-        planet.telemetry.readLatest.scale.setScalar(presenting ? 1.22 : 1);
-        planet.telemetry.writeLatest.scale.setScalar(presenting ? 1.22 : 1);
-        planet.telemetry.group.quaternion.copy(camera.quaternion);
-        planet.telemetry.group.children.forEach((child) => {
-          if (child instanceof THREE.Line || child instanceof THREE.LineSegments) {
-            const materials = Array.isArray(child.material) ? child.material : [child.material];
-            materials.forEach((material) => { material.opacity = Math.min(1, (material.userData.baseOpacity ??= material.opacity) * (presenting ? 1.35 : 1)) * (dimmed ? .12 : 1); });
-          }
-        });
+        planet.statusRing.group.quaternion.copy(camera.quaternion);
+        planet.statusRing.progressMaterial.opacity = (presenting ? 1 : .88) * (dimmed ? .12 : 1);
+        planet.statusRing.trackMaterial.opacity = (presenting ? .36 : .24) * (dimmed ? .12 : 1);
         planet.sphere.material.opacity = dimmed ? .12 : 1;
         planet.sphere.material.emissiveIntensity = dimmed ? .01 : presenting ? .09 + planet.hover * .08 + planet.focus * .04 : .045 + planet.hover * .06 + planet.focus * .025;
         planet.atmosphere.material.opacity = dimmed ? .012 : presenting ? .12 + planet.hover * .07 + planet.focus * .045 : .065 + planet.hover * .06 + planet.focus * .035;
@@ -1346,6 +1290,9 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, p
       scene.updateMatrixWorld();
       camera.updateMatrixWorld();
       planets.forEach((planet) => {
+        tempVectorB.copy(planet.group.position).project(camera);
+        const chartSide = telemetryChartPlacement(tempVectorB.y);
+        planet.label.classList.toggle('performance-above', chartSide > 0);
         tempVector.setFromMatrixPosition(planet.logo.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
         const depth = Math.max(.1, -tempVector.z);
         const pixelsPerUnit = element.clientHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth);
@@ -1358,6 +1305,9 @@ export default function SolarSystemScene({ services, ingestThroughput, routes, p
         planet.logoSize = logoSize;
         planet.logoImage.style.width = `${logoSize}px`;
         planet.logoImage.style.height = `${logoSize}px`;
+        const labelHeight = planet.label.offsetHeight || 132;
+        const labelClearance = (logoSize * .48 + labelHeight * .5 + 14) / Math.max(1, pixelsPerUnit * planet.group.scale.x);
+        planet.labelObject.position.y = chartSide * labelClearance;
       });
       if (logoReturn && now - logoReturn.startedAt >= logoReturn.duration) {
         lastLogoDuration = Math.max(0, now - logoReturn.startedAt);
