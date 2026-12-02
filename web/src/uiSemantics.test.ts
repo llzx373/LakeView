@@ -50,3 +50,14 @@ test('服务抽屉提供原生模态语义和可读名称', async () => {
   assert.match(html, /<dialog[^>]*aria-label="Apache Flink 服务详情"/);
   assert.match(html, /aria-label="关闭服务详情"/);
 });
+
+test('通用趋势图提供键盘语义和真实数据表', async () => {
+  const { AreaChart } = await server.ssrLoadModule('/src/components/Charts.tsx');
+  const html = renderToStaticMarkup(createElement(AreaChart, { values: [2, 5, 3], secondary: [1, 3, 2], labels: ['10:00', '10:15', '10:30'], unit: 'ms' }));
+  assert.match(html, /role="img"[^>]*aria-label="数据趋势，3 个采样/);
+  assert.match(html, /tabindex="0"/);
+  assert.match(html, /<summary>查看数据表<\/summary>/);
+  assert.match(html, /aria-label="趋势图数据表"/);
+  assert.match(html, /<th>基线 \(ms\)<\/th>/);
+  assert.equal((html.match(/<tr>/g) ?? []).length, 4);
+});

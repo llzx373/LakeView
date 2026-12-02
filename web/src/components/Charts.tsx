@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react';
+import { getChartSampleLabel, getChartSummary, moveChartIndex } from '../chartAccessibility';
 
 export function Sparkline({ values, color = '#70f5d2' }: { values: number[]; color?: string }) {
   const id = useId().replaceAll(':', '');
@@ -43,9 +44,20 @@ export function AreaChart({ values, secondary, labels, unit = 'K evt/s' }: { val
   const xFor = (index: number) => pad + index * ((width - pad * 2) / Math.max(1, values.length - 1));
   const yFor = (value: number) => pad + (1 - (value - domain.min) / Math.max(1, domain.max - domain.min)) * (height - pad * 2);
   const active = hover === null ? null : values[hover];
+  const activeLabel = hover === null ? undefined : getChartSampleLabel(labels, hover, values.length);
+  const summary = getChartSummary(values, unit, hover, activeLabel);
   return (
-    <div className="area-chart">
-      <svg viewBox={`0 0 ${width} ${height + 22}`} preserveAspectRatio="none"
+    <div className="area-chart-container">
+      <div className="area-chart">
+      <svg viewBox={`0 0 ${width} ${height + 22}`} preserveAspectRatio="none" role="img" aria-label={summary} tabIndex={0}
+        onFocus={() => setHover(values.length ? values.length - 1 : null)}
+        onBlur={() => setHover(null)}
+        onKeyDown={(event) => {
+          const next = moveChartIndex(event.key, hover, values.length);
+          if (next === null) return;
+          event.preventDefault();
+          setHover(next);
+        }}
         onPointerLeave={() => setHover(null)}
         onPointerMove={(event) => {
           const rect = event.currentTarget.getBoundingClientRect();
@@ -74,10 +86,15 @@ export function AreaChart({ values, secondary, labels, unit = 'K evt/s' }: { val
         </g>}
         {(labels ?? ['10:00', '10:15', '10:30', '10:45']).map((label, index, all) => <text key={label} x={index * (width / (all.length - 1))} y={height + 19} textAnchor={index === 0 ? 'start' : index === all.length - 1 ? 'end' : 'middle'} className="chart-label">{label}</text>)}
       </svg>
-      {hover !== null && active !== null && <div className="chart-tooltip" style={{ left: `${Math.max(12, Math.min(84, hover / (values.length - 1) * 100))}%`, top: `${Math.max(0, yFor(active) / (height + 22) * 100 - 8)}%` }}>
-        <span>{labels?.[Math.round(hover / (values.length - 1) * ((labels.length - 1) || 1))] ?? '实时采样'}</span>
+      {hover !== null && active !== null && <div className="chart-tooltip" style={{ left: `${Math.max(12, Math.min(84, hover / Math.max(1, values.length - 1) * 100))}%`, top: `${Math.max(0, yFor(active) / (height + 22) * 100 - 8)}%` }}>
+        <span>{activeLabel}</span>
         <strong>{active.toFixed(1)} <small>{unit}</small></strong>
       </div>}
+      </div>
+      <details className="chart-data-details">
+        <summary>查看数据表</summary>
+        <div><table aria-label="趋势图数据表"><thead><tr><th>时间</th><th>数值 ({unit})</th>{secondary && <th>基线 ({unit})</th>}</tr></thead><tbody>{values.map((value, index) => <tr key={index}><td>{getChartSampleLabel(labels, index, values.length)}</td><td>{value.toFixed(1)}</td>{secondary && <td>{secondary[index]?.toFixed(1) ?? 'N/A'}</td>}</tr>)}</tbody></table></div>
+      </details>
     </div>
   );
 }
