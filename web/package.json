@@ -14,7 +14,7 @@
     "test:assets": "node --test src/assetViews.test.ts",
     "test:charts": "node --test src/chartAccessibility.test.ts",
     "test:toast": "node --test src/toastAccessibility.test.ts",
-    "test:navigation": "node --test src/navigationAccessibility.test.ts",
+    "test:navigation": "node --test src/navigationAccessibility.test.ts src/pageNavigation.test.ts",
     "test:validation": "node --test src/pipelineValidation.test.ts",
     "test:solar-status": "node --test src/solarStatus.test.ts",
     "preview": "vite preview --host 0.0.0.0"

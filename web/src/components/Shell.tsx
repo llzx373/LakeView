@@ -6,6 +6,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { themeOptions } from '../theme/registry';
 import { cx, formatTime } from '../utils';
 import { getNavScrollOptions } from '../navigationAccessibility';
+import { getPageHref } from '../pageNavigation';
 
 const navItems: Array<{ id: PageKey; label: string; code: string }> = [
   { id: 'overview', label: '全域总览', code: 'OVERVIEW' },
@@ -51,9 +52,9 @@ export function Header({ page, onNavigate, onCommand, connection, events }: { pa
   return <header className="app-header">
     <Brand />
     <nav className="main-nav" aria-label="主导航" ref={navRef}>
-      {navItems.map((item) => <button key={item.id} className={cx('nav-item', page === item.id && 'active')} aria-current={page === item.id ? 'page' : undefined} onClick={() => onNavigate(item.id)}>
+      {navItems.map((item) => <a key={item.id} href={getPageHref(item.id)} className={cx('nav-item', page === item.id && 'active')} aria-current={page === item.id ? 'page' : undefined} onClick={(event) => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); onNavigate(item.id); }}>
         <span>{item.label}</span><small>{item.code}</small>
-      </button>)}
+      </a>)}
     </nav>
     <div className="header-actions">
       <button className="command-trigger" onClick={onCommand} aria-label="打开全局命令面板"><Search size={15} /><span>搜索资源</span><kbd><Command size={10} /> K</kbd></button>

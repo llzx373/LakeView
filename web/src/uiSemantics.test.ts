@@ -86,6 +86,7 @@ test('主导航和账户控件暴露当前位置与展开状态', async () => {
     assert.match(html, /aria-label="账户与外观设置"[^>]*aria-expanded="false"[^>]*aria-controls="profile-popover"/);
     assert.match(html, /aria-label="通知"[^>]*aria-expanded="false"[^>]*aria-controls="notification-popover"/);
     assert.match(html, /class="nav-item active"[^>]*aria-current="page"[^>]*>.*湖仓资产/);
+    assert.match(html, /href="\?page=assets"[^>]*class="nav-item active"/);
   } finally {
     if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
     else Reflect.deleteProperty(globalThis, 'window');

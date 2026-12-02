@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLakeview } from './api';
 import { useTheme } from './theme/ThemeProvider';
 import { isRuntimeCluster } from './resources';
+import { getPageFromSearch, withPageInUrl } from './pageNavigation';
 import type { ToastTone } from './toastAccessibility';
 import type { PageKey, PipelineDraft, Service } from './types';
 import { Header, StatusBar } from './components/Shell';
@@ -25,7 +26,7 @@ export default function App() {
     clearGeneratorFaults,
   } = useLakeview();
   const { theme } = useTheme();
-  const [page, setPage] = useState<PageKey>('overview');
+  const [page, setPage] = useState<PageKey>(() => getPageFromSearch(window.location.search));
   const [commandOpen, setCommandOpen] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
@@ -35,7 +36,22 @@ export default function App() {
   const navigate = useCallback((next: PageKey) => {
     setPage(next);
     setSelectedService(null);
+    if (getPageFromSearch(window.location.search) !== next) {
+      window.history.pushState({ page: next }, '', withPageInUrl(next, window.location.href));
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    const current = getPageFromSearch(window.location.search);
+    window.history.replaceState({ page: current }, '', withPageInUrl(current, window.location.href));
+    const handler = () => {
+      setPage(getPageFromSearch(window.location.search));
+      setSelectedService(null);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+    window.addEventListener('popstate', handler);
+    return () => window.removeEventListener('popstate', handler);
   }, []);
 
   useEffect(() => {
