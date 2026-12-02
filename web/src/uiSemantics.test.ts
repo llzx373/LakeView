@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer, type ViteDevServer } from 'vite';
-import type { GeneratorConfig, Service } from './types';
+import type { GeneratorConfig, Service, Snapshot } from './types';
 
 let server: ViteDevServer;
 
@@ -107,4 +107,28 @@ test('资产详情提供可展开的快照信息控件', async () => {
   const html = renderToStaticMarkup(createElement(AssetInspector, { asset, onClose: () => {} }));
   assert.match(html, /aria-label="查看当前快照信息"[^>]*aria-expanded="false"[^>]*aria-controls="asset-snapshot-info"/);
   assert.match(html, /aria-label="关闭 fact_orders 资产详情"/);
+});
+
+test('命令面板将输入框、活动选项和结果列表关联起来', async () => {
+  const [{ CommandPalette }, { ThemeProvider }] = await Promise.all([
+    server.ssrLoadModule('/src/components/Overlays.tsx'),
+    server.ssrLoadModule('/src/theme/ThemeProvider.tsx'),
+  ]);
+  const snapshot = { services: [service], pipelines: [], assets: [], events: [] } as unknown as Snapshot;
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage: { getItem: () => null, setItem: () => {} } },
+  });
+  try {
+    const html = renderToStaticMarkup(createElement(ThemeProvider, null, createElement(CommandPalette, { snapshot, onClose: () => {}, onNavigate: () => {}, onService: () => {} })));
+    assert.match(html, /role="combobox"[^>]*aria-controls="command-results"[^>]*aria-autocomplete="list"[^>]*aria-activedescendant="command-option-0"/);
+    assert.match(html, /id="command-results"[^>]*role="listbox"/);
+    assert.match(html, /id="command-option-0"[^>]*role="option"[^>]*aria-selected="true"/);
+    assert.equal((html.match(/role="option"/g) ?? []).length, 6);
+    assert.match(html, /aria-live="polite"[^>]*aria-atomic="true">6 RESULTS/);
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
 });
