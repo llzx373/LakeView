@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bell, Check, ChevronDown, CircleHelp, Command, Moon, Palette, Search, Settings2, ShieldCheck, Sun, X } from 'lucide-react';
 import type { EventItem, PageKey } from '../types';
 import type { ConnectionState } from '../api';
 import { useTheme } from '../theme/ThemeProvider';
 import { themeOptions } from '../theme/registry';
 import { cx, formatTime } from '../utils';
+import { getNavScrollOptions } from '../navigationAccessibility';
 
 const navItems: Array<{ id: PageKey; label: string; code: string }> = [
   { id: 'overview', label: '全域总览', code: 'OVERVIEW' },
@@ -26,14 +27,22 @@ export function Header({ page, onNavigate, onCommand, connection, events }: { pa
   const [now, setNow] = useState(new Date());
   const [notifications, setNotifications] = useState(false);
   const [profile, setProfile] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+  useEffect(() => {
+    const options = getNavScrollOptions(
+      window.matchMedia('(max-width: 760px)').matches,
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    );
+    if (options) navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView(options);
+  }, [page]);
   return <header className="app-header">
     <Brand />
-    <nav className="main-nav" aria-label="主导航">
-      {navItems.map((item) => <button key={item.id} className={cx('nav-item', page === item.id && 'active')} onClick={() => onNavigate(item.id)}>
+    <nav className="main-nav" aria-label="主导航" ref={navRef}>
+      {navItems.map((item) => <button key={item.id} className={cx('nav-item', page === item.id && 'active')} aria-current={page === item.id ? 'page' : undefined} onClick={() => onNavigate(item.id)}>
         <span>{item.label}</span><small>{item.code}</small>
       </button>)}
     </nav>
