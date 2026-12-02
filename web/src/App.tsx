@@ -68,7 +68,7 @@ export default function App() {
   const launchPipeline = async (draft: PipelineDraft) => {
     await createPipeline(draft);
     setBuilderOpen(false);
-    setToast({ title: '数据通路已建立', detail: `${draft.name} · ${draft.source} → ${draft.target} · 并行度 ${draft.parallelism}`, tone: 'success' });
+    setToast({ title: '链路已创建', detail: `${draft.name} · ${draft.source} → ${draft.target} · 并行度 ${draft.parallelism}`, tone: 'success' });
     navigate('pipelines');
   };
 

@@ -28,7 +28,7 @@ export function PipelinesPage({ snapshot, onCreate, onStatus }: { snapshot: Snap
   return <div className="page">
     <WorkspaceHeading code="STREAM ORCHESTRATION" title="数据链路" description="编排、监控并治理每一条实时数据通路">
       <div className="heading-stat"><span>当前链路在线率</span><strong>{snapshot.pipelines.length ? (runningPipelines.length / snapshot.pipelines.length * 100).toFixed(2) : '0.00'}<small>%</small></strong></div>
-      <button className="primary-action" onClick={onCreate}><span className="action-orbit"><Plus size={17} /></span><span>构筑同步链路<small>NEW DATA PIPELINE</small></span><ArrowUpRight size={16} /></button>
+      <button className="primary-action" onClick={onCreate}><span className="action-orbit"><Plus size={17} /></span><span>创建同步链路<small>NEW DATA PIPELINE</small></span><ArrowUpRight size={16} /></button>
     </WorkspaceHeading>
     <section className="pipeline-summary panel" aria-label="数据链路运行摘要">
       <div className="pipeline-summary-item"><span className="pipeline-summary-icon"><Activity size={17} /></span><div><span>活跃链路</span><strong>{runningPipelines.length}<small> / {snapshot.pipelines.length}</small></strong><p>{pausedCount} 条暂停 · {failedCount} 条异常</p></div><div className="summary-health-track"><i style={{ width: `${snapshot.pipelines.length ? runningPipelines.length / snapshot.pipelines.length * 100 : 0}%` }} /></div></div>

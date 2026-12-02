@@ -140,7 +140,7 @@ export default function HeliosOverview({ snapshot, onCreate, onNavigate }: { sna
       <div><div className="eyebrow"><span>LAKEHOUSE OBSERVABILITY ATLAS</span><i /><span>数据智能观测台</span></div><h1>湖仓太阳系<span className="title-dot">.</span></h1><p>身份、负载、读写与异常，在同一片星图中保持清晰</p></div>
       <div className="heading-actions">
         <div className="live-capsule"><span className={cx('live-dot', paused && 'paused')} /><div><strong>{paused ? '视觉运动已暂停' : 'LIVE TELEMETRY'}</strong><small>{snapshot.mode === 'live' ? 'LIVE HEALTH · BACKEND ANALYTICS / DERIVED I/O' : 'BACKEND TEST DATA STREAM · DERIVED I/O'}</small></div><button onClick={() => setPaused(!paused)} aria-label={paused ? '恢复星系运动' : '暂停星系运动'}>{paused ? <CirclePlay size={17} /> : <CirclePause size={17} />}</button></div>
-        <button className="primary-action" onClick={onCreate}><span className="action-orbit"><Plus size={17} /></span><span>构筑同步链路<small>NEW DATA PIPELINE</small></span><ArrowUpRight size={16} /></button>
+        <button className="primary-action" onClick={onCreate}><span className="action-orbit"><Plus size={17} /></span><span>创建同步链路<small>NEW DATA PIPELINE</small></span><ArrowUpRight size={16} /></button>
       </div>
     </section>
 

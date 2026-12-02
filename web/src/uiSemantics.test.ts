@@ -37,11 +37,15 @@ const service: Service = {
   url: 'http://localhost:8081',
 };
 
-test('链路构筑器使用原生模态对话框', async () => {
+test('链路创建器使用原生模态对话框', async () => {
   const { default: PipelineBuilder } = await server.ssrLoadModule('/src/components/PipelineBuilder.tsx');
   const html = renderToStaticMarkup(createElement(PipelineBuilder, { onClose: () => {}, onSubmit: async () => {} }));
-  assert.match(html, /<dialog[^>]*aria-modal="true"[^>]*aria-label="构筑同步链路"/);
+  assert.match(html, /<dialog[^>]*aria-modal="true"[^>]*aria-label="创建同步链路"/);
   assert.doesNotMatch(html, /role="dialog"/);
+  assert.match(html, /aria-label="关闭链路创建"/);
+  assert.match(html, /检查并创建/);
+  assert.match(html, />继续</);
+  assert.doesNotMatch(html, /构筑|校准并启动/);
 });
 
 test('服务抽屉提供原生模态语义和可读名称', async () => {

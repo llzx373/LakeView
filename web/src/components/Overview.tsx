@@ -38,7 +38,7 @@ export default function Overview({ snapshot, onCreate, onService, onNavigate }: 
       <div><div className="eyebrow"><span>LAKEHOUSE COMMAND</span><i /><span>数据智能控制平面</span></div><h1>全域数据态势<span className="title-dot">.</span></h1><p>跨越流计算、开放湖仓与实时分析的统一控制界面</p></div>
       <div className="heading-actions">
         <div className="live-capsule"><span className={cx('live-dot', paused && 'paused')} /><div><strong>{paused ? '视图运动已暂停' : 'LIVE TELEMETRY'}</strong><small>{snapshot.mode === 'live' ? 'LIVE SERVICE HEALTH · BACKEND ANALYTICS' : 'BACKEND TEST DATA STREAM · 2S SSE'}</small></div><button onClick={() => setPaused(!paused)} aria-label={paused ? '恢复实时流' : '暂停实时流'}><CirclePause size={16} /></button></div>
-        <button className="primary-action" onClick={onCreate}><span className="action-orbit"><Plus size={17} /></span><span>构筑同步链路<small>NEW DATA PIPELINE</small></span><ArrowUpRight size={16} /></button>
+        <button className="primary-action" onClick={onCreate}><span className="action-orbit"><Plus size={17} /></span><span>创建同步链路<small>NEW DATA PIPELINE</small></span><ArrowUpRight size={16} /></button>
       </div>
     </section>
 
