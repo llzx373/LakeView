@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer, type ViteDevServer } from 'vite';
-import type { Service } from './types';
+import type { GeneratorConfig, Service } from './types';
 
 let server: ViteDevServer;
 
@@ -69,4 +69,34 @@ test('Toast 按结果类型提供状态或警告语义', async () => {
   assert.match(success, /role="status"[^>]*aria-live="polite"/);
   assert.match(error, /class="toast error"[^>]*role="alert"[^>]*aria-live="assertive"/);
   assert.match(error, /lucide-circle-alert/);
+});
+
+test('主导航和账户控件暴露当前位置与展开状态', async () => {
+  const [{ Header }, { ThemeProvider }] = await Promise.all([
+    server.ssrLoadModule('/src/components/Shell.tsx'),
+    server.ssrLoadModule('/src/theme/ThemeProvider.tsx'),
+  ]);
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage: { getItem: () => null, setItem: () => {} } },
+  });
+  try {
+    const html = renderToStaticMarkup(createElement(ThemeProvider, null, createElement(Header, { page: 'assets', onNavigate: () => {}, onCommand: () => {}, connection: 'connected', events: [] })));
+    assert.match(html, /aria-label="账户与外观设置"[^>]*aria-expanded="false"[^>]*aria-controls="profile-popover"/);
+    assert.match(html, /aria-label="通知"[^>]*aria-expanded="false"[^>]*aria-controls="notification-popover"/);
+    assert.match(html, /class="nav-item active"[^>]*aria-current="page"[^>]*>.*湖仓资产/);
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
+});
+
+test('生成器场景和故障状态使用可切换按钮语义', async () => {
+  const { default: GeneratorControl } = await server.ssrLoadModule('/src/components/GeneratorControl.tsx');
+  const config: GeneratorConfig = { enabled: true, scenario: 'normal', traffic: 1, volatility: 0.14, faults: [] };
+  const html = renderToStaticMarkup(createElement(GeneratorControl, { config, pipelines: [], onConfig: async () => {}, onScenario: async () => {}, onFault: async () => {}, onClearFaults: async () => {} }));
+  assert.match(html, /aria-pressed="true"[^>]*class="active"[^>]*>.*平稳基线/);
+  assert.equal((html.match(/aria-pressed="true"/g) ?? []).length, 4);
+  assert.equal((html.match(/aria-pressed="false"/g) ?? []).length, 13);
 });

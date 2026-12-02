@@ -39,6 +39,15 @@ export function Header({ page, onNavigate, onCommand, connection, events }: { pa
     );
     if (options) navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView(options);
   }, [page]);
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setNotifications(false);
+      setProfile(false);
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
   return <header className="app-header">
     <Brand />
     <nav className="main-nav" aria-label="主导航" ref={navRef}>
@@ -52,16 +61,16 @@ export function Header({ page, onNavigate, onCommand, connection, events }: { pa
       <div className="header-divider" />
       <div className="header-clock"><strong>{formatTime(now)}</strong><span>UTC+08 · SHANGHAI</span></div>
       <div className="popover-anchor">
-        <button className="icon-button notification-button" aria-label="通知" onClick={() => { setNotifications(!notifications); setProfile(false); }}><Bell size={18} /><i /></button>
-        {notifications && <div className="header-popover notification-popover">
-          <div className="popover-title"><strong>系统通知</strong><button onClick={() => setNotifications(false)}><X size={14} /></button></div>
+        <button className="icon-button notification-button" aria-label="通知" aria-expanded={notifications} aria-controls="notification-popover" onClick={() => { setNotifications(!notifications); setProfile(false); }}><Bell size={18} /><i /></button>
+        {notifications && <div className="header-popover notification-popover" id="notification-popover" aria-label="系统通知">
+          <div className="popover-title"><strong>系统通知</strong><button onClick={() => setNotifications(false)} aria-label="关闭通知列表"><X size={14} /></button></div>
           {events.slice(0, 3).map((event) => <div className="notification-item" key={event.id}><span className={cx('notification-icon', event.level === 'INFO' && 'success')}><ShieldCheck size={15} /></span><div><strong>{event.title}</strong><p>{event.detail}</p><small>{event.time} · {event.source}</small></div></div>)}
           {!events.length && <div className="notification-item"><span className="notification-icon"><Command size={15} /></span><div><strong>等待实时事件</strong><p>统一接口连接后，后端事件将显示在这里。</p></div></div>}
         </div>}
       </div>
       <div className="popover-anchor">
-        <button className="profile-button" onClick={() => { setProfile(!profile); setNotifications(false); }}><span>LV</span><ChevronDown size={12} /></button>
-        {profile && <div className="header-popover profile-popover">
+        <button className="profile-button" aria-label="账户与外观设置" aria-expanded={profile} aria-controls="profile-popover" onClick={() => { setProfile(!profile); setNotifications(false); }}><span>LV</span><ChevronDown size={12} /></button>
+        {profile && <div className="header-popover profile-popover" id="profile-popover">
           <strong>Platform Operator</strong><span>本地管理员 · 工作区 LakeView</span>
           <div className="theme-menu-heading"><Palette size={14} />外观主题</div>
           <div className="theme-options" role="group" aria-label="外观主题">
