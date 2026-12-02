@@ -10,6 +10,7 @@
     "test:telemetry": "node --test src/telemetryChart.test.ts",
     "test:pipelines": "node --test src/pipelineViews.test.ts",
     "test:ui": "node --test src/uiSemantics.test.ts",
+    "test:design": "node --test src/designAccessibility.test.ts",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
