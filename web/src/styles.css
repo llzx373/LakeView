@@ -632,6 +632,8 @@ code, kbd { font-family: var(--mono); }
 .discovery-note p { margin: 5px 0 0; color: #536f69; font-size: 12px; }
 .discovery-note > svg { color: #537f72; }
 .field-label { display: flex; flex-direction: column; gap: 8px; color: #78908f; font-size: 12px; margin-bottom: 18px; }
+.field-label .field-error { padding: 8px 10px; border: 1px solid #8a4652; border-radius: 6px; color: #ef9aa8; background: #2a171c; font-size: 12px; }
+.field-label:has(.field-error) > input { border-color: #b85c6b; }
 .field-label > input, .field-label > select { height: 40px; padding: 0 12px; border: 1px solid #263b41; outline: 0; border-radius: 4px; background: #0a1218; color: #bacdcb; font-size: 12px; }
 .field-label > input:focus, .field-label > select:focus { border-color: #4a8d7a; box-shadow: 0 0 0 2px rgba(115,241,209,.035); }
 .target-choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

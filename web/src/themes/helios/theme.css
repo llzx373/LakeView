@@ -330,6 +330,7 @@
 [data-theme='helios'] .discovery-note strong { color: #53677a; font-size: 12px; }
 [data-theme='helios'] .discovery-note p { color: #7b8b9a; font-size: 12px; }
 [data-theme='helios'] .field-label { color: #66758c; font-size: 12px; }
+[data-theme='helios'] .field-label .field-error { border-color: #efd8dc; color: #943f4c; background: #fff0f2; }
 [data-theme='helios'] .field-label > input, [data-theme='helios'] .field-label > select { border-color: #dce3ee; border-radius: 11px; color: #3c4a64; background: #fff; font-size: 12px; }
 [data-theme='helios'] .field-label > input:focus, [data-theme='helios'] .field-label > select:focus { border-color: #9fadec; box-shadow: 0 0 0 3px rgba(82,103,232,.07); }
 [data-theme='helios'] .target-choice { border-color: #dfe5ee; border-radius: 13px; background: #fff; }
