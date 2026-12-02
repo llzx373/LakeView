@@ -11,6 +11,7 @@
     "test:pipelines": "node --test src/pipelineViews.test.ts",
     "test:ui": "node --test src/uiSemantics.test.ts",
     "test:design": "node --test src/designAccessibility.test.ts",
+    "test:assets": "node --test src/assetViews.test.ts",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {

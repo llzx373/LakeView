@@ -6,6 +6,7 @@ import GeneratorControl from './GeneratorControl';
 import PipelineExplorer from './PipelineExplorer';
 import { cx, formatNumber } from '../utils';
 import { getRuntimeClusters } from '../resources';
+import { getInitialAssetSelection } from '../assetViews';
 import { useTheme } from '../theme/ThemeProvider';
 
 export function WorkspaceHeading({ code, title, description, children }: { code: string; title: string; description: string; children?: React.ReactNode }) {
@@ -41,7 +42,7 @@ export function PipelinesPage({ snapshot, onCreate, onStatus }: { snapshot: Snap
 
 export function AssetsPage({ snapshot }: { snapshot: Snapshot }) {
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState(snapshot.assets[0]?.id);
+  const [selectedId, setSelectedId] = useState(() => getInitialAssetSelection(snapshot.assets, window.matchMedia('(max-width: 1020px)').matches));
   const assets = snapshot.assets.filter((asset) => `${asset.name}${asset.namespace}${asset.owner}`.toLowerCase().includes(query.toLowerCase()));
   const selected = snapshot.assets.find((asset) => asset.id === selectedId);
   const totalRows = snapshot.assets.reduce((sum, asset) => {
@@ -59,7 +60,7 @@ export function AssetsPage({ snapshot }: { snapshot: Snapshot }) {
       <article className="panel data-panel">
         <div className="data-toolbar"><div className="search-field"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索表、命名空间或数据域" /></div><button className="filter-button" onClick={() => setQuery('')}><Filter size={14} />清除筛选</button></div>
         <div className="data-table asset-table"><div className="data-table-head"><span>表 / 命名空间</span><span>记录 / 大小</span><span>快照</span><span>新鲜度</span><span>质量</span></div>
-          {assets.map((asset) => <button className={cx('data-table-row', selected?.id === asset.id && 'selected')} key={asset.id} onClick={() => setSelectedId(asset.id)}><span className="name-cell"><span className="table-glyph"><Database size={15} /></span><span><strong>{asset.name}</strong><small>{asset.namespace}</small></span></span><span><strong>{asset.rows}</strong><small>{asset.size}</small></span><span><GitBranch size={12} />{formatNumber(asset.snapshots)}</span><span className="freshness"><i />{asset.freshness}</span><span className="quality-cell"><strong>{asset.quality}</strong><div><i style={{ width: `${asset.quality}%` }} /></div></span></button>)}
+          {assets.map((asset) => <button className={cx('data-table-row', selected?.id === asset.id && 'selected')} key={asset.id} onClick={() => setSelectedId(asset.id)}><span className="name-cell"><span className="table-glyph"><Database size={15} /></span><span><strong>{asset.name}</strong><small>{asset.namespace}</small></span></span><span data-label="记录 / 大小"><strong>{asset.rows}</strong><small>{asset.size}</small></span><span data-label="快照"><GitBranch size={12} />{formatNumber(asset.snapshots)}</span><span className="freshness" data-label="新鲜度"><i />{asset.freshness}</span><span className="quality-cell" data-label="质量"><strong>{asset.quality}</strong><div><i style={{ width: `${asset.quality}%` }} /></div></span></button>)}
         </div>
       </article>
       {selected && <AssetInspector asset={selected} onClose={() => setSelectedId('')} />}

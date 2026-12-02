@@ -914,6 +914,7 @@
 }
 
 @media (max-width: 1020px) {
+  [data-theme='helios'] .asset-inspector { background: #fff; }
   [data-theme='helios'] .solar-stage { height: 570px; }
   [data-theme='helios'] .solar-hint { display: none; }
   [data-theme='helios'] .solar-telemetry-grid { display: none; }
