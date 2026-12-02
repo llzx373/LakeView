@@ -16,6 +16,7 @@
     "test:toast": "node --test src/toastAccessibility.test.ts",
     "test:navigation": "node --test src/navigationAccessibility.test.ts",
     "test:validation": "node --test src/pipelineValidation.test.ts",
+    "test:solar-status": "node --test src/solarStatus.test.ts",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {

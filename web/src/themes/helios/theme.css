@@ -514,6 +514,7 @@
 [data-theme='helios'] .solar-alert-center svg { grid-row: span 2; }
 [data-theme='helios'] .solar-alert-center span { font-family: var(--mono); font-size: 12px; font-weight: 600; letter-spacing: .45px; }
 [data-theme='helios'] .solar-alert-center small { color: #c48696; font-size: 12px; }
+[data-theme='helios'] .solar-status-stack { display: contents; }
 [data-theme='helios'] .generator-readout { position: absolute; z-index: 8; right: 24px; top: 21px; display: grid; grid-template-columns: auto auto; align-items: center; gap: 3px 6px; padding: 7px 10px; color: #8ddcc9; border: 1px solid rgba(93,190,165,.24); border-radius: 10px; background: rgba(8,24,31,.88); pointer-events: none; }
 [data-theme='helios'] .generator-readout svg { grid-row: span 2; }
 [data-theme='helios'] .generator-readout span { font-family: var(--mono); font-size: 12px; letter-spacing: .6px; }
@@ -953,7 +954,7 @@
   [data-theme='helios'] .solar-route-link { width: 44px; padding: 0; justify-content: center; }
   [data-theme='helios'] .solar-route-link svg { margin: 0; }
   [data-theme='helios'] .solar-route-link { font-size: 0; }
-  [data-theme='helios'] .solar-stage { height: 940px; }
+  [data-theme='helios'] .solar-stage { height: calc(940px + var(--solar-status-extra, 0px)); }
   [data-theme='helios'] .solar-window-switch { display: none; }
   [data-theme='helios'] .solar-telemetry, [data-theme='helios'] .solar-focus-chip, [data-theme='helios'] .solar-flow-legend { display: none; }
   [data-theme='helios'] .solar-stage-meta { left: 16px; top: 16px; }
@@ -964,10 +965,14 @@
   [data-theme='helios'] .solar-alert-center { right: 12px; top: 56px; padding: 6px 8px; }
   [data-theme='helios'] .has-selection .solar-alert-center { display: none; }
   [data-theme='helios'] .solar-motion-badge { left: 16px; top: 58px; font-size: 12px; }
+  [data-theme='helios'] .solar-status-stack { position: absolute; z-index: 10; top: 56px; left: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: calc(100% - 32px); }
+  [data-theme='helios'] .solar-status-stack .generator-readout, [data-theme='helios'] .solar-status-stack .solar-motion-badge, [data-theme='helios'] .solar-status-stack .solar-alert-center { position: static; inset: auto; transform: none; }
+  [data-theme='helios'] .solar-stage:has(.solar-status-stack[data-status-count='2']) { --solar-status-extra: 48px; }
+  [data-theme='helios'] .solar-stage:has(.solar-status-stack[data-status-count='3']) { --solar-status-extra: 96px; }
   [data-theme='helios'] .solar-legend { left: 50%; bottom: 42px; max-width: calc(100% - 16px); overflow-x: auto; transform: translateX(-50%); white-space: nowrap; scrollbar-width: none; }
   [data-theme='helios'] .solar-legend button { padding: 0 8px; font-size: 12px; }
   [data-theme='helios'] .solar-hint { display: block; left: 0; right: 0; bottom: 15px; text-align: center; }
-  [data-theme='helios'] .solar-fallback { padding: 104px 12px 110px; }
+  [data-theme='helios'] .solar-fallback { padding: calc(104px + var(--solar-status-extra, 0px)) 12px 110px; }
   [data-theme='helios'] .fallback-core { width: 100%; min-height: 86px; gap: 4px 10px; padding: 12px; }
   [data-theme='helios'] .fallback-core > strong { font-size: 22px; }
   [data-theme='helios'] .fallback-core > div { gap: 3px; }
