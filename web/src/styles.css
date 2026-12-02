@@ -574,7 +574,8 @@ code, kbd { font-family: var(--mono); }
 .terminal-lines code { color: #879c9e; font-size: 8px; white-space: nowrap; }
 
 /* Modal foundations */
-.modal-layer, .drawer-layer { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; }
+.modal-layer, .drawer-layer { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; overflow: hidden; border: 0; color: inherit; background: transparent; }
+.modal-layer::backdrop, .drawer-layer::backdrop { background: transparent; }
 .modal-backdrop, .drawer-backdrop { position: absolute; inset: 0; background: rgba(2,6,9,.78); backdrop-filter: blur(9px); animation: fade-in .2s ease; }
 .modal-close { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid #283c41; border-radius: 4px; color: #70868a; }
 .modal-close:hover { color: var(--mint); border-color: #467266; }

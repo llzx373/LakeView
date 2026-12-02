@@ -9,6 +9,7 @@
     "test:animation": "node --test src/themes/helios/animationTiming.test.ts",
     "test:telemetry": "node --test src/telemetryChart.test.ts",
     "test:pipelines": "node --test src/pipelineViews.test.ts",
+    "test:ui": "node --test src/uiSemantics.test.ts",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {

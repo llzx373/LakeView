@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, CheckCircle2, Circle, Code2, Database, Layers3, LoaderCircle, Radio, ShieldCheck, Sparkles, Waves, X, Zap } from 'lucide-react';
 import type { PipelineDraft } from '../types';
 import { cx } from '../utils';
+import useModalDialog from '../useModalDialog';
 
 const sources = [
   { id: 'PostgreSQL', icon: Database, color: '#6aaeff', description: 'Logical Replication / WAL', tag: 'CDC' },
@@ -19,11 +20,11 @@ export default function PipelineBuilder({ onClose, onSubmit }: { onClose: () => 
   const [draft, setDraft] = useState<PipelineDraft>({ name: '交易订单实时入湖', source: 'PostgreSQL', target: 'Iceberg', parallelism: 8, checkpoint: '10s' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const dialogRef = useModalDialog();
   useEffect(() => {
     const handler = (event: KeyboardEvent) => { if (event.key === 'Escape' && !submitting) onClose(); };
     window.addEventListener('keydown', handler);
-    document.body.style.overflow = 'hidden';
-    return () => { window.removeEventListener('keydown', handler); document.body.style.overflow = ''; };
+    return () => window.removeEventListener('keydown', handler);
   }, [onClose, submitting]);
   const yaml = useMemo(() => `apiVersion: lakeview.io/v1\nkind: RealtimePipeline\nmetadata:\n  name: ${draft.name.trim().toLowerCase().replaceAll(/[^a-z0-9\u4e00-\u9fa5]+/g, '-') || 'untitled'}\nspec:\n  source:\n    connector: ${draft.source.toLowerCase()}-cdc\n    mode: incremental\n  compute:\n    engine: flink:2.3.0\n    parallelism: ${draft.parallelism}\n    semantics: exactly-once\n  sink:\n    engine: ${draft.target.toLowerCase()}\n    format: ${draft.target === 'Iceberg' ? 'iceberg-v2 / parquet' : 'primary-key'}\n  checkpoint: ${draft.checkpoint}`, [draft]);
   const launch = async () => {
@@ -31,8 +32,8 @@ export default function PipelineBuilder({ onClose, onSubmit }: { onClose: () => 
     setSubmitting(true); setError('');
     try { await onSubmit(draft); } catch (reason) { setError(reason instanceof Error ? reason.message : '创建失败，请检查 Go 控制面连接'); setSubmitting(false); }
   };
-  return <div className="modal-layer builder-layer" role="dialog" aria-modal="true" aria-label="构筑同步链路">
-    <div className="modal-backdrop" onClick={onClose} />
+  return <dialog ref={dialogRef} className="modal-layer builder-layer" aria-modal="true" aria-label="构筑同步链路" onCancel={(event) => { event.preventDefault(); if (!submitting) onClose(); }}>
+    <div className="modal-backdrop" onClick={() => { if (!submitting) onClose(); }} />
     <section className="pipeline-builder">
       <div className="builder-ambient" />
       <header className="builder-header"><div className="builder-emblem"><GitBranchIcon /><i /></div><div><span>PIPELINE FABRICATOR</span><h2>构筑同步链路</h2></div><button className="modal-close" onClick={onClose} disabled={submitting} aria-label="关闭链路构筑器"><X size={18} /></button></header>
@@ -45,7 +46,7 @@ export default function PipelineBuilder({ onClose, onSubmit }: { onClose: () => 
       </div>
       <footer className="builder-footer"><div><ShieldCheck size={13} />声明式编排 · 可审计 · 可回滚</div><div>{step > 1 && <button className="builder-back" onClick={() => setStep(step - 1)} disabled={submitting}><ArrowLeft size={14} />上一步</button>}{step < 3 ? <button className="builder-next" onClick={() => setStep(step + 1)}>继续构筑<ArrowRight size={15} /></button> : <button className="builder-launch" onClick={() => void launch()} disabled={submitting}>{submitting ? <LoaderCircle size={16} className="spin" /> : <Sparkles size={16} />}<span>{submitting ? '正在建立数据通路…' : '启动数据通路'}</span>{!submitting && <ArrowUpRight size={15} />}</button>}</div></footer>
     </section>
-  </div>;
+  </dialog>;
 }
 
 function GitBranchIcon() { return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="8" r="2" /><path d="M6 7v10M8 12h6a4 4 0 0 0 4-4" /></svg>; }
