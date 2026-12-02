@@ -133,3 +133,13 @@ test('命令面板将输入框、活动选项和结果列表关联起来', async
     else Reflect.deleteProperty(globalThis, 'window');
   }
 });
+
+test('状态栏只保留运行上下文、连接状态、同步时间和命令入口', async () => {
+  const { StatusBar } = await server.ssrLoadModule('/src/components/Shell.tsx');
+  const html = renderToStaticMarkup(createElement(StatusBar, { connection: 'connected', runtime: 'TEST DATA STREAM', lastUpdated: new Date(2026, 0, 1, 12, 34, 56), onCommand: () => {} }));
+  assert.match(html, /TEST DATA STREAM/);
+  assert.match(html, /遥测通道已建立/);
+  assert.match(html, /LAST SYNC/);
+  assert.match(html, /12:34:56/);
+  assert.doesNotMatch(html, /BUILD 2026|WEBGL 2\.0|EVENT STREAM \/ SSE/);
+});

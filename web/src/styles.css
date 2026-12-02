@@ -774,7 +774,8 @@ code, kbd { font-family: var(--mono); }
 .status-center i.warn { background: var(--amber); box-shadow: none; }
 .status-bar button { display: flex; align-items: center; gap: 7px; color: #4e6a6b; padding: 0; font-size: 12px; }
 .status-bar kbd { padding: 2px 4px; border: 1px solid #24383c; border-radius: 2px; color: #607e7b; font-size: 12px; }
-.last-updated { position: fixed; z-index: 3; bottom: 34px; left: 18px; color: #263f42; font-family: var(--mono); font-size: 12px; letter-spacing: .8px; pointer-events: none; }
+.status-sync { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
+.status-sync small { font-size: 12px; }
 .spin { animation: rotate 1s linear infinite; }
 
 @keyframes page-enter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
@@ -943,7 +944,8 @@ code, kbd { font-family: var(--mono); }
   .route-preview > i { width: 30px; }
   .route-preview > span { font-size: 12px; }
   .toast { width: calc(100vw - 28px); right: 14px; }
-  .status-bar > div:first-child span:not(.status-brand), .status-bar > div:last-child > span { display: none; }
+  .status-bar > div:first-child span:not(.status-brand) { display: none; }
+  .status-sync small { display: none; }
   .status-center > span { display: none; }
   .status-bar { padding: 0 12px; }
   .offline-notice { width: calc(100% - 28px); justify-content: center; top: 73px; }

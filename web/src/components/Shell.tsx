@@ -90,10 +90,10 @@ export function Header({ page, onNavigate, onCommand, connection, events }: { pa
   </header>;
 }
 
-export function StatusBar({ connection, runtime, onCommand }: { connection: ConnectionState; runtime: string; onCommand: () => void }) {
+export function StatusBar({ connection, runtime, lastUpdated, onCommand }: { connection: ConnectionState; runtime: string; lastUpdated: Date | null; onCommand: () => void }) {
   return <footer className="status-bar">
-    <div><span className="status-brand">LV / OS</span><span>BUILD 2026.11</span><span className="status-separator">/</span><span>{runtime}</span></div>
-    <div className="status-center"><i className={connection === 'offline' ? 'warn' : ''} />{connection === 'offline' ? '统一接口连接中断' : connection === 'connecting' ? '正在建立实时通道' : '遥测通道已建立'}<span>·</span><span>EVENT STREAM / SSE</span></div>
-    <div><span>WEBGL 2.0</span><span className="status-separator">/</span><button onClick={onCommand}>COMMAND <kbd>CTRL K</kbd></button></div>
+    <div><span className="status-brand">LV / OS</span><span>{runtime}</span></div>
+    <div className="status-center"><i className={connection === 'offline' ? 'warn' : ''} />{connection === 'offline' ? '统一接口连接中断' : connection === 'connecting' ? '正在建立实时通道' : '遥测通道已建立'}</div>
+    <div><span className="status-sync"><small>LAST SYNC</small>{lastUpdated?.toLocaleTimeString('zh-CN', { hour12: false }) ?? '--:--:--'}</span><button onClick={onCommand}>COMMAND <kbd>CTRL K</kbd></button></div>
   </footer>;
 }

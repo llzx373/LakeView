@@ -426,7 +426,7 @@
 [data-theme='helios'] .status-center i.warn { background: #c68b3e; }
 [data-theme='helios'] .status-bar button { color: #7a879c; font-size: 12px; }
 [data-theme='helios'] .status-bar kbd { color: #728097; border-color: #dce3ed; }
-[data-theme='helios'] .last-updated { color: #9aa5b4; bottom: 38px; font-size: 12px; }
+[data-theme='helios'] .status-sync { color: #64728a; }
 [data-theme='helios'] .radial-gauge circle:first-of-type { stroke: #e3e9f1; }
 [data-theme='helios'] .gauge-copy strong { color: #40506a; }
 [data-theme='helios'] .gauge-copy span { color: #8793a5; font-size: 12px; }

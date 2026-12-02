@@ -100,8 +100,7 @@ export default function App() {
       {snapshot && page === 'infrastructure' && <InfrastructurePage snapshot={snapshot} onService={setSelectedService} onRefresh={() => void refresh()} />}
       {snapshot && page === 'observability' && <ObservabilityPage snapshot={snapshot} onGeneratorConfig={setGeneratorConfig} onGeneratorScenario={setGeneratorScenario} onGeneratorFault={setGeneratorFault} onClearGeneratorFaults={clearGeneratorFaults} />}
     </main>
-    <StatusBar connection={connection} runtime={snapshot?.runtime ?? 'WAITING FOR UNIFIED API'} onCommand={() => setCommandOpen(true)} />
-    <div className="last-updated">LAST SYNC {lastUpdated?.toLocaleTimeString('zh-CN', { hour12: false }) ?? '--:--:--'}</div>
+    <StatusBar connection={connection} runtime={snapshot?.runtime ?? 'WAITING FOR UNIFIED API'} lastUpdated={lastUpdated} onCommand={() => setCommandOpen(true)} />
     {commandOpen && snapshot && <CommandPalette snapshot={snapshot} onClose={() => setCommandOpen(false)} onNavigate={navigate} onService={setSelectedService} />}
     {builderOpen && <PipelineBuilder onClose={() => setBuilderOpen(false)} onSubmit={launchPipeline} />}
     {selectedService && (theme === 'eclipse' || isRuntimeCluster(selectedService)) && <ServiceDrawer service={selectedService} onClose={() => setSelectedService(null)} onNavigate={navigate} />}
