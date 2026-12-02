@@ -63,3 +63,12 @@ test('集群网格按实际卡片数量和可用宽度填充', () => {
   assert.match(styles, /\.service-card-grid \{[^}]*grid-template-columns: repeat\(auto-fit, minmax\(260px, 1fr\)\)/);
   assert.doesNotMatch(styles, /\.service-card-grid \{[^}]*grid-template-columns: repeat\(4, 1fr\)/);
 });
+
+test('双主题具备增强对比度、强制颜色和透明度降级路径', () => {
+  assert.match(styles, /@media \(prefers-reduced-transparency: reduce\)/);
+  assert.match(styles, /@media \(prefers-contrast: more\)/);
+  assert.match(styles, /@media \(forced-colors: active\)/);
+  assert.match(heliosTheme, /@media \(prefers-reduced-transparency: reduce\)/);
+  assert.match(styles, /:root\[data-theme='helios'\] \{ --muted: #43516a/);
+  assert.match(styles, /:focus-visible \{ outline: 3px solid Highlight; \}/);
+});

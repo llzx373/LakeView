@@ -967,6 +967,26 @@ code, kbd { font-family: var(--mono); }
   .drawer-service-title { padding-left: 16px; padding-right: 16px; }
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  .app-header, .header-popover, .pipeline-builder, .command-palette, .service-drawer, .status-bar, .toast { background: var(--panel-raised); backdrop-filter: none; }
+}
+
+@media (prefers-contrast: more) {
+  :root { --muted: #a9b6bc; --dim: #a9b6bc; --line: rgba(190, 215, 220, .48); --line-bright: rgba(190, 240, 230, .72); }
+  :root[data-theme='helios'] { --muted: #43516a; --dim: #43516a; --line: rgba(55, 70, 105, .46); --line-bright: rgba(48, 66, 170, .72); }
+  :focus-visible { outline-width: 3px; }
+  .panel, .app-header, .header-popover, .data-table-head, .data-table-row, .status-pill, .secondary-action { border-color: var(--line-bright); }
+  .chart-grid { stroke: var(--muted); stroke-width: 1; }
+}
+
+@media (forced-colors: active) {
+  :root { --text: CanvasText; --muted: CanvasText; --dim: CanvasText; --line: CanvasText; --line-bright: Highlight; }
+  .panel, .app-header, .header-popover, .pipeline-builder, .command-palette, .service-drawer, .status-bar, .toast, .asset-inspector { border-color: CanvasText; color: CanvasText; background: Canvas; }
+  .nav-item.active, .filter-tabs button.active, .chart-tabs button.active, .status-pill, .primary-action { color: Highlight; border-color: Highlight; }
+  :focus-visible { outline: 3px solid Highlight; }
+  .chart-grid { stroke: CanvasText; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
