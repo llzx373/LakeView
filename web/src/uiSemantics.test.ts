@@ -100,3 +100,11 @@ test('生成器场景和故障状态使用可切换按钮语义', async () => {
   assert.equal((html.match(/aria-pressed="true"/g) ?? []).length, 4);
   assert.equal((html.match(/aria-pressed="false"/g) ?? []).length, 13);
 });
+
+test('资产详情提供可展开的快照信息控件', async () => {
+  const { AssetInspector } = await server.ssrLoadModule('/src/components/Pages.tsx');
+  const asset = { id: 'orders', name: 'fact_orders', namespace: 'lakeview.ods', format: 'ICEBERG v2', rows: '18.42 亿', size: '428.6 TB', snapshots: 1284, freshness: '4 秒前', owner: 'ods', quality: 99.8 };
+  const html = renderToStaticMarkup(createElement(AssetInspector, { asset, onClose: () => {} }));
+  assert.match(html, /aria-label="查看当前快照信息"[^>]*aria-expanded="false"[^>]*aria-controls="asset-snapshot-info"/);
+  assert.match(html, /aria-label="关闭 fact_orders 资产详情"/);
+});

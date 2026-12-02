@@ -468,6 +468,8 @@ code, kbd { font-family: var(--mono); }
 .snapshot-track i.active { background: #4d9b83; border-color: var(--mint); box-shadow: 0 0 8px rgba(115,241,209,.2); }
 .snapshot-timeline p { display: flex; align-items: center; gap: 5px; color: #526c6e; font-size: 12px; }
 .snapshot-timeline p strong { font-family: var(--mono); color: #79968f; font-weight: 400; }
+.snapshot-info { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); background: var(--panel-raised); font-size: 12px; }
+.snapshot-info strong { color: var(--text); }
 .inspector-action { width: 100%; height: 36px; display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid #31594e; border-radius: 3px; color: #8ed3bf; background: #12231e; font-size: 12px; margin-top: 17px; }
 .inspector-action svg:last-child { margin-left: auto; }
 

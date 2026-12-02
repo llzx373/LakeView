@@ -80,7 +80,7 @@ export default function App() {
         ? <HeliosOverview snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onNavigate={navigate} />
         : <Overview snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onService={setSelectedService} onNavigate={navigate} />)}
       {snapshot && page === 'pipelines' && <PipelinesPage snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onStatus={changeStatus} />}
-      {snapshot && page === 'assets' && <AssetsPage snapshot={snapshot} />}
+      {snapshot && page === 'assets' && <AssetsPage snapshot={snapshot} onRefresh={() => void refresh()} />}
       {snapshot && page === 'infrastructure' && <InfrastructurePage snapshot={snapshot} onService={setSelectedService} onRefresh={() => void refresh()} />}
       {snapshot && page === 'observability' && <ObservabilityPage snapshot={snapshot} onGeneratorConfig={setGeneratorConfig} onGeneratorScenario={setGeneratorScenario} onGeneratorFault={setGeneratorFault} onClearGeneratorFaults={clearGeneratorFaults} />}
     </main>
