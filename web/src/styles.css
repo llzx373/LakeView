@@ -750,6 +750,11 @@ code, kbd { font-family: var(--mono); }
 .toast { position: fixed; right: 24px; bottom: 50px; z-index: 300; width: 365px; min-height: 76px; display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid #3a6a5c; border-radius: 5px; background: rgba(14,29,24,.97); box-shadow: 0 20px 60px #0009; backdrop-filter: blur(15px); animation: toast-enter .3s ease; }
 .toast > span { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid #3b6c5b; border-radius: 50%; color: var(--mint); position: relative; }
 .toast > span i { position: absolute; inset: -4px; border: 1px dashed #31594c; border-radius: 50%; }
+.toast.error { border-color: #8a4652; background: rgba(42,23,28,.98); }
+.toast.error > span { color: #ef9aa8; border-color: #8a4652; }
+.toast.error > span i { border-color: #8a4652; }
+.toast.error strong { color: #ffdce2; }
+.toast.error p { color: #d6a3ab; }
 .toast > div { flex: 1; }
 .toast strong { color: #bce1d5; font-size: 12px; font-weight: 500; }
 .toast p { color: #688d81; font-size: 12px; line-height: 1.5; margin: 5px 0 0; }

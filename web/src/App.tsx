@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLakeview } from './api';
 import { useTheme } from './theme/ThemeProvider';
 import { isRuntimeCluster } from './resources';
+import type { ToastTone } from './toastAccessibility';
 import type { PageKey, PipelineDraft, Service } from './types';
 import { Header, StatusBar } from './components/Shell';
 import Overview from './components/Overview';
@@ -28,7 +29,7 @@ export default function App() {
   const [commandOpen, setCommandOpen] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
-  const [toast, setToast] = useState<{ title: string; detail: string } | null>(null);
+  const [toast, setToast] = useState<{ title: string; detail: string; tone: ToastTone } | null>(null);
   const dismissToast = useCallback(() => setToast(null), []);
 
   const navigate = useCallback((next: PageKey) => {
@@ -51,16 +52,16 @@ export default function App() {
   const launchPipeline = async (draft: PipelineDraft) => {
     await createPipeline(draft);
     setBuilderOpen(false);
-    setToast({ title: '数据通路已建立', detail: `${draft.name} · ${draft.source} → ${draft.target} · 并行度 ${draft.parallelism}` });
+    setToast({ title: '数据通路已建立', detail: `${draft.name} · ${draft.source} → ${draft.target} · 并行度 ${draft.parallelism}`, tone: 'success' });
     navigate('pipelines');
   };
 
   const changeStatus = async (id: string, action: 'pause' | 'resume') => {
     try {
       await setPipelineStatus(id, action);
-      setToast({ title: action === 'pause' ? '链路已安全暂停' : '链路已恢复运行', detail: `控制指令 ${action.toUpperCase()} 已应用 · 状态快照已刷新` });
+      setToast({ title: action === 'pause' ? '链路已安全暂停' : '链路已恢复运行', detail: `控制指令 ${action.toUpperCase()} 已应用 · 状态快照已刷新`, tone: 'success' });
     } catch (reason) {
-      setToast({ title: '控制指令未执行', detail: reason instanceof Error ? reason.message : '请检查控制面连接' });
+      setToast({ title: '控制指令未执行', detail: reason instanceof Error ? reason.message : '请检查控制面连接', tone: 'error' });
     }
   };
 
@@ -88,6 +89,6 @@ export default function App() {
     {commandOpen && snapshot && <CommandPalette snapshot={snapshot} onClose={() => setCommandOpen(false)} onNavigate={navigate} onService={setSelectedService} />}
     {builderOpen && <PipelineBuilder onClose={() => setBuilderOpen(false)} onSubmit={launchPipeline} />}
     {selectedService && (theme === 'eclipse' || isRuntimeCluster(selectedService)) && <ServiceDrawer service={selectedService} onClose={() => setSelectedService(null)} onNavigate={navigate} />}
-    {toast && <Toast title={toast.title} detail={toast.detail} onClose={dismissToast} />}
+    {toast && <Toast title={toast.title} detail={toast.detail} tone={toast.tone} onClose={dismissToast} />}
   </div>;
 }

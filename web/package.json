@@ -13,6 +13,7 @@
     "test:design": "node --test src/designAccessibility.test.ts",
     "test:assets": "node --test src/assetViews.test.ts",
     "test:charts": "node --test src/chartAccessibility.test.ts",
+    "test:toast": "node --test src/toastAccessibility.test.ts",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {

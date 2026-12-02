@@ -61,3 +61,12 @@ test('通用趋势图提供键盘语义和真实数据表', async () => {
   assert.match(html, /<th>基线 \(ms\)<\/th>/);
   assert.equal((html.match(/<tr>/g) ?? []).length, 4);
 });
+
+test('Toast 按结果类型提供状态或警告语义', async () => {
+  const { Toast } = await server.ssrLoadModule('/src/components/Overlays.tsx');
+  const success = renderToStaticMarkup(createElement(Toast, { title: '已保存', detail: '更改已应用', tone: 'success', onClose: () => {} }));
+  const error = renderToStaticMarkup(createElement(Toast, { title: '未执行', detail: '连接中断', tone: 'error', onClose: () => {} }));
+  assert.match(success, /role="status"[^>]*aria-live="polite"/);
+  assert.match(error, /class="toast error"[^>]*role="alert"[^>]*aria-live="assertive"/);
+  assert.match(error, /lucide-circle-alert/);
+});

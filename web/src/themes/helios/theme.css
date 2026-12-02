@@ -410,7 +410,11 @@
 [data-theme='helios'] .toast > span { color: #24866a; border-color: #d6e9e1; }
 [data-theme='helios'] .toast > span i { border-color: #d9e7e2; }
 [data-theme='helios'] .toast strong { color: #3f4e68; font-size: 12px; }
-[data-theme='helios'] .toast p { color: #748298; font-size: 12px; }
+[data-theme='helios'] .toast p { color: #64728a; font-size: 12px; }
+[data-theme='helios'] .toast.error { border-color: #efdadd; background: #fff5f6; }
+[data-theme='helios'] .toast.error > span { color: #a6535e; border-color: #efdadd; }
+[data-theme='helios'] .toast.error strong { color: #843b46; }
+[data-theme='helios'] .toast.error p { color: #76545b; }
 [data-theme='helios'] .toast > button { color: #7c899c; }
 [data-theme='helios'] .offline-notice { top: 92px; color: #936324; border-color: #eadbc5; background: rgba(255,249,239,.9); box-shadow: 0 8px 25px rgba(94,70,34,.08); font-size: 12px; }
 [data-theme='helios'] .offline-notice b { color: #8a5c20; }

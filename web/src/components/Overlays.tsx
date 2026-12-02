@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, ArrowRight, ArrowUpRight, Box, CheckCircle2, ChevronRight, Command, Cpu, Database, ExternalLink, Gauge, Layers3, MemoryStick, Network, Radio, Search, Server, Waves, X, Zap } from 'lucide-react';
+import { Activity, AlertCircle, ArrowRight, ArrowUpRight, Box, CheckCircle2, ChevronRight, Command, Cpu, Database, ExternalLink, Gauge, Layers3, MemoryStick, Network, Radio, Search, Server, Waves, X, Zap } from 'lucide-react';
 import type { PageKey, Service, Snapshot } from '../types';
 import type { ConnectionState } from '../api';
 import { cx } from '../utils';
 import { isRuntimeCluster } from '../resources';
 import { useTheme } from '../theme/ThemeProvider';
 import useModalDialog from '../useModalDialog';
+import { getToastLiveMode, getToastRole, getToastTimeout, type ToastTone } from '../toastAccessibility';
 
 const pages: Array<{ id: PageKey; title: string; subtitle: string; icon: typeof Gauge }> = [
   { id: 'overview', title: '全域总览', subtitle: '数据引力场与全局态势', icon: Gauge },
@@ -49,9 +50,15 @@ export function ServiceDrawer({ service, onClose, onNavigate }: { service: Servi
   return <dialog ref={dialogRef} className="drawer-layer" aria-modal="true" aria-label={`${service.name} 服务详情`} onCancel={(event) => { event.preventDefault(); onClose(); }}><div className="drawer-backdrop" onClick={onClose} /><aside className="service-drawer"><div className="drawer-grid" /><header><div><span>SERVICE INSPECTOR</span><small>实时节点详情</small></div><button onClick={onClose} aria-label="关闭服务详情"><X size={18} /></button></header><div className="drawer-service-title"><span className={cx('service-logo xlarge', service.id)}>{service.id === 'flink' ? <Waves size={28} /> : service.id === 'rustfs' ? <Box size={28} /> : service.id === 'iceberg' ? <Layers3 size={28} /> : <Zap size={28} />}</span><div><span>{service.role}</span><h2>{service.name}</h2><p>VERSION {service.version}</p></div><span className={cx('status-pill', service.status)}><i />{service.status === 'healthy' ? '健康' : '异常'}</span></div><p className="drawer-description">{service.description}</p><div className="drawer-metric-grid"><div><Cpu size={16} /><span>CPU 使用率</span><strong>{service.cpu}<small>%</small></strong><div><i style={{ width: `${service.cpu}%` }} /></div></div><div><MemoryStick size={16} /><span>内存使用率</span><strong>{service.memory}<small>%</small></strong><div><i style={{ width: `${service.memory}%` }} /></div></div><div><Radio size={16} /><span>响应延迟</span><strong>{service.latency}<small>ms</small></strong><small>最近 15 秒</small></div><div><Server size={16} /><span>健康节点</span><strong>{service.healthyNodes}<small>/ {service.nodes}</small></strong><small>分布式副本</small></div></div><div className="drawer-section"><div><span>DISTRIBUTED NODES</span><small>LIVE MEMBERSHIP</small></div><div className="drawer-node-list">{Array.from({ length: service.nodes }, (_, index) => <div key={index}><span className="drawer-node-icon"><Server size={16} /><i /></span><div><strong>lakeview-{service.id}-{String(index + 1).padStart(2, '0')}</strong><small>{index === 0 ? 'CONTROLLER / LEADER' : `WORKER / REPLICA 0${index}`}</small></div><span><b>{index < service.healthyNodes ? 'ONLINE' : 'OFFLINE'}</b><small>Podman</small></span></div>)}</div></div><div className="endpoint-block"><span>SERVICE ENDPOINT</span><code>{service.endpoint}</code><small><CheckCircle2 size={12} />内部服务发现正常</small></div><footer>{service.url && <a href={service.url} target="_blank" rel="noreferrer" className="secondary-action"><ExternalLink size={14} />打开原生控制台</a>}<button className="builder-next" onClick={() => { onNavigate('infrastructure'); onClose(); }}>进入运行节点<ArrowRight size={14} /></button></footer></aside></dialog>;
 }
 
-export function Toast({ title, detail, onClose }: { title: string; detail: string; onClose: () => void }) {
-  useEffect(() => { const timer = window.setTimeout(onClose, 5000); return () => window.clearTimeout(timer); }, [onClose]);
-  return <div className="toast"><span><CheckCircle2 size={19} /><i /></span><div><strong>{title}</strong><p>{detail}</p></div><button onClick={onClose} aria-label="关闭通知"><X size={14} /></button></div>;
+export function Toast({ title, detail, tone = 'success', onClose }: { title: string; detail: string; tone?: ToastTone; onClose: () => void }) {
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    const timeout = getToastTimeout(tone);
+    if (timeout === null || paused) return;
+    const timer = window.setTimeout(onClose, timeout);
+    return () => window.clearTimeout(timer);
+  }, [onClose, paused, tone]);
+  return <div className={cx('toast', tone)} role={getToastRole(tone)} aria-live={getToastLiveMode(tone)} aria-atomic="true" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}><span>{tone === 'error' ? <AlertCircle size={19} /> : <CheckCircle2 size={19} />}<i /></span><div><strong>{title}</strong><p>{detail}</p></div><button onClick={onClose} aria-label="关闭通知"><X size={14} /></button></div>;
 }
 
 export function OfflineNotice({ connection, hasSnapshot, onRetry }: { connection: ConnectionState; hasSnapshot: boolean; onRetry: () => void }) {
