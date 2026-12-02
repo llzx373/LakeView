@@ -38,7 +38,11 @@ export function Header({ page, onNavigate, onCommand, connection, events }: { pa
       window.matchMedia('(max-width: 760px)').matches,
       window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     );
-    if (options) navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView(options);
+    if (!options) return;
+    const timer = window.setTimeout(() => {
+      navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView(options);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [page]);
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
