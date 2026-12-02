@@ -58,3 +58,8 @@ test('审查中的关键文字统一使用可访问的语义令牌', () => {
     assert.match(css, /\.chart-label \{[^}]*fill: var\(--muted\)/);
   }
 });
+
+test('集群网格按实际卡片数量和可用宽度填充', () => {
+  assert.match(styles, /\.service-card-grid \{[^}]*grid-template-columns: repeat\(auto-fit, minmax\(260px, 1fr\)\)/);
+  assert.doesNotMatch(styles, /\.service-card-grid \{[^}]*grid-template-columns: repeat\(4, 1fr\)/);
+});

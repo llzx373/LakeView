@@ -491,7 +491,7 @@ code, kbd { font-family: var(--mono); }
 .infra-summary-stat strong { font-family: var(--mono); font-size: 23px; font-weight: 400; }
 .infra-summary-stat small { color: #5b7773; font-size: 12px; margin-left: 6px; }
 .infrastructure-tabs { margin-bottom: 14px; }
-.service-card-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.service-card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
 .service-card { padding: 18px; cursor: pointer; overflow: hidden; transition: transform .25s, border-color .25s; }
 .service-card:hover { transform: translateY(-3px); border-color: #32574e; }
 .service-card-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 18px; }
