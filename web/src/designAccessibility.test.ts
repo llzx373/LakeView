@@ -72,3 +72,18 @@ test('双主题具备增强对比度、强制颜色和透明度降级路径', ()
   assert.match(styles, /:root\[data-theme='helios'\] \{ --muted: #43516a/);
   assert.match(styles, /:focus-visible \{ outline: 3px solid Highlight; \}/);
 });
+
+test('普通中性文字不再保留低于 AA 的硬编码颜色', () => {
+  const isNeutral = (hex: string) => {
+    const values = [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16));
+    return (Math.max(...values) - Math.min(...values)) / 255 < .45;
+  };
+  const audit = (css: string, background: string, exclusions: string[]) => css.split('\n').flatMap((line, index) => {
+    if (exclusions.some((selector) => line.includes(selector))) return [];
+    return [...line.matchAll(/(?<![-a-z])(?:color|fill):\s*(#[0-9a-fA-F]{6})/g)]
+      .filter((match) => isNeutral(match[1]) && contrastRatio(match[1], background) < 4.5)
+      .map((match) => `${index + 1}: ${match[1]}`);
+  });
+  assert.deepEqual(audit(styles, '#0c1219', ['.builder-launch', '.builder-steps > div.done', '.theme-option-swatch.helios']), []);
+  assert.deepEqual(audit(heliosTheme.split("[data-theme='helios'] .helios-solar-panel")[0], '#ffffff', ['.primary-action']), []);
+});
