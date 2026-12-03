@@ -8,6 +8,7 @@ import { FederationStatusBadge, OriginBadge } from './Badges';
 import MirrorWorkspace from './MirrorWorkspace';
 import QueryXray from './QueryXray';
 import IntentPlanner from './IntentPlanner';
+import InteropBoundary from './InteropBoundary';
 
 function SavedPlans({ plans, onDelete }: { plans: FederationPlan[]; onDelete: (id: string) => Promise<void> }) {
   const [confirmId, setConfirmId] = useState<string>();
@@ -68,6 +69,7 @@ export default function FederationPage({ workspace, selectedConnectionId, onSele
       <aside className="panel federation-connection-rail" aria-label="连接清单"><div className="connection-rail-heading"><div><span>CONNECTIONS</span><h2>连接清单</h2></div><b>{visible.length} / {counts.total}</b></div><div className="connection-rail-search"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索名称、端点或本地对象" aria-label="搜索连接与联邦对象" />{query && <button onClick={() => setQuery('')} aria-label="清除连接搜索"><X size={13} /></button>}</div><div className="connection-rail-filters" role="group" aria-label="连接类型筛选">{([['all', '全部'], ['catalog', 'Catalog'], ['fdw', 'FDW'], ['issues', '待处理']] as Array<[FederationFilter, string]>).map(([id, label]) => <button key={id} className={filter === id ? 'active' : undefined} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div><div className="federation-connection-list">{visible.map((connection) => { const mappingCounts = getMappingCounts(connection.mappings); return <button key={connection.id} className={cx('federation-connection-card', selected?.id === connection.id && 'selected')} aria-pressed={selected?.id === connection.id} onClick={() => selectConnection(connection)}><div className="connection-card-top"><span className={cx('connection-kind-icon', connection.kind)}>{connection.kind === 'catalog' ? <Database size={17} /> : <Network size={17} />}</span><OriginBadge origin={connection.origin} compact /><ChevronRight size={14} /></div><strong>{connection.name}</strong><span className="connection-provider">{connection.provider}</span><div className="connection-card-status"><FederationStatusBadge status={connection.status} /><span>{connection.mappings.length ? `${mappingCounts.synced} 对齐 · ${mappingCounts.attention} 待处理` : '无远端发现结果'}</span></div></button>; })}{!visible.length && <div className="connection-rail-empty"><Filter size={22} /><strong>没有匹配连接</strong><span>调整关键词或类型筛选。</span><button onClick={() => { setQuery(''); setFilter('all'); }}>清除全部筛选</button></div>}</div><footer><CheckCircle2 size={13} /><span>连接定义与运行集群分离</span></footer></aside>
       {selected && (xrayOpen ? <QueryXray connection={selected} onBack={() => setXrayOpen(false)} /> : <MirrorWorkspace key={selected.id} connection={selected} onOpenXray={() => setXrayOpen(true)} />)}
     </div>}
+    {selected && <InteropBoundary key={selected.id} connection={selected} />}
     <SavedPlans plans={workspace.plans} onDelete={onDeletePlan} />
     {plannerOpen && <IntentPlanner onClose={() => setPlannerOpen(false)} onPreview={onPreviewPlan} onSave={onSavePlan} />}
   </div>;

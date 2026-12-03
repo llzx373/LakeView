@@ -505,3 +505,124 @@
   .federation-connection-card.selected, .xray-stage.selected, .mirror-scene-label.selected { border-color: Highlight; color: Highlight; }
   .mirror-scene-shell, .mapping-flow-list, .xray-conduit { background: Canvas; }
 }
+
+/* ===========================================================================
+   步骤 12 · 开放表格式互操作与责任边界（路线图 5.2.6）
+   布局与语气全部在联邦页内；通用胶囊排版在 styles.css，Helios 覆盖在 theme.css。
+   不使用图形作为唯一通道：状态、未界定与风险都同时给出文字。
+   =========================================================================== */
+.interop-boundary { min-width: 0; margin-top: 14px; padding: 18px; }
+.interop-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--content-border); }
+.interop-header-title { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.interop-header-title > span { color: var(--content-muted); font-family: var(--mono); font-size: 12px; letter-spacing: 1px; }
+.interop-header-title h2 { margin: 0; color: var(--text); font-size: 16px; font-weight: 600; }
+.interop-header-title p { margin: 0; max-width: 820px; color: var(--content-muted); font-size: 12px; line-height: 1.6; }
+.interop-header-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.interop-fdw-note { display: flex; align-items: flex-start; gap: 9px; margin: 14px 0 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--fed-warning) 34%, transparent); border-left: 2px solid var(--fed-warning); border-radius: 9px; background: color-mix(in srgb, var(--fed-warning) 7%, transparent); color: var(--content-text); font-size: 12px; line-height: 1.6; }
+.interop-fdw-note > svg { flex: 0 0 auto; color: var(--fed-warning); }
+.interop-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 14px 0 0; }
+.interop-facts.compact { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
+.interop-facts > div { min-width: 0; padding: 11px 12px; border: 1px solid var(--content-border); border-radius: 10px; background: var(--content-raised); }
+.interop-facts.compact > div { padding: 9px 10px; }
+.interop-facts dt { color: var(--content-muted); font-size: 12px; }
+.interop-facts dd { margin: 5px 0 0; color: var(--content-text); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.interop-facts dd code { color: var(--content-text); font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.interop-facts small { display: block; margin-top: 5px; color: var(--content-muted); font-size: 12px; line-height: 1.5; }
+.interop-value.positive { color: var(--fed-sync); }
+.interop-value.warning { color: var(--fed-warning); }
+.interop-value.danger { color: var(--fed-danger); }
+.interop-value.info { color: var(--fed-remote); }
+.interop-value.pending, .interop-value.neutral { color: var(--content-muted); }
+.interop-access-note { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; padding: 9px 11px; border: 1px solid var(--content-border); border-left: 2px solid var(--fed-warning); border-radius: 9px; background: var(--content-raised); color: var(--content-text); font-size: 12px; line-height: 1.55; }
+.interop-access-note > svg { flex: 0 0 auto; color: var(--fed-warning); }
+.interop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+.interop-card { min-width: 0; padding: 14px; display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--content-border); border-radius: 11px; background: var(--content-raised); }
+.interop-card.is-wide { grid-column: 1 / -1; }
+.interop-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.interop-card-head > div:first-child { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.interop-card-head span { color: var(--content-muted); font-family: var(--mono); font-size: 12px; letter-spacing: .8px; }
+.interop-card-head h3 { margin: 0; color: var(--text); font-size: 14px; font-weight: 600; }
+.interop-card-head p { margin: 0; color: var(--content-muted); font-size: 12px; line-height: 1.55; }
+.interop-card-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.interop-state-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.interop-state-line small { color: var(--content-muted); font-size: 12px; line-height: 1.5; }
+.interop-summary-line { margin: 0; color: var(--content-text); font-size: 12px; line-height: 1.55; }
+.interop-state-pill, .interop-risk-pill, .interop-capability, .interop-advisory-tag, .interop-approval { padding: 3px 8px; border: 1px solid var(--content-border); border-radius: 999px; background: var(--content-surface); color: var(--content-muted); }
+.interop-state-pill.positive, .interop-risk-pill.positive, .interop-capability.positive { border-color: color-mix(in srgb, var(--fed-sync) 45%, transparent); color: var(--fed-sync); }
+.interop-state-pill.info, .interop-risk-pill.info, .interop-capability.info { border-color: color-mix(in srgb, var(--fed-remote) 45%, transparent); color: var(--fed-remote); }
+.interop-state-pill.warning, .interop-risk-pill.warning, .interop-capability.warning { border-color: color-mix(in srgb, var(--fed-warning) 45%, transparent); color: var(--fed-warning); }
+.interop-state-pill.danger, .interop-risk-pill.danger, .interop-capability.danger { border-color: color-mix(in srgb, var(--fed-danger) 45%, transparent); color: var(--fed-danger); }
+.interop-state-pill.neutral, .interop-state-pill.pending, .interop-risk-pill.neutral, .interop-risk-pill.pending, .interop-capability.neutral, .interop-capability.pending { border-color: var(--content-border); color: var(--content-muted); }
+.interop-owner { color: var(--content-text); }
+.interop-owner.is-undefined { padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--fed-warning) 55%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--fed-warning) 9%, transparent); color: var(--fed-warning); }
+.interop-table-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--content-border); border-radius: 10px; }
+.interop-table { width: 100%; min-width: 760px; border-collapse: collapse; background: var(--content-surface); }
+.interop-table caption { padding: 10px 12px; text-align: left; color: var(--content-muted); font-size: 12px; line-height: 1.55; border-bottom: 1px solid var(--content-border); }
+.interop-table thead th { padding: 9px 10px; text-align: left; color: var(--content-muted); font-size: 12px; font-weight: 500; white-space: nowrap; background: var(--content-raised); border-bottom: 1px solid var(--content-border); }
+.interop-table tbody th, .interop-table tbody td { padding: 10px; text-align: left; vertical-align: top; color: var(--content-text); font-size: 12px; line-height: 1.55; border-bottom: 1px solid var(--content-border); }
+.interop-table tbody th { font-weight: 600; white-space: nowrap; }
+.interop-table tbody th small, .interop-table tbody td small { display: block; margin-top: 3px; color: var(--content-muted); font-size: 12px; font-weight: 400; white-space: normal; }
+.interop-table tbody tr:last-child th, .interop-table tbody tr:last-child td { border-bottom: 0; }
+.interop-table tbody tr.is-undefined th, .interop-table tbody tr.is-undefined td { background: color-mix(in srgb, var(--fed-warning) 7%, transparent); }
+.interop-count { display: block; color: var(--text); font-family: var(--mono); font-size: 15px; }
+.interop-count-note { color: var(--content-muted); }
+.interop-error-list, .interop-reason-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.interop-error-list > li { padding: 9px 10px; border: 1px solid var(--content-border); border-radius: 9px; background: var(--content-surface); }
+.interop-error-list p, .interop-reason-list li { margin: 5px 0 0; color: var(--content-text); font-size: 12px; line-height: 1.55; }
+.interop-reason-list li { margin: 0; padding: 8px 10px; border: 1px solid var(--content-border); border-radius: 9px; background: var(--content-surface); }
+.interop-error-list small { display: block; margin-top: 5px; color: var(--content-muted); font-size: 12px; }
+.interop-error-code { display: inline-flex; align-items: center; gap: 5px; color: var(--fed-danger); font-family: var(--mono); font-size: 12px; }
+.interop-error-code.is-retryable { color: var(--fed-warning); }
+.interop-advisory { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; margin: 0; padding: 9px 11px; border: 1px dashed color-mix(in srgb, var(--fed-warning) 45%, transparent); border-radius: 9px; color: var(--content-text); font-size: 12px; line-height: 1.55; }
+.interop-advisory-tag { flex: 0 0 auto; border-color: color-mix(in srgb, var(--fed-warning) 55%, transparent); color: var(--fed-warning); }
+.interop-advisory-tag.is-warning { border-color: color-mix(in srgb, var(--fed-danger) 55%, transparent); color: var(--fed-danger); }
+.interop-cost-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.interop-cost-block { padding: 11px 12px; border: 1px solid var(--content-border); border-radius: 10px; background: var(--content-surface); }
+.interop-cost-block h4 { margin: 0; color: var(--text); font-size: 13px; font-weight: 600; }
+.interop-cost-block p { margin: 6px 0 0; color: var(--content-text); font-size: 12px; line-height: 1.55; }
+.interop-cost-block small { display: block; margin-top: 6px; color: var(--content-muted); font-size: 12px; line-height: 1.5; }
+.interop-inline-facts { margin: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px 12px; }
+.interop-inline-facts dt { color: var(--content-muted); font-size: 12px; }
+.interop-inline-facts dd { margin: 2px 0 0; color: var(--content-text); font-size: 12px; line-height: 1.5; }
+.interop-egress-block { margin-top: 10px; padding: 11px 12px; border: 1px solid var(--content-border); border-radius: 10px; background: var(--content-surface); }
+.interop-egress-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--content-text); font-size: 12px; }
+.interop-egress-block p { margin: 8px 0 0; color: var(--content-text); font-size: 12px; line-height: 1.55; }
+.interop-egress-block small { display: block; margin-top: 6px; color: var(--content-muted); font-size: 12px; line-height: 1.5; }
+.interop-approval.is-required { border-color: color-mix(in srgb, var(--fed-warning) 55%, transparent); color: var(--fed-warning); }
+.interop-billing-note { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; padding: 9px 11px; border: 1px solid var(--content-border); border-radius: 9px; background: var(--content-raised); color: var(--content-muted); font-size: 12px; line-height: 1.55; }
+.interop-billing-note > svg { flex: 0 0 auto; color: var(--fed-remote); }
+.interop-billing-note strong { color: var(--content-text); }
+.interop-warning-line { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; color: var(--fed-warning); font-size: 12px; line-height: 1.55; }
+.interop-warning-line > svg { flex: 0 0 auto; }
+.interop-note { margin: 10px 0 0; color: var(--content-text); font-size: 12px; line-height: 1.6; }
+.interop-note.muted { color: var(--content-muted); }
+.interop-fallback-evidence { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+
+@media (max-width: 1240px) {
+  .interop-grid { grid-template-columns: 1fr; }
+  .interop-card.is-wide { grid-column: auto; }
+}
+
+@media (max-width: 760px) {
+  .interop-boundary { padding: 13px; }
+  .interop-header { flex-direction: column; }
+  .interop-header-actions { justify-content: flex-start; }
+  .interop-facts, .interop-facts.compact { grid-template-columns: 1fr; }
+  .interop-table { min-width: 720px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .interop-boundary, .interop-boundary * { transition: none; animation: none; }
+}
+
+@media (prefers-contrast: more) {
+  .interop-card, .interop-facts > div, .interop-cost-block, .interop-egress-block, .interop-error-list > li, .interop-reason-list li { border-color: var(--line-bright); }
+}
+
+@media (forced-colors: active) {
+  .interop-fdw-note, .interop-access-note, .interop-billing-note, .interop-card, .interop-facts > div, .interop-cost-block, .interop-egress-block, .interop-error-list > li, .interop-reason-list li, .interop-table-scroll { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .interop-table thead th { background: Canvas; color: CanvasText; }
+  .interop-table tbody tr.is-undefined th, .interop-table tbody tr.is-undefined td { background: Canvas; color: CanvasText; }
+  .interop-state-pill, .interop-risk-pill, .interop-capability, .interop-owner.is-undefined, .interop-advisory-tag, .interop-approval, .interop-advisory { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .interop-billing-note > svg, .interop-access-note > svg, .interop-fdw-note > svg, .interop-warning-line > svg, .interop-error-code { color: CanvasText; }
+}

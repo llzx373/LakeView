@@ -2866,3 +2866,42 @@ code, kbd { font-family: var(--mono); }
   .maintenance-request-risks,
   .maintenance-request-blocked { border-color: CanvasText; color: CanvasText; background: Canvas; }
 }
+
+/* ===========================================================================
+   步骤 12 · 开放表格式互操作与责任边界：通用语气原语
+   这里只放跨页面可复用的胶囊 / 责任人排版；联邦页布局与主题色见
+   components/federation/Federation.css，Helios 覆盖见 themes/helios/theme.css。
+   =========================================================================== */
+.interop-state-pill,
+.interop-risk-pill,
+.interop-capability,
+.interop-owner,
+.interop-advisory-tag,
+.interop-approval {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .interop-state-pill,
+  .interop-risk-pill,
+  .interop-capability,
+  .interop-advisory-tag,
+  .interop-approval { transition: none; animation: none; }
+}
+
+@media (forced-colors: active) {
+  .interop-state-pill,
+  .interop-risk-pill,
+  .interop-capability,
+  .interop-owner,
+  .interop-advisory-tag,
+  .interop-approval { forced-color-adjust: auto; }
+}

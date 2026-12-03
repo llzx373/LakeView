@@ -1000,6 +1000,180 @@ export interface FederationPlanDraft {
   excludeSensitive: boolean;
 }
 
+/* ---------------------------------------------------------------------------
+ * 步骤 12：开放表格式互操作与责任边界。
+ * 与 internal/control/interop.go 的 JSON 契约严格镜像：每个区块独立 collected + 证据，
+ * 未采集与未界定都不能被展示成健康或「平台默认负责」。
+ * ------------------------------------------------------------------------- */
+
+export type InteropCatalogType = 'iceberg-rest' | 'hive-metastore' | 'aws-glue' | 'self-hosted';
+export type InteropMetadataPointerManager = 'local-catalog' | 'remote-rest-catalog' | 'table-owner' | 'not-collected';
+export type InteropStorageSystem = 'rustfs' | 's3' | 'external-object-storage';
+export type InteropAccessPath = 'native' | 'rest-catalog' | 'external-catalog' | 'fdw';
+export type InteropCredentialMode = 'vended-credentials' | 'static-key-reference' | 'none' | 'not-collected';
+export type InteropCatalogSyncMode = 'polling' | 'rest-catalog-events' | 'none';
+/** 同步四态：未配置 / 失败 / 未采集必须严格区分，synchronized 表示最近一次成功。 */
+export type InteropCatalogSyncState = 'synchronized' | 'not-configured' | 'failed' | 'not-collected';
+export type InteropEgressRiskLevel = 'none' | 'low' | 'medium' | 'high';
+/** undefined 是显式的「未界定」，不能默认回落到 local-platform。 */
+export type InteropResponsibilityOwner = 'local-platform' | 'remote-catalog' | 'storage-provider' | 'data-owner' | 'undefined';
+export type InteropResponsibilityArea = 'catalog-metadata' | 'data-files' | 'permission-policy' | 'backup' | 'fail-safe' | 'recovery' | 'maintenance';
+
+export interface InteropBlock<T> {
+  collected: boolean;
+  reason?: string;
+  value: T | null;
+  evidence: EvidenceMeta;
+}
+
+export interface InteropCatalogOwnership {
+  catalogType: InteropCatalogType;
+  catalogOwner: string;
+  metadataPointerManager: InteropMetadataPointerManager;
+  databaseCount: number;
+  tableCount: number;
+  scopeNote: string;
+  note: string;
+}
+
+export interface InteropStorageBoundary {
+  dataLocationPrefix: string;
+  metadataLocationPrefix: string;
+  storageSystem: InteropStorageSystem;
+  storageOwner: string;
+  crossAccount: boolean;
+  /** true 表示平台托管存储；false 表示外部存储边界。 */
+  managedStorage: boolean;
+  boundaryNote: string;
+  note: string;
+}
+
+export interface InteropEngineAccess {
+  engineId: string;
+  engineName: string;
+  accessPath: InteropAccessPath;
+  readable: boolean;
+  writable: boolean;
+  credentialMode: InteropCredentialMode;
+  /** 不可写时必须写明约束；空数组代表未说明。 */
+  writeConstraints: string[];
+  note: string;
+}
+
+export interface InteropEngineAccessMatrix {
+  engines: InteropEngineAccess[];
+  note: string;
+}
+
+export interface InteropTableTypeResponsibility {
+  tableType: AssetTableType;
+  count: number;
+  /** 只登记确实存在于本地资产目录中的对象；远端对象只披露数量。 */
+  localAssetIds: string[];
+  storageOwner: InteropResponsibilityOwner;
+  metadataOwner: InteropResponsibilityOwner;
+  deleteOwner: InteropResponsibilityOwner;
+  difference: string;
+  note: string;
+}
+
+export interface InteropTableTypeSummary {
+  tables: InteropTableTypeResponsibility[];
+  note: string;
+}
+
+export interface InteropCatalogSyncError {
+  code: string;
+  message: string;
+  occurredAt: string | null;
+  retryable: boolean;
+}
+
+export interface InteropCatalogSync {
+  mode: InteropCatalogSyncMode;
+  state: InteropCatalogSyncState;
+  stateReason: string;
+  intervalSeconds: number | null;
+  lastRefreshAt: string | null;
+  lagSeconds: number | null;
+  cursor: string;
+  errors: InteropCatalogSyncError[];
+  note: string;
+}
+
+export interface InteropWriteConflictState {
+  conflictCount: number;
+  lastConflictAt: string | null;
+  commitFailureCount: number;
+  failureReasons: string[];
+  engines: string[];
+  advisory: string;
+  /** 恒为 true：互操作面板只给建议，不执行任何写入、回滚或重试。 */
+  advisoryOnly: boolean;
+  note: string;
+}
+
+export interface InteropCostBasis {
+  basis: string;
+  callsPerDay: number | null;
+  costOwner: string;
+  isEstimate: boolean;
+  note: string;
+}
+
+export interface InteropEgressRisk {
+  level: InteropEgressRiskLevel;
+  crossCloud: boolean;
+  crossRegion: boolean;
+  publicInternet: boolean;
+  requiresApproval: boolean;
+  description: string;
+  note: string;
+}
+
+export interface InteropCostAndEgressRisk {
+  refreshCost: InteropCostBasis;
+  queryCost: InteropCostBasis;
+  egress: InteropEgressRisk;
+  billingNote: string;
+}
+
+export interface InteropResponsibilityItem {
+  area: InteropResponsibilityArea;
+  owner: InteropResponsibilityOwner;
+  ownerNote: string;
+  detail: string;
+  undefined: boolean;
+}
+
+export interface InteropResponsibilityMatrix {
+  items: InteropResponsibilityItem[];
+  definedCount: number;
+  undefinedCount: number;
+  note: string;
+}
+
+/** GET /api/v1/federation/connections/{id}/interop 的单对象载荷。 */
+export interface InteropBoundary {
+  connectionId: string;
+  connectionName: string;
+  connectionKind: 'catalog' | 'fdw';
+  access: 'read-only' | 'read-write' | 'unverified';
+  /** 只读意图是否已被远端强制验证；演示数据恒为 false。 */
+  readOnlyIntentVerified: boolean;
+  accessNote: string;
+  catalogOwnership: InteropBlock<InteropCatalogOwnership>;
+  storageBoundary: InteropBlock<InteropStorageBoundary>;
+  engineAccess: InteropBlock<InteropEngineAccessMatrix>;
+  tableTypes: InteropBlock<InteropTableTypeSummary>;
+  catalogSync: InteropBlock<InteropCatalogSync>;
+  writeConflicts: InteropBlock<InteropWriteConflictState>;
+  costEgress: InteropBlock<InteropCostAndEgressRisk>;
+  responsibilityMatrix: InteropBlock<InteropResponsibilityMatrix>;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
 export interface Snapshot {
   sampleId: number;
   timestamp: string;

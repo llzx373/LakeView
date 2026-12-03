@@ -67,6 +67,9 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("POST /api/v1/federation/plans", handler.saveFederationPlan)
 	handler.mux.HandleFunc("POST /api/v1/federation/plans/preview", handler.previewFederationPlan)
 	handler.mux.HandleFunc("DELETE /api/v1/federation/plans/{id}", handler.deleteFederationPlan)
+	// 步骤 12：开放表格式互操作与责任边界。按需 GET，不进入 2 秒 SSE 快照；
+	// 未知连接 404 + state=not-connected，连接存在但未编排时 200 + not-collected。
+	handler.mux.HandleFunc("GET /api/v1/federation/connections/{id}/interop", handler.connectionInterop)
 	handler.mux.Handle("GET /", spaHandler(uiDist))
 	return cors(handler.mux)
 }
@@ -925,6 +928,48 @@ func (h *Handler) deleteFederationPlan(writer http.ResponseWriter, request *http
 		return
 	}
 	writeJSON(writer, http.StatusOK, h.hub.Publish(snapshot))
+}
+
+// connectionInterop 返回单连接的互操作与责任边界 Record[InteropBoundary]。
+// 聚合包含 Catalog 所有权、存储边界、引擎读写矩阵、表类型责任、Catalog 同步、
+// 写冲突、成本 / Egress 风险与责任矩阵，每块独立 collected + 证据；
+// 它是按需明细，不进入 2 秒一次 SSE 快照。未知连接 404 + not-connected；
+// 连接存在但没有互操作演示数据时 200 + not-collected，不能冒充已采集。
+func (h *Handler) connectionInterop(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	result, err := h.state.ConnectionInterop(id)
+	if err != nil {
+		if errors.Is(err, ErrInteropConnectionUnknown) {
+			missing, missingErr := NewMissingRecord[InteropBoundary](
+				DataStateNotConnected,
+				fmt.Sprintf("当前联邦演示数据中不存在 id 为 %q 的连接，无法提供互操作与责任边界", id),
+				demoInteropEvidence("互操作与责任边界 · 未命中当前演示连接"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if result.State != DataStateCollected {
+		missing, missingErr := NewMissingRecord[InteropBoundary](
+			result.State,
+			result.Reason,
+			demoInteropEvidence("互操作与责任边界 · 未采集"),
+		)
+		if missingErr != nil {
+			writeError(writer, http.StatusInternalServerError, missingErr.Error())
+			return
+		}
+		writeJSON(writer, http.StatusOK, missing)
+		return
+	}
+	boundary := result.Boundary
+	writeJSON(writer, http.StatusOK, NewRecord(&boundary, boundary.Evidence))
 }
 
 func decodeJSON(writer http.ResponseWriter, request *http.Request, target any) error {

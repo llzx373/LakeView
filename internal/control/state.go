@@ -57,6 +57,10 @@ type State struct {
 	tableSnapshots        map[string]*tableSnapshotDomain
 	maintenanceRequests   []MaintenanceRequest
 	maintenanceRequestSeq int
+	// interop 是步骤 12 的开放表格式互操作与责任边界演示域：Catalog 所有权、存储边界、
+	// 引擎读写矩阵、表类型责任、Catalog 同步、写冲突、成本口径 / Egress 风险与责任矩阵。
+	// 它通过独立 GET 返回 Record[InteropBoundary]，不进入 2 秒一次的 SSE 快照。
+	interop map[string]*InteropBoundary
 }
 
 func NewState() *State {
@@ -130,6 +134,9 @@ func NewState() *State {
 	// 它在查询演示数据之后构造，读取时深拷贝，同样不进入 SSE 快照。
 	state.tableSnapshots = demoTableSnapshots(assets, profiles, schemas, now)
 	state.maintenanceRequests = []MaintenanceRequest{}
+	// 互操作演示域在联邦工作区之后构造：连接 ID、名称与访问模式直接取自快照，
+	// 避免两处枚举漂移；它同样不进入 SSE 快照，读取时深拷贝。
+	state.interop = demoInteropBoundaries(state.snapshot.Federation, now)
 	state.generator.Generate(&state.snapshot, now, state.manualStatuses)
 	return state
 }
