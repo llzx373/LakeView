@@ -208,3 +208,61 @@ func TestDataStateClassification(t *testing.T) {
 		t.Fatal("only collected may report data")
 	}
 }
+
+func TestRecordNilValueSemantics(t *testing.T) {
+	evidence := DemoEvidence("内置演示目录", "单对象测试窗口")
+	value := AssetProfile{AssetID: "orders", TableType: TableTypeManaged}
+	collected := NewRecord(&value, evidence)
+	if collected.State != DataStateCollected || !collected.HasData() {
+		t.Fatalf("unexpected collected record: %+v", collected)
+	}
+	if collected.Value == nil || collected.Value.AssetID != "orders" {
+		t.Fatal("collected record must carry the value")
+	}
+	if collected.ObservedAt != nil {
+		t.Fatal("demo record must not claim an observation time")
+	}
+	payload, err := json.Marshal(collected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"state":"collected"`, `"value":{"assetId":"orders"`, `"evidence":{"origin":"demo"`} {
+		if !strings.Contains(string(payload), key) {
+			t.Fatalf("record JSON missing %s: %s", key, payload)
+		}
+	}
+
+	empty := NewRecord[AssetProfile](nil, evidence)
+	if empty.State != DataStateEmpty || empty.HasData() {
+		t.Fatalf("nil value must be reported as empty: %+v", empty)
+	}
+	emptyPayload, err := json.Marshal(empty)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(emptyPayload), `"value":null`) {
+		t.Fatalf("empty record must encode value as null: %s", emptyPayload)
+	}
+
+	for _, state := range []DataState{DataStateNotCollected, DataStateNotConnected, DataStatePermissionDenied, DataStateCollectionFailed} {
+		record, err := NewMissingRecord[AssetProfile](state, "  当前目录中没有该资产  ", evidence)
+		if err != nil {
+			t.Fatalf("state %q should be accepted: %v", state, err)
+		}
+		if record.State != state || record.Value != nil || record.Reason != "当前目录中没有该资产" || record.HasData() {
+			t.Fatalf("unexpected missing record: %+v", record)
+		}
+		missingPayload, err := json.Marshal(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(missingPayload), `"value":null`) || !strings.Contains(string(missingPayload), `"state":"`+string(state)+`"`) {
+			t.Fatalf("missing record JSON must expose state and null value: %s", missingPayload)
+		}
+	}
+	for _, state := range []DataState{DataStateCollected, DataStateEmpty, "unknown"} {
+		if _, err := NewMissingRecord[AssetProfile](state, "reason", evidence); err == nil {
+			t.Fatalf("state %q must be rejected for a missing record", state)
+		}
+	}
+}

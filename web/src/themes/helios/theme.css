@@ -1103,3 +1103,42 @@
 [data-theme='helios'] .asset-attr-list dd { color: #24314b; }
 [data-theme='helios'] .asset-inspector-evidence .evidence-badge { background: #fff; }
 [data-theme='helios'] .time-travel-missing { border-color: #dfe5ef; color: var(--muted); background: #f7f9fc; }
+
+/* ============================================================
+   完整资产页 · 概览页签（步骤 03）
+   仅新增类，不改动既有样式。
+   ============================================================ */
+
+[data-theme='helios'] .asset-back { color: var(--muted); }
+[data-theme='helios'] .asset-back:hover { color: var(--helios-accent-strong); }
+[data-theme='helios'] .asset-back:focus-visible { outline-color: var(--helios-accent); }
+[data-theme='helios'] .asset-breadcrumb-current { color: var(--text); }
+[data-theme='helios'] .asset-identity-eyebrow { color: var(--muted); }
+[data-theme='helios'] .asset-block { background: var(--content-surface); border-color: var(--content-border); border-radius: var(--content-radius); }
+[data-theme='helios'] .asset-block-head h2 { color: var(--text); }
+[data-theme='helios'] .asset-facts dt, [data-theme='helios'] .asset-fact-note,
+[data-theme='helios'] .asset-field-summary span, [data-theme='helios'] .asset-field-entry,
+[data-theme='helios'] .asset-sample-note, [data-theme='helios'] .asset-block-evidence .evidence-detail { color: var(--muted); }
+[data-theme='helios'] .asset-facts dd, [data-theme='helios'] .asset-fact-strong,
+[data-theme='helios'] .asset-consumer-summary, [data-theme='helios'] .asset-consumer-list,
+[data-theme='helios'] .asset-usage-notes, [data-theme='helios'] .asset-field-summary strong { color: var(--content-text); }
+[data-theme='helios'] .asset-status-pill { background: #fff; border-color: var(--content-border); color: var(--content-muted); }
+[data-theme='helios'] .asset-status-pill.positive { color: var(--helios-success); border-color: color-mix(in srgb, var(--helios-success) 30%, transparent); }
+[data-theme='helios'] .asset-status-pill.info { color: var(--helios-accent-strong); border-color: color-mix(in srgb, var(--helios-accent) 30%, transparent); }
+[data-theme='helios'] .asset-status-pill.warning { color: var(--helios-warning); border-color: color-mix(in srgb, var(--helios-warning) 30%, transparent); }
+[data-theme='helios'] .asset-status-pill.danger { color: var(--helios-danger); border-color: color-mix(in srgb, var(--helios-danger) 30%, transparent); }
+[data-theme='helios'] .asset-status-pill.pending { color: var(--violet); border-color: color-mix(in srgb, var(--violet) 30%, transparent); }
+[data-theme='helios'] .asset-tag-list > li { background: #fff; border-color: var(--content-border); color: var(--content-muted); }
+[data-theme='helios'] .asset-query pre { background: var(--content-raised); border-color: var(--content-border); }
+[data-theme='helios'] .asset-field-summary > li { border-bottom-color: var(--content-border); }
+[data-theme='helios'] .asset-sample-scroll { border-color: var(--content-border); }
+[data-theme='helios'] .asset-sample-table caption, [data-theme='helios'] .asset-sample-table th,
+[data-theme='helios'] .asset-sample-table td { border-color: var(--content-border); }
+[data-theme='helios'] .asset-sample-table caption, [data-theme='helios'] .asset-sample-table th { color: var(--content-muted); }
+[data-theme='helios'] .asset-sample-table td { color: var(--content-text); }
+[data-theme='helios'] .asset-snapshot-toggle { background: #fff; border-color: var(--content-border); color: var(--content-muted); }
+[data-theme='helios'] .asset-snapshot-toggle:hover { color: var(--helios-accent-strong); border-color: color-mix(in srgb, var(--helios-accent) 34%, transparent); }
+[data-theme='helios'] .asset-block .time-travel-query { border-color: var(--content-border); background: var(--content-raised); color: var(--content-text); }
+[data-theme='helios'] .asset-block .snapshot-info { border-color: var(--content-border); background: var(--content-surface); color: var(--content-muted); }
+[data-theme='helios'] .asset-block .snapshot-info strong { color: var(--content-text); }
+[data-theme='helios'] .asset-evidence-source { color: var(--muted); }

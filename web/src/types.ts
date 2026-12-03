@@ -123,6 +123,97 @@ export interface Asset {
   evidence?: EvidenceMeta;
 }
 
+/** 认证与生命周期状态，与 internal/control/catalog.go 的 CertificationStatus 镜像。 */
+export type CertificationStatus = 'certified' | 'draft' | 'deprecated' | 'retired' | 'pending-review';
+
+/** 表类型，与 internal/control/catalog.go 的 AssetTableType 镜像。 */
+export type AssetTableType = 'managed' | 'external' | 'external-catalog' | 'view' | 'materialized-view' | 'dynamic-table';
+
+/** 路线图 8 的 DataProduct：业务域、责任、认证、生命周期、服务等级与消费者。 */
+export interface DataProduct {
+  id: string;
+  businessName: string;
+  businessDescription: string;
+  domain: string;
+  subdomain: string;
+  owner: string;
+  steward: string;
+  technicalContact: string;
+  certification: CertificationStatus | string;
+  businessTags: string[];
+  governanceTags: string[];
+  project: string;
+  environment: string;
+  costCenter: string;
+  service: string;
+  consumers: string[];
+  serviceLevel: string;
+  complianceLevel: string;
+  retention: string;
+  deprecatedAt?: string | null;
+  replacementAssetId?: string;
+  evidence: EvidenceMeta;
+}
+
+export interface AssetDeprecation {
+  deprecatedAt?: string | null;
+  replacementAssetId?: string;
+  reason?: string;
+  evidence: EvidenceMeta;
+}
+
+/** 字段说明入口：本步骤只提供摘要，完整 Schema 由步骤 04 承载。 */
+export interface AssetFieldGuide {
+  summary: string;
+  fieldCount: number;
+  detailTab: string;
+  evidence: EvidenceMeta;
+}
+
+export interface AssetQueryExample {
+  title: string;
+  sql: string;
+  evidence: EvidenceMeta;
+}
+
+export interface AssetSample {
+  columns: string[];
+  rows: string[][];
+  truncated: boolean;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** 路线图 8 的 AssetProfile：一张表的完整画像，由独立 GET 接口按需返回。 */
+export interface AssetProfile {
+  assetId: string;
+  tableType: AssetTableType | string;
+  businessDescription: string;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  lastChangedBy: string;
+  changeReason: string;
+  retention: string;
+  complianceLevel: string;
+  deprecation: AssetDeprecation;
+  usageNotes: string;
+  queryExample: AssetQueryExample;
+  fieldGuide: AssetFieldGuide;
+  sample: AssetSample;
+  productId: string;
+  dataProduct: DataProduct;
+  evidence: EvidenceMeta;
+}
+
+/** 单对象按需接口的统一包装，对应 Go 侧的 Record[T]。 */
+export interface RecordEnvelope<T> {
+  state: DataState;
+  value: T | null;
+  evidence: EvidenceMeta;
+  reason?: string;
+  observedAt?: string | null;
+}
+
 export interface EventItem {
   id: string;
   time: string;

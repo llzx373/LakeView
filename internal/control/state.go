@@ -17,6 +17,10 @@ type State struct {
 	observedServices map[string]Service
 	observedMode     string
 	observedRuntime  string
+	// profiles / dataProducts 是资产画像与数据产品的按需明细，不进入 2 秒 SSE 快照。
+	// 它们由内置演示目录构造，随 GET /api/v1/assets/{id}/profile 返回 Record[AssetProfile]。
+	profiles     map[string]AssetProfile
+	dataProducts map[string]DataProduct
 }
 
 func NewState() *State {
@@ -24,7 +28,8 @@ func NewState() *State {
 	// 演示目录在控制面启动时构造一次：每张表的 Schema、快照、压缩与维护状态互不相同，
 	// 并统一标记为 demo 来源，避免前端继续使用固定 Schema / 固定快照号 / 固定验证标签。
 	assets := demoAssets(now)
-	state := &State{manualStatuses: map[string]string{}, generator: NewMonitorGenerator(), snapshot: Snapshot{
+	profiles, dataProducts := demoCatalog(assets, now)
+	state := &State{manualStatuses: map[string]string{}, generator: NewMonitorGenerator(), profiles: profiles, dataProducts: dataProducts, snapshot: Snapshot{
 		Timestamp: now, Mode: "simulation", Runtime: "SIMULATION · GO CONTROL PLANE ONLINE",
 		Metrics: []Metric{
 			{ID: "throughput", Label: "实时摄取吞吐", Value: "128.46", Unit: "K evt/s", Delta: "+12.8%", Trend: "up", Hint: "运行链路求和 · 2 秒采样", Evidence: initialMetricEvidence("K evt/s")},

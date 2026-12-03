@@ -31,6 +31,7 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/health", handler.health)
 	handler.mux.HandleFunc("GET /api/v1/overview", handler.overview)
 	handler.mux.HandleFunc("GET /api/v1/stream", handler.stream)
+	handler.mux.HandleFunc("GET /api/v1/assets/{id}/profile", handler.assetProfile)
 	handler.mux.HandleFunc("GET /api/v1/generator", handler.generatorConfig)
 	handler.mux.HandleFunc("PUT /api/v1/generator", handler.updateGenerator)
 	handler.mux.HandleFunc("PUT /api/v1/generator/scenario", handler.updateScenario)
@@ -106,6 +107,28 @@ func writeStreamSnapshot(writer http.ResponseWriter, flusher http.Flusher, snaps
 	}
 	flusher.Flush()
 	return true
+}
+
+// assetProfile 返回单对象画像 Record[AssetProfile]。
+// 画像包含数据产品、生命周期、样本与查询示例，属于按需明细，不塞进 SSE 快照；
+// 未知资产返回 404 且 state=not-connected，明确说明该资产不在当前目录。
+func (h *Handler) assetProfile(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	profile, ok := h.state.AssetProfileByID(id)
+	if !ok {
+		record, err := NewMissingRecord[AssetProfile](
+			DataStateNotConnected,
+			fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法提供画像", id),
+			demoCatalogEvidenceFor("资产画像查找 · 未命中当前演示目录"),
+		)
+		if err != nil {
+			writeError(writer, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(writer, http.StatusNotFound, record)
+		return
+	}
+	writeJSON(writer, http.StatusOK, NewRecord(&profile, profile.Evidence))
 }
 
 func (h *Handler) generatorConfig(writer http.ResponseWriter, request *http.Request) {

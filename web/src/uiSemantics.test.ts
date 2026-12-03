@@ -108,16 +108,18 @@ test('生成器场景和故障状态使用可切换按钮语义', async () => {
   assert.equal((html.match(/aria-pressed="false"/g) ?? []).length, 13);
 });
 
-test('资产详情提供可展开的快照信息控件', async () => {
-  const { AssetInspector } = await server.ssrLoadModule('/src/components/Pages.tsx');
+test('资产概览保留可展开的快照信息控件', async () => {
+  const { AssetOverview } = await server.ssrLoadModule('/src/components/asset/AssetOverview.tsx');
   const asset = { id: 'orders', name: 'fact_orders', namespace: 'lakeview.ods', format: 'ICEBERG v2', rows: '18.42 亿', size: '428.6 TB', snapshots: 1284, freshness: '4 秒前', owner: 'ods', quality: 99.8 } as Asset;
-  const html = renderToStaticMarkup(createElement(AssetInspector, { asset, onClose: () => {} }));
+  const html = renderToStaticMarkup(createElement(AssetOverview, { asset, profile: null, state: 'not-collected', reason: '尚未发起请求' }));
   assert.match(html, /aria-label="查看当前快照信息"[^>]*aria-expanded="false"[^>]*aria-controls="asset-snapshot-info"/);
-  assert.match(html, /aria-label="关闭 fact_orders 资产详情"/);
+  assert.match(html, /aria-label="资产画像：未采集"/);
+  assert.match(html, /aria-label="字段说明摘要：未采集"/);
+  assert.match(html, /aria-label="快照活跃度：未采集"/);
 });
 
-test('资产详情展示资产模型自己的 Schema、快照与格式来源', async () => {
-  const { AssetInspector } = await server.ssrLoadModule('/src/components/Pages.tsx');
+test('资产概览展示资产模型自己的 Schema、快照与格式来源', async () => {
+  const { AssetOverview } = await server.ssrLoadModule('/src/components/asset/AssetOverview.tsx');
   const asset = {
     id: 'events',
     name: 'user_events',
@@ -142,13 +144,12 @@ test('资产详情展示资产模型自己的 Schema、快照与格式来源', a
     snapshotActivity: [24, 31, 52],
     evidence: { origin: 'demo', observedAt: null, source: '内置演示目录', window: '控制面启动时加载的静态演示目录', isEstimate: true },
   } as Asset;
-  const html = renderToStaticMarkup(createElement(AssetInspector, { asset, onClose: () => {} }));
+  const html = renderToStaticMarkup(createElement(AssetOverview, { asset, profile: null, state: 'not-collected', reason: '尚未发起请求' }));
   assert.match(html, /user_events/);
   assert.match(html, /Schema 版本/);
   assert.match(html, />v23</);
   assert.match(html, /event_id/);
-  assert.match(html, /STRING · 非空/);
-  assert.match(html, /STRING · 可空/);
+  assert.match(html, />STRING</);
   assert.match(html, />903118472</);
   assert.match(html, /ORC/);
   assert.match(html, /GZIP/);
@@ -160,15 +161,15 @@ test('资产详情展示资产模型自己的 Schema、快照与格式来源', a
   assert.match(html, /生成时间旅行查询/);
   assert.doesNotMatch(html, /ACID VERIFIED/);
   assert.doesNotMatch(html, /841902761/);
-  assert.doesNotMatch(html, /order_id|event_time|customer_id/);
+  assert.doesNotMatch(html, /order_id|customer_id|payload/);
   assert.doesNotMatch(html, /PARQUET|ZSTD|OPTIMIZED/);
 });
 
 test('旧资产缺少目录元数据时只显示未采集，不回退到固定 Schema', async () => {
-  const { AssetInspector } = await server.ssrLoadModule('/src/components/Pages.tsx');
+  const { AssetOverview } = await server.ssrLoadModule('/src/components/asset/AssetOverview.tsx');
   const asset = { id: 'legacy', name: 'legacy_table', namespace: 'lakeview.ods', format: 'ICEBERG v2', rows: '1.00 万', size: '1 TB', snapshots: 0, freshness: '未采集', owner: 'ods', quality: 0 } as Asset;
-  const html = renderToStaticMarkup(createElement(AssetInspector, { asset, onClose: () => {} }));
-  assert.match(html, /aria-label="Schema 字段：未采集"/);
+  const html = renderToStaticMarkup(createElement(AssetOverview, { asset, profile: null, state: 'not-collected', reason: '尚未发起请求' }));
+  assert.match(html, /aria-label="字段说明摘要：未采集"/);
   assert.match(html, /aria-label="快照活跃度：未采集"/);
   assert.match(html, /未采集/);
   assert.match(html, /aria-label="证据来源：来源未标注"/);
@@ -179,17 +180,24 @@ test('旧资产缺少目录元数据时只显示未采集，不回退到固定 S
 test('资产页不再使用静态验证标签与固定目录字段', () => {
   const sourceDirectory = fileURLToPath(new URL('.', import.meta.url));
   const pages = readFileSync(join(sourceDirectory, 'components/Pages.tsx'), 'utf8');
+  const workspace = readFileSync(join(sourceDirectory, 'components/asset/AssetWorkspace.tsx'), 'utf8');
+  const overview = readFileSync(join(sourceDirectory, 'components/asset/AssetOverview.tsx'), 'utf8');
   assert.doesNotMatch(pages, /ACID VERIFIED/);
   assert.doesNotMatch(pages, /ICEBERG V2/);
   assert.doesNotMatch(pages, /841902761/);
   assert.doesNotMatch(pages, /\[38, 62, 47, 78, 52, 88, 68, 94\]/);
   assert.doesNotMatch(pages, /order_id|event_time|customer_id/);
+  assert.doesNotMatch(pages, /AssetInspector/);
+  assert.match(pages, /AssetWorkspace/);
   assert.match(pages, /resolveAssetSelection/);
   assert.match(pages, /summarizeFormatCoverage/);
-  assert.match(pages, /<EvidenceBadge evidence=\{asset\.evidence\}/);
+  assert.match(workspace, /<Tabs items=\{tabs\}/);
+  assert.match(workspace, /<EvidenceBadge evidence=\{asset\.evidence\}/);
+  assert.match(overview, /alignSampleColumns/);
+  assert.doesNotMatch(overview, /ACID VERIFIED|ICEBERG V2/);
 });
 
-test('资产页按 URL 恢复选中资产，关闭后回到列表', async () => {
+test('资产页按 URL 恢复选中资产，返回目录后回到列表', async () => {
   const { AssetsPage } = await server.ssrLoadModule('/src/components/Pages.tsx');
   const baseAsset = { namespace: 'lakeview.dwd', format: 'ICEBERG v2', rows: '1.00 亿', size: '10 TB', snapshots: 12, freshness: '4 秒前', owner: '数据域', quality: 99.9 };
   const snapshot = {
@@ -204,12 +212,143 @@ test('资产页按 URL 恢复选中资产，关闭后回到列表', async () => 
     ],
   } as unknown as Snapshot;
   const render = (selectedAssetId?: string) => renderToStaticMarkup(createElement(AssetsPage, { snapshot, selectedAssetId, onSelectAsset: () => {}, onRefresh: () => {} }));
-  assert.match(render('events'), /aria-label="user_events 资产详情"/);
-  assert.doesNotMatch(render('events'), /aria-label="fact_orders 资产详情"/);
-  assert.match(render('events'), /格式覆盖：2 \/ 2 张表声明为 ICEBERG v2/);
-  assert.match(render(), /aria-label="fact_orders 资产详情"/);
-  assert.doesNotMatch(render(''), /资产详情/);
-  assert.match(render('missing'), /aria-label="fact_orders 资产详情"/);
+  const workspace = render('events');
+  assert.match(workspace, /aria-label="user_events 资产工作区"/);
+  assert.match(workspace, /aria-label="资产路径"/);
+  assert.match(workspace, /aria-label="返回湖仓资产目录"/);
+  assert.match(workspace, /aria-label="资产页签"/);
+  assert.doesNotMatch(workspace, /aria-label="fact_orders 资产工作区"/);
+  assert.doesNotMatch(workspace, /格式覆盖：/);
+  const catalog = render();
+  assert.match(catalog, /格式覆盖：2 \/ 2 张表声明为 ICEBERG v2/);
+  assert.match(catalog, /aria-label="搜索湖仓资产"/);
+  assert.doesNotMatch(catalog, /资产工作区/);
+  assert.doesNotMatch(render(''), /资产工作区/);
+  assert.doesNotMatch(render('missing'), /资产工作区/);
+});
+
+test('资产工作区只显示已实现页签，不留空导航', async () => {
+  const { AssetWorkspace } = await server.ssrLoadModule('/src/components/asset/AssetWorkspace.tsx');
+  const asset = { id: 'orders', name: 'fact_orders', namespace: 'lakeview.ods', format: 'ICEBERG v2', rows: '18.42 亿', size: '428.6 TB', snapshots: 1284, freshness: '4 秒前', owner: 'ods', quality: 99.8 } as Asset;
+  const html = renderToStaticMarkup(createElement(AssetWorkspace, { asset, onBack: () => {}, onRefresh: () => {} }));
+  assert.equal((html.match(/role="tab"/g) ?? []).length, 1);
+  assert.match(html, /role="tablist" aria-label="资产页签"/);
+  assert.match(html, /id="asset-orders-tab-overview"[^>]*aria-controls="asset-orders-panel-overview"[^>]*aria-selected="true"/);
+  assert.match(html, /湖仓资产/);
+  assert.match(html, /aria-label="返回湖仓资产目录"/);
+  assert.match(html, /fact_orders/);
+  assert.match(html, /aria-label="查看当前快照信息"/);
+  for (const label of ['Schema', '质量', '血缘', '快照与维护', '权限与访问', '使用与共享', '语义']) {
+    assert.doesNotMatch(html, new RegExp(`>${label}<`), `${label} 不应作为空页签出现`);
+  }
+});
+
+test('资产概览按 5.1.1 分组展示画像、查询示例与可访问样本表', async () => {
+  const { AssetOverview } = await server.ssrLoadModule('/src/components/asset/AssetOverview.tsx');
+  const evidence = { origin: 'demo', observedAt: null, source: '内置演示目录', window: '资产画像 · 测试窗口', isEstimate: true, retention: '仅在演示环境有效' };
+  const asset = {
+    id: 'orders',
+    name: 'fact_orders',
+    namespace: 'lakeview.ods',
+    format: 'ICEBERG v2',
+    rows: '18.42 亿',
+    size: '428.6 TB',
+    snapshots: 1284,
+    freshness: '4 秒前',
+    owner: '交易数据域',
+    quality: 99.8,
+    schemaVersion: 'v18',
+    schemaFields: [
+      { name: 'order_id', type: 'LONG', nullable: false },
+      { name: 'warehouse_id', type: 'LONG', nullable: true },
+    ],
+    currentSnapshotId: '841902761',
+    snapshotCommittedAt: '2026-12-03T06:00:00Z',
+    compression: 'ZSTD',
+    fileFormat: 'PARQUET',
+    maintenanceStatus: 'OPTIMIZED',
+    snapshotActivity: [42, 58],
+    evidence,
+  } as Asset;
+  const product = {
+    id: 'dp-trade-orders',
+    businessName: '交易订单全集',
+    businessDescription: '订单主数据',
+    domain: '交易',
+    subdomain: '订单与履约',
+    owner: '李明',
+    steward: '王雪',
+    technicalContact: '订单链路值班组',
+    certification: 'certified',
+    businessTags: ['订单'],
+    governanceTags: ['核心资产'],
+    project: 'lakeview-trade',
+    environment: 'production',
+    costCenter: 'CC-1042',
+    service: '交易订单实时入湖',
+    consumers: ['经营分析看板'],
+    serviceLevel: 'SLA 99.9%',
+    complianceLevel: '内部受控',
+    retention: '7 年',
+    deprecatedAt: null,
+    replacementAssetId: '',
+    evidence,
+  };
+  const profile = {
+    assetId: 'orders',
+    tableType: 'managed',
+    businessDescription: '订单主数据',
+    createdAt: '2026-12-03T12:00:00',
+    updatedAt: '2026-12-03T14:58:02',
+    lastChangedBy: '李明',
+    changeReason: '新增 warehouse_id',
+    retention: '7 年 · 财务审计要求',
+    complianceLevel: '内部受控',
+    deprecation: { deprecatedAt: null, replacementAssetId: '', reason: '', evidence },
+    usageNotes: '按 event_time 聚合，payload 需要展开。',
+    queryExample: { title: '按履约仓统计', sql: 'SELECT 1;', evidence },
+    fieldGuide: { summary: '2 个字段', fieldCount: 2, detailTab: 'schema', evidence },
+    sample: { columns: ['order_id', 'warehouse_id'], rows: [['10004711', '17']], truncated: true, note: '仅少量演示行', evidence },
+    productId: 'dp-trade-orders',
+    dataProduct: product,
+    evidence,
+  };
+  const html = renderToStaticMarkup(createElement(AssetOverview, { asset, profile, state: 'collected', reason: '' }));
+  for (const heading of ['数据产品与责任', '认证与生命周期', '治理属性', '服务与消费者', '变更信息', '使用说明与查询示例', '数据样本', '字段说明摘要', '当前快照与文件']) {
+    assert.match(html, new RegExp(`<h2[^>]*>${heading}</h2>`), `缺少分组：${heading}`);
+  }
+  assert.match(html, /交易订单全集/);
+  assert.match(html, /李明/);
+  assert.match(html, /王雪/);
+  assert.match(html, /已认证 · 生产可用/);
+  assert.match(html, /共 1 个消费者：经营分析看板/);
+  assert.match(html, /aria-label="下游消费者"/);
+  assert.match(html, /2026-12-03 12:00/);
+  assert.match(html, /2026-12-03 14:58/);
+  assert.match(html, /aria-label="查询示例：按履约仓统计"/);
+  assert.match(html, /<pre><code>SELECT 1;<\/code><\/pre>/);
+  assert.match(html, /aria-label="数据样本表容器"/);
+  assert.match(html, /<table class="asset-sample-table">/);
+  assert.match(html, /<caption>数据样本/);
+  assert.match(html, /order_id<small>LONG<\/small>/);
+  assert.match(html, /10004711/);
+  assert.match(html, /aria-label="fact_orders 字段名与类型"/);
+  assert.match(html, /字段说明入口：完整字段约束、分区与数据契约将在 Schema 治理步骤（04）提供/);
+  assert.match(html, /DEMO · 演示数据/);
+  assert.match(html, /aria-label="证据来源：DEMO · 演示数据"/);
+});
+
+test('资产画像请求失败时显示对应空状态而不是假数据', async () => {
+  const { AssetOverview } = await server.ssrLoadModule('/src/components/asset/AssetOverview.tsx');
+  const asset = { id: 'missing', name: 'unknown_table', namespace: 'lakeview.ods', format: '', rows: '未采集', size: '未采集', snapshots: 0, freshness: '未采集', owner: '', quality: 0 } as Asset;
+  const denied = renderToStaticMarkup(createElement(AssetOverview, { asset, profile: null, state: 'permission-denied', reason: '当前身份无权读取该数据（HTTP 403）' }));
+  assert.match(denied, /aria-label="资产画像：权限受限"/);
+  assert.match(denied, /当前身份无权读取该数据（HTTP 403）/);
+  assert.doesNotMatch(denied, /数据产品与责任/);
+  const missing = renderToStaticMarkup(createElement(AssetOverview, { asset, profile: null, state: 'not-connected', reason: '当前目录中不存在该资产', onRetry: () => {} }));
+  assert.match(missing, /aria-label="资产画像：未接入"/);
+  assert.match(missing, /重新加载画像/);
+  assert.match(missing, /aria-label="字段说明摘要：未采集"/);
 });
 
 test('命令面板将输入框、活动选项和结果列表关联起来', async () => {

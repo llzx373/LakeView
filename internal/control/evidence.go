@@ -214,3 +214,50 @@ func NewMissingCollection[T any](state DataState, reason string, evidence Eviden
 func (c Collection[T]) HasData() bool {
 	return c.State.HasData() && len(c.Items) > 0
 }
+
+// Record 是按需单对象明细接口的统一返回包装（例如资产画像）。
+// 与 Collection[T] 使用同一套 DataState 与 EvidenceMeta，区别只在载荷是单个对象：
+// Value 为空表示没有可用明细，此时 state 必须说明是“未采集 / 未接入 / 权限受限 / 空值”，
+// 而不是返回一个零值对象冒充已采集。
+type Record[T any] struct {
+	State      DataState    `json:"state"`
+	Value      *T           `json:"value"`
+	Evidence   EvidenceMeta `json:"evidence"`
+	Reason     string       `json:"reason,omitempty"`
+	ObservedAt *time.Time   `json:"observedAt,omitempty"`
+}
+
+// NewRecord 用已采集到的单对象构造返回值；value 为空时得到 empty 状态。
+func NewRecord[T any](value *T, evidence EvidenceMeta) Record[T] {
+	state := DataStateCollected
+	if value == nil {
+		state = DataStateEmpty
+	}
+	return Record[T]{
+		State:      state,
+		Value:      value,
+		Evidence:   evidence,
+		ObservedAt: evidence.ObservedAt,
+	}
+}
+
+// NewMissingRecord 构造没有可用对象的返回值。
+// state 必须是 not-collected、not-connected、permission-denied 或 collection-failed，
+// 避免把缺失、未接入或失败伪装成已采集或空对象。
+func NewMissingRecord[T any](state DataState, reason string, evidence EvidenceMeta) (Record[T], error) {
+	if state == DataStateCollected || state == DataStateEmpty || !state.Valid() {
+		return Record[T]{}, errors.New("缺失对象状态必须是 not-collected、not-connected、permission-denied 或 collection-failed")
+	}
+	return Record[T]{
+		State:      state,
+		Value:      nil,
+		Evidence:   evidence,
+		Reason:     strings.TrimSpace(reason),
+		ObservedAt: evidence.ObservedAt,
+	}, nil
+}
+
+// HasData 表示单对象是否真的带有可用明细。
+func (r Record[T]) HasData() bool {
+	return r.State.HasData() && r.Value != nil
+}

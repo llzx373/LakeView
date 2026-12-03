@@ -116,6 +116,23 @@ test('双主题具备增强对比度、强制颜色和透明度降级路径', ()
   assert.match(styles, /:focus-visible \{ outline: 3px solid Highlight; \}/);
 });
 
+test('资产工作区在紧凑屏使用可收缩布局与横向滚动容器', () => {
+  assert.match(styles, /\.asset-overview-grid \{[^}]*grid-template-columns: repeat\(auto-fit, minmax\(270px, 1fr\)\)/);
+  assert.match(styles, /@media \(max-width: 1020px\) \{[\s\S]*?\.asset-overview-grid \{ grid-template-columns: 1fr; \}/);
+  assert.match(styles, /\.asset-sample-scroll \{[^}]*max-width: 100%[^}]*overflow-x: auto/);
+  assert.match(styles, /\.asset-query pre \{[^}]*overflow-wrap: anywhere[^}]*white-space: pre-wrap/);
+  assert.match(styles, /\.asset-workspace \{ display: flex; flex-direction: column; gap: 18px; min-width: 0; \}/);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\) \{[^}]*\.asset-workspace/);
+});
+
+test('资产页在 Helios 主题使用内容表面与语义令牌', () => {
+  assert.match(heliosTheme, /\[data-theme='helios'\] \.asset-block \{[^}]*background: var\(--content-surface\)[^}]*border-color: var\(--content-border\)/);
+  assert.match(heliosTheme, /\[data-theme='helios'\] \.asset-facts dd[^{]*\{[^}]*color: var\(--content-text\)/);
+  assert.match(heliosTheme, /\[data-theme='helios'\] \.asset-sample-table td \{ color: var\(--content-text\); \}/);
+  assert.match(heliosTheme, /\[data-theme='helios'\] \.asset-status-pill\.positive \{ color: var\(--helios-success\)/);
+  assert.match(heliosTheme, /\[data-theme='helios'\] \.asset-query pre \{[^}]*background: var\(--content-raised\)/);
+});
+
 test('普通中性文字不再保留低于 AA 的硬编码颜色', () => {
   const isNeutral = (hex: string) => {
     const values = [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16));

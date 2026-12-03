@@ -66,35 +66,21 @@ const assets: Asset[] = [
   },
 ];
 
-test('URL 指定有效资产时优先恢复该资产，窄屏也不例外', () => {
-  assert.equal(resolveAssetSelection(assets, 'events', false), 'events');
-  assert.equal(resolveAssetSelection(assets, 'events', true), 'events');
-  assert.equal(resolveAssetSelection(assets, ' events ', false), 'events');
+test('URL 指定有效资产时恢复该资产', () => {
+  assert.equal(resolveAssetSelection(assets, 'events'), 'events');
+  assert.equal(resolveAssetSelection(assets, ' events '), 'events');
 });
 
-test('URL 指定无效资产时不展示检查器，回落到默认选择', () => {
-  assert.equal(resolveAssetSelection(assets, 'missing', true), '');
-  assert.equal(resolveAssetSelection(assets, 'missing', false), 'orders');
-});
-
-test('显式关闭检查器后桌面端不再自动展开', () => {
-  assert.equal(resolveAssetSelection(assets, '', false), '');
-  assert.equal(resolveAssetSelection(assets, '   ', false), '');
-});
-
-test('桌面默认展示第一项资产详情', () => {
-  assert.equal(resolveAssetSelection(assets, undefined, false), 'orders');
-});
-
-test('窄屏等待用户选择，不自动遮挡资产列表', () => {
-  assert.equal(resolveAssetSelection(assets, undefined, true), '');
+test('未指定、显式关闭或无效 id 都停留在目录列表', () => {
+  assert.equal(resolveAssetSelection(assets, undefined), '');
+  assert.equal(resolveAssetSelection(assets, ''), '');
+  assert.equal(resolveAssetSelection(assets, '   '), '');
+  assert.equal(resolveAssetSelection(assets, 'missing'), '');
 });
 
 test('空目录不会生成无效选中项', () => {
-  assert.equal(resolveAssetSelection([], undefined, false), '');
-  assert.equal(resolveAssetSelection([], undefined, true), '');
-  assert.equal(resolveAssetSelection([], 'orders', false), '');
-  assert.equal(resolveAssetSelection([], 'orders', true), '');
+  assert.equal(resolveAssetSelection([], undefined), '');
+  assert.equal(resolveAssetSelection([], 'orders'), '');
 });
 
 test('目录元数据缺失时统一显示未采集，不回退到默认 Schema', () => {

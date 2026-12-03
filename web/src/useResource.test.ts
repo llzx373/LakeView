@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyResourceResult } from './useResource.ts';
+import { classifyRecordResult, classifyResourceResult } from './useResource.ts';
 
 const evidence = { origin: 'runtime' as const, observedAt: '2026-12-03T10:00:00Z', source: 'podman stats', window: '最近一次采样', isEstimate: false };
 
@@ -45,4 +45,52 @@ test('classifyResourceResult 不把无法识别的响应当作成功', () => {
   assert.equal(classifyResourceResult(200, 'ok').state, 'collection-failed');
   assert.equal(classifyResourceResult(200, null).state, 'collection-failed');
   assert.equal(classifyResourceResult(200, { message: 'hi' }).state, 'collection-failed');
+});
+
+test('classifyRecordResult 识别 Record 外壳并保留证据与原因', () => {
+  const collected = classifyRecordResult<{ assetId: string }>(200, { state: 'collected', value: { assetId: 'orders' }, evidence });
+  assert.deepEqual(collected, {
+    state: 'collected',
+    value: { assetId: 'orders' },
+    reason: '',
+    evidence,
+    observedAt: '2026-12-03T10:00:00Z',
+  });
+  const denied = classifyRecordResult(200, { state: 'permission-denied', value: null, evidence, reason: '需要审计角色' });
+  assert.equal(denied.state, 'permission-denied');
+  assert.equal(denied.value, null);
+  assert.equal(denied.reason, '需要审计角色');
+});
+
+test('classifyRecordResult 把 404 视为未接入并优先采用后端原因', () => {
+  const missing = classifyRecordResult(404, {
+    state: 'not-connected',
+    value: null,
+    evidence,
+    reason: '当前目录中不存在 id 为 "missing" 的资产',
+  });
+  assert.equal(missing.state, 'not-connected');
+  assert.equal(missing.value, null);
+  assert.match(missing.reason, /当前目录中不存在/);
+  assert.equal(missing.evidence?.source, 'podman stats');
+
+  const legacyMissing = classifyRecordResult(404, { error: 'not found' });
+  assert.equal(legacyMissing.state, 'not-connected');
+  assert.equal(legacyMissing.reason, '接口尚未接入或尚未部署');
+});
+
+test('classifyRecordResult 区分权限受限、空值与无法识别的响应', () => {
+  const denied = classifyRecordResult(403, null);
+  assert.equal(denied.state, 'permission-denied');
+  assert.match(denied.reason, /HTTP 403/);
+
+  const declaredEmpty = classifyRecordResult(200, { state: 'collected', value: null, evidence });
+  assert.equal(declaredEmpty.state, 'empty');
+  assert.equal(declaredEmpty.value, null);
+  assert.match(declaredEmpty.reason, /没有返回该资产的画像内容/);
+
+  assert.equal(classifyRecordResult(200, { assetId: 'orders' }).state, 'collection-failed');
+  assert.equal(classifyRecordResult(200, 'ok').state, 'collection-failed');
+  assert.equal(classifyRecordResult(null, null).state, 'collection-failed');
+  assert.equal(classifyRecordResult(204, undefined).state, 'collection-failed');
 });

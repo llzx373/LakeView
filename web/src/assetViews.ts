@@ -11,19 +11,15 @@ export function assetValue(value?: string | null): string {
 
 /**
  * 选中规则（纯函数，便于测试与 URL 恢复）：
- * - URL 指定的有效 id 始终优先（窄屏也一样，直接粘贴链接即可看到该表）；
- * - 显式传入空串表示用户关闭了检查器，桌面端也不再自动展开；
- * - 未指定时，桌面端默认第一张表，窄屏等待用户选择，避免遮挡资产列表；
- * - URL 指定了不存在的 id 时按“无法恢复”处理，回落到默认行为（App 会清除该参数）。
+ * - URL 指定的有效 id 始终优先，直接粘贴链接即可打开该表（步骤 02 深链接行为不变）；
+ * - 未指定、显式空串或无效 id 都停留在目录列表：完整资产页占满整页宽度，
+ *   不再像右侧窄栏那样在桌面端自动展开第一张表；
+ * - 无效 id 由 App 清除该 URL 参数。
  */
-export function resolveAssetSelection(assets: Asset[], requestedId: string | undefined, compact: boolean): string {
+export function resolveAssetSelection(assets: Asset[], requestedId: string | undefined): string {
   const requested = requestedId?.trim();
-  if (requested) {
-    if (assets.some((asset) => asset.id === requested)) return requested;
-    return compact ? '' : assets[0]?.id ?? '';
-  }
-  if (requestedId !== undefined) return '';
-  return compact ? '' : assets[0]?.id ?? '';
+  if (requested && assets.some((asset) => asset.id === requested)) return requested;
+  return '';
 }
 
 /** 字段类型的装饰色，仅用于行首圆点；不承担任何语义。 */
