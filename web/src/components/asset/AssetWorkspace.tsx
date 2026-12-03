@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, Database, RefreshCw } from 'lucide-react';
-import type { AccessPermissionChange, AccessRecord, Asset, AssetAccess as AssetAccessModel, AssetProfile, AssetQuality as AssetQualityModel, AssetSchema as AssetSchemaModel, AssetSemantics as AssetSemanticsModel, AssetUsage as AssetUsageModel, ImpactAnalysis, LineageGraph, LineageGraphQuery, MaintenanceDetail, MetricDefinitionDetail, MetricDefinitionSummary, SharingObject, SnapshotDetail } from '../../types';
+import type { AccessPermissionChange, AccessRecord, AIAssetDetail, Asset, AssetAccess as AssetAccessModel, AssetAIContext, AssetProfile, AssetQuality as AssetQualityModel, AssetSchema as AssetSchemaModel, AssetSemantics as AssetSemanticsModel, AssetUsage as AssetUsageModel, ImpactAnalysis, LineageGraph, LineageGraphQuery, MaintenanceDetail, MetricDefinitionDetail, MetricDefinitionSummary, SharingObject, SnapshotDetail } from '../../types';
 import { assetValue } from '../../assetViews';
 import { buildAssetTabs, resolveAssetTab } from '../../assetTabs';
 import { describeTableType } from '../../assetProfile';
+import { describeAssetAIContext } from '../../aiGovernance';
 import { DEFAULT_LINEAGE_DEPTH, buildImpactRequestUrl, buildLineageRequestUrl, summarizeMaskedNodes } from '../../lineageGraph';
 import { DEFAULT_SNAPSHOT_LIMIT } from '../../snapshotHealth';
 import { summarizeAssetSemantics } from '../../semanticMetrics';
@@ -11,6 +12,7 @@ import { useResource } from '../../useResource';
 import { TabPanel, Tabs } from '../Tabs';
 import { EvidenceBadge, EvidenceDetail } from '../Evidence';
 import { AssetAccess } from './AssetAccess';
+import { AssetAI } from './AssetAI';
 import { AssetLineage } from './AssetLineage';
 import { AssetOverview } from './AssetOverview';
 import { AssetQuality } from './AssetQuality';
@@ -29,8 +31,10 @@ interface AssetWorkspaceProps {
 
 /**
  * 完整资产工作区：取代右侧 300px 窄栏，占满内容宽度。
- * 页签只注册已实现能力（概览、Schema、质量、血缘、快照与维护、权限与访问、使用与共享、语义）；
+ * 页签只注册已实现能力（概览、Schema、质量、血缘、快照与维护、权限与访问、使用与共享、语义、AI 与模型）；
  * 各项明细各自走独立 GET + Record[T] / Collection[T]，不进入 2 秒一次的 SSE 快照。
+ * 步骤 22 的 AI 资产是资产的扩展类型：不新增主导航（路线图 7.2），
+ * 只在有模型 / Agent 消费本资产时追加「AI 与模型」页签。
  */
 export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<string>(() => resolveAssetTab(initialTab));
@@ -66,6 +70,16 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
   const semanticsUrl = `/api/v1/assets/${encodeURIComponent(asset.id)}/semantics`;
   const semanticsResource = useResource<AssetSemanticsModel>(semanticsUrl, { shape: 'record' });
   const semanticsRegistryResource = useResource<MetricDefinitionSummary>('/api/v1/semantics/metrics', { shape: 'collection' });
+  // 步骤 22：AI 与模型页签走两个独立 GET —— 资产 AI 上下文（谁在消费本资产、暴露摘要、
+  // 端到端链路）与选中 AI 资产的治理明细（依赖、工具、调用与成本、配置变更、Trace）。
+  // 两者都不进入 SSE 快照；没有 AI 消费者时不建立空页签（路线图 7.2 / 12.6）。
+  const aiContextUrl = `/api/v1/assets/${encodeURIComponent(asset.id)}/ai`;
+  const aiContextResource = useResource<AssetAIContext>(aiContextUrl, { shape: 'record' });
+  const aiContext = aiContextResource.record;
+  const [selectedAIAsset, setSelectedAIAsset] = useState<string | null>(null);
+  const aiAssetId = selectedAIAsset ?? aiContext?.consumers?.[0]?.assetId ?? null;
+  const aiDetailUrl = aiAssetId ? `/api/v1/ai/assets/${encodeURIComponent(aiAssetId)}` : null;
+  const aiDetailResource = useResource<AIAssetDetail>(aiDetailUrl, { shape: 'record', enabled: Boolean(aiDetailUrl) });
   const profile = resource.record;
   const schema = schemaResource.record;
   const quality = qualityResource.record;
@@ -123,6 +137,13 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
   const semanticsMetricCount = semanticsSummary.metricCount;
   const semanticsCertifiedCount = semanticsSummary.certifiedCount;
   const semanticsFanOutCount = semanticsSummary.fanOutCount;
+  // AI 与模型页签只在有 AI 消费者时展示：没有模型 / Agent 消费本资产时不建立空页签，
+  // 风险与证据不足优先出现在提示里，避免被「N 个资产」淹没。
+  const aiTabHint = describeAssetAIContext(aiContext);
+  const aiAvailable = aiTabHint.available;
+  const aiConsumerCount = aiTabHint.consumerCount;
+  const aiAttentionCount = aiTabHint.attentionCount;
+  const aiLowConfidenceCount = aiContext?.exposure?.lowConfidenceCount ?? 0;
   const columnOptions = useMemo(() => {
     const fromSchema = schema?.currentVersion?.columns?.map((column) => column.name).filter(Boolean) ?? [];
     const fromAsset = asset.schemaFields?.map((field) => field.name).filter(Boolean) ?? [];
@@ -137,9 +158,10 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
       { available: snapshotsAvailable, snapshotCount, hasPhysicalLayout: snapshotsPhysical },
       { available: accessAvailable, grantCount: accessGrantCount, deniedRecordCount: accessDeniedCount, lowConfidenceCount: accessLowConfidenceCount },
       { available: usageAvailable, queryCount: usageQueryCount, unconfirmedConsumerCount: usageUnconfirmedCount },
-      { available: semanticsAvailable, metricCount: semanticsMetricCount, certifiedCount: semanticsCertifiedCount, fanOutCount: semanticsFanOutCount },
+      {available: semanticsAvailable, metricCount: semanticsMetricCount, certifiedCount: semanticsCertifiedCount, fanOutCount: semanticsFanOutCount},
+      { available: aiAvailable, consumerCount: aiConsumerCount, attentionCount: aiAttentionCount, lowConfidenceCount: aiLowConfidenceCount },
     ),
-    [profile, schemaAvailable, schemaFieldCount, lineageAvailable, lineageNodeCount, lineageMaskedCount, qualityAvailable, qualityRuleCount, qualityFailedCount, quality?.score?.scoreState, snapshotsAvailable, snapshotCount, snapshotsPhysical, accessAvailable, accessGrantCount, accessDeniedCount, accessLowConfidenceCount, usageAvailable, usageQueryCount, usageUnconfirmedCount, semanticsAvailable, semanticsMetricCount, semanticsCertifiedCount, semanticsFanOutCount],
+    [profile, schemaAvailable, schemaFieldCount, lineageAvailable, lineageNodeCount, lineageMaskedCount, qualityAvailable, qualityRuleCount, qualityFailedCount, quality?.score?.scoreState, snapshotsAvailable, snapshotCount, snapshotsPhysical, accessAvailable, accessGrantCount, accessDeniedCount, accessLowConfidenceCount, usageAvailable, usageQueryCount, usageUnconfirmedCount, semanticsAvailable, semanticsMetricCount, semanticsCertifiedCount, semanticsFanOutCount, aiAvailable, aiConsumerCount, aiAttentionCount, aiLowConfidenceCount],
   );
   const active = resolveAssetTab(activeTab, tabs);
   const impactUrl = useMemo(() => buildImpactRequestUrl(asset.id, lineageQuery.column), [asset.id, lineageQuery.column]);
@@ -331,6 +353,29 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
             onRetry={() => {
               void semanticsResource.reload();
               void semanticsRegistryResource.reload();
+            }}
+          />
+        </TabPanel>
+      )}
+      {aiAvailable && (
+        <TabPanel idBase={idBase} id="ai" active={active === 'ai'} className="asset-tab-panel">
+          <AssetAI
+            assetId={asset.id}
+            assetName={asset.name}
+            context={aiContext}
+            state={aiContextResource.state}
+            reason={aiContextResource.reason}
+            evidence={aiContextResource.evidence ?? null}
+            selectedAssetId={aiAssetId}
+            onSelectAsset={setSelectedAIAsset}
+            detail={aiDetailResource.record}
+            detailState={aiDetailResource.state}
+            detailReason={aiDetailResource.reason}
+            detailEvidence={aiDetailResource.evidence ?? null}
+            onRetryDetail={() => void aiDetailResource.reload()}
+            onRetry={() => {
+              void aiContextResource.reload();
+              if (aiAssetId) void aiDetailResource.reload();
             }}
           />
         </TabPanel>

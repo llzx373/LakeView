@@ -5173,3 +5173,336 @@ export interface AssetSemantics {
   note: string;
   evidence: EvidenceMeta;
 }
+
+/* ---------------------------------------------------------------------------
+ * 步骤 22 · AI 资产治理（路线图 5.1.7、7.2、8）
+ *
+ * AI 资产是湖仓资产的扩展类型，不新增独立导航页（路线图 7.2）。
+ * 证据边界：策略未采集（not-collected）时敏感暴露风险只能是 undetermined，
+ * 不能视为已安全；低置信度分类只作为建议；Token 与成本是估算，不是账单；
+ * 执行 Trace 的 traceState 恒为 field-match，载荷中不存在 traceId 字段。
+ * ------------------------------------------------------------------------- */
+
+export type AIAssetKind = 'model' | 'agent' | 'tool' | 'vector-index' | 'feature-table' | 'function' | 'endpoint';
+export type AIAssetStatus = 'active' | 'deprecated' | 'pending-review' | 'not-configured';
+export type AIPolicyCoverage = 'covered' | 'partial' | 'uncovered' | 'not-collected';
+export type AIRiskLevel = 'low' | 'medium' | 'high' | 'critical' | 'undetermined';
+export type AISampleState = 'sufficient' | 'insufficient-samples' | 'not-collected';
+export type AITraceNodeKind = 'tool-call' | 'data-read' | 'model-call' | 'return';
+export type AITraceNodeStatus = 'ok' | 'error' | 'skipped';
+export type AIConfigChangeKind =
+  | 'model-version'
+  | 'tool-set'
+  | 'system-prompt'
+  | 'semantic-view'
+  | 'data-object'
+  | 'lifecycle';
+export type AIGovernanceFlag =
+  | 'deprecated-still-called'
+  | 'policy-not-collected'
+  | 'low-confidence-only'
+  | 'insufficient-samples'
+  | 'sensitive-exposure'
+  | 'not-configured';
+export type AIChainNodeSource = 'lineage' | 'ai-registry';
+export type AIChainEdgeSource = 'lineage' | 'declared-dependency' | 'serving-endpoint';
+/** 关联证据的两级因果标注（与 incidents.go 的 IncidentEvidenceConfidence 镜像）。 */
+export type AIEvidenceConfidence = 'confirmed' | 'temporal';
+
+/** Token 用量：合计必须等于输入 + 输出。 */
+export interface AITokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+}
+
+/** model-inference 估算成本：isEstimate=true、isBill=false，不是账单。 */
+export interface AICostEstimate {
+  category: CostCategory;
+  basis: string;
+  amountCny: number;
+  currency: string;
+  isEstimate: boolean;
+  isBill: boolean;
+  pricingBasis: string;
+  delayHours: number;
+  delayNote: string;
+  nonBillingNote: string;
+  note?: string;
+  evidence: EvidenceMeta;
+}
+
+/** 调用与成本分块：样本不足 / 未采集时分项为 null，绝不写成 0。 */
+export interface AICallMetrics {
+  state: DataState;
+  sampleState: AISampleState;
+  reason?: string;
+  window: string;
+  callCount: number | null;
+  minSamples: number;
+  tokens: AITokenUsage | null;
+  latencyP50Ms: number | null;
+  latencyP95Ms: number | null;
+  errorRate: number | null;
+  cost: AICostEstimate | null;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface AIDataDependency {
+  assetId: string;
+  assetName: string;
+  columns: string[];
+  purpose: string;
+  note?: string;
+  evidence: EvidenceMeta;
+}
+
+export interface AISemanticView {
+  metricId: string;
+  displayName: string;
+  purpose: string;
+  evidence: EvidenceMeta;
+}
+
+export interface AIFeatureSource {
+  nodeId: string;
+  name: string;
+  kind: AIAssetKind;
+  purpose: string;
+  evidence: EvidenceMeta;
+}
+
+export interface AIToolUsage {
+  id: string;
+  name: string;
+  purpose: string;
+  accessesSensitiveData: boolean;
+  sensitiveColumns: string[];
+  callCount: number | null;
+  note?: string;
+  evidence: EvidenceMeta;
+}
+
+/** 敏感列分类：低置信度只作为建议，不是确定结论。 */
+export interface SensitiveColumnExposure {
+  assetId: string;
+  assetName: string;
+  column: string;
+  tag: AccessSensitiveTag | string;
+  source: AccessClassificationSource | string;
+  confidence: number;
+  lowConfidence: boolean;
+  lastScannedAt: string | null;
+  note?: string;
+}
+
+/** 敏感暴露：策略覆盖四态 + 风险等级 + 依据。 */
+export interface AISensitiveExposure {
+  accessesSensitive: boolean;
+  scanState: DataState;
+  scanReason?: string;
+  threshold: number;
+  columns: SensitiveColumnExposure[];
+  lowConfidenceCount: number;
+  policyCoverage: AIPolicyCoverage;
+  policyNote: string;
+  rowFilterState: AccessPolicyDisplayState;
+  columnMaskState: AccessPolicyDisplayState;
+  tagPolicyState: AccessPolicyDisplayState;
+  projectionState: AccessPolicyDisplayState;
+  sensitiveAccessCount7d: number | null;
+  accessWindow: string;
+  riskLevel: AIRiskLevel;
+  riskReasons: string[];
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface AIConfigChangeItem {
+  kind: AIConfigChangeKind;
+  label: string;
+  before: string;
+  after: string;
+  changed: boolean;
+}
+
+export interface AIConfigChange {
+  id: string;
+  changedAt: string;
+  changedBy: string;
+  items: AIConfigChangeItem[];
+  summary: string;
+  evidence: EvidenceMeta;
+}
+
+/** 执行节点：字段匹配关联，不是分布式 Trace。 */
+export interface AITraceNode {
+  id: string;
+  kind: AITraceNodeKind;
+  label: string;
+  startedAt: string;
+  endedAt: string;
+  status: AITraceNodeStatus;
+  detail: string;
+  matchField: string;
+  confidence: AIEvidenceConfidence;
+  confidenceLabel: string;
+  confidenceNote: string;
+  evidence: EvidenceMeta;
+}
+
+export interface AIExecutionTrace {
+  state: DataState;
+  reason?: string;
+  traceState: string;
+  traceStateLabel: string;
+  explanation: string;
+  distributedTrace: boolean;
+  matchFields: string[];
+  nodes: AITraceNode[];
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface AIChainNode {
+  nodeId: string;
+  name: string;
+  kind: LineageNodeKind;
+  assetKind?: AIAssetKind;
+  assetId?: string;
+  namespace: string;
+  owner: string;
+  source: AIChainNodeSource;
+  inLineage: boolean;
+  registered: boolean;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface AIChainEdge {
+  fromNodeId: string;
+  toNodeId: string;
+  source: AIChainEdgeSource;
+  purpose: string;
+  producerId?: string;
+  confidence: AIEvidenceConfidence;
+  evidence: EvidenceMeta;
+}
+
+export interface AIEndToEndLineage {
+  state: DataState;
+  reason?: string;
+  rootNodeId?: string;
+  nodes: AIChainNode[];
+  edges: AIChainEdge[];
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** AI 资产治理明细（Record[AIAssetDetail]）。 */
+export interface AIAssetDetail {
+  id: string;
+  name: string;
+  namespace: string;
+  kind: AIAssetKind;
+  version: string;
+  owner: string;
+  status: AIAssetStatus;
+  endpoint?: string;
+  description: string;
+  dataDependencies: AIDataDependency[];
+  featureSources: AIFeatureSource[];
+  semanticViews: AISemanticView[];
+  tools: AIToolUsage[];
+  calls: AICallMetrics;
+  exposure: AISensitiveExposure;
+  configChanges: AIConfigChange[];
+  configChangeState: DataState;
+  configChangeNote: string;
+  trace: AIExecutionTrace;
+  lineage: AIEndToEndLineage;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** AI 资产注册表条目（Collection[AIAssetSummary]）。 */
+export interface AIAssetSummary {
+  id: string;
+  name: string;
+  kind: AIAssetKind;
+  version: string;
+  owner: string;
+  status: AIAssetStatus;
+  endpoint?: string;
+  callCount: number | null;
+  callSampleState: AISampleState;
+  totalTokens: number | null;
+  exposureRisk: AIRiskLevel;
+  policyCoverage: AIPolicyCoverage;
+  sensitiveColumnCount: number;
+  lowConfidenceCount: number;
+  estimatedCostCny: number | null;
+  costIsEstimate: boolean;
+  traceState: string;
+  governanceFlags: AIGovernanceFlag[];
+  governanceNote: string;
+  evidence: EvidenceMeta;
+}
+
+/** 消费某个湖仓资产的 AI 资产摘要。 */
+export interface AssetAIConsumer {
+  assetId: string;
+  name: string;
+  kind: AIAssetKind;
+  version: string;
+  owner: string;
+  status: AIAssetStatus;
+  purpose: string;
+  callCount: number | null;
+  sampleState: AISampleState;
+  totalTokens: number | null;
+  exposureRisk: AIRiskLevel;
+  policyCoverage: AIPolicyCoverage;
+  sensitiveColumnCount: number;
+  lowConfidenceCount: number;
+  traceState: string;
+  governanceFlags: AIGovernanceFlag[];
+  evidence: EvidenceMeta;
+}
+
+export interface AIRiskCount {
+  level: AIRiskLevel;
+  count: number;
+}
+
+export interface AIPolicyCoverageCount {
+  coverage: AIPolicyCoverage;
+  count: number;
+}
+
+export interface AssetAIExposureSummary {
+  consumerCount: number;
+  sensitiveConsumerCount: number;
+  attentionCount: number;
+  maxRisk: AIRiskLevel;
+  riskCounts: AIRiskCount[];
+  coverageCounts: AIPolicyCoverageCount[];
+  sensitiveColumns: string[];
+  lowConfidenceCount: number;
+  totalTokens: number | null;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** 资产 AI 上下文（Record[AssetAIContext]）。 */
+export interface AssetAIContext {
+  assetId: string;
+  assetName: string;
+  namespace: string;
+  consumers: AssetAIConsumer[];
+  exposure: AssetAIExposureSummary;
+  chain: AIEndToEndLineage;
+  note: string;
+  evidence: EvidenceMeta;
+}

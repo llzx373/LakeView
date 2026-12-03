@@ -4655,3 +4655,142 @@ code, kbd { font-family: var(--mono); }
   .asset-semantics-table tbody tr.is-selected, .asset-semantics-table tbody tr.is-fanout { outline: 1px dashed CanvasText; }
   .asset-semantics-sql pre { color: CanvasText; }
 }
+
+/* ==========================================================================
+   步骤 22 · AI 资产治理（路线图 5.1.7、7.2、8）
+   AI 资产是湖仓资产的扩展类型；不新增独立导航页，样式只服务资产页签内的区块。
+   设计约束：文字不小于 12px、表格在紧凑屏横向滚动、Trace 与血缘提供等价数据表、
+   动画可被 prefers-reduced-motion 关闭、forced-colors 下退化为系统色。
+   ========================================================================== */
+
+.asset-ai { display: flex; flex-direction: column; gap: 16px; }
+.asset-ai-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--content-raised); }
+.asset-ai-head > div:first-child > span { color: var(--muted); font-size: 12px; letter-spacing: .16em; }
+.asset-ai-head h2 { margin: 2px 0 4px; font-size: 18px; color: var(--text); }
+.asset-ai-head p { margin: 0; max-width: 78ch; color: var(--muted); font-size: 12.5px; line-height: 1.75; }
+.asset-ai-actions, .asset-ai-block-evidence, .asset-ai-subblock-evidence { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.asset-ai-fallback-evidence { display: flex; gap: 8px; align-items: center; }
+
+.asset-ai-banner { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--amber) 38%, transparent); border-radius: 10px; color: var(--amber); font-size: 12px; line-height: 1.7; }
+.asset-ai-banner strong { color: inherit; }
+
+.asset-ai-block { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--content-raised); }
+.asset-ai-block-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; justify-content: space-between; }
+.asset-ai-block-head > div:first-child > span { color: var(--muted); font-size: 12px; letter-spacing: .16em; }
+.asset-ai-block-head h3 { margin: 2px 0 0; font-size: 15px; color: var(--text); }
+.asset-ai-block-head p { margin: 4px 0 0; max-width: 82ch; color: var(--muted); font-size: 12px; line-height: 1.7; }
+
+.asset-ai-table-scroll { max-width: 100%; overflow-x: auto; border-radius: 10px; }
+.asset-ai-table-scroll:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+.asset-ai-table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 12px; }
+.asset-ai-consumers { min-width: 1080px; }
+.asset-ai-tools, .asset-ai-columns, .asset-ai-policies, .asset-ai-config, .asset-ai-trace, .asset-ai-chain-nodes, .asset-ai-chain-edges { min-width: 880px; }
+.asset-ai-table caption { padding-bottom: 8px; color: var(--muted); font-size: 12px; text-align: left; }
+.asset-ai-table thead th { padding: 8px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 500; text-align: left; white-space: nowrap; }
+.asset-ai-table tbody th, .asset-ai-table tbody td { padding: 9px 10px; border-bottom: 1px solid var(--line); color: var(--content-text); text-align: left; vertical-align: top; line-height: 1.65; }
+.asset-ai-table tbody th { font-weight: 600; }
+.asset-ai-table tbody small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.asset-ai-table tbody p { margin: 0; color: var(--content-text); font-size: 12px; line-height: 1.65; }
+.asset-ai-table code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.asset-ai-table tbody tr.is-selected { background: color-mix(in srgb, var(--mint) 7%, transparent); }
+.asset-ai-table tbody tr.is-attention { outline: 1px dashed color-mix(in srgb, var(--amber) 45%, transparent); }
+.asset-ai-table tbody tr.is-sensitive { background: color-mix(in srgb, var(--amber) 6%, transparent); }
+.asset-ai-table tbody tr.is-low-confidence { background: color-mix(in srgb, var(--amber) 5%, transparent); }
+.asset-ai-table tbody tr.is-not-collected { background: color-mix(in srgb, var(--muted) 6%, transparent); }
+.asset-ai-table tbody tr.is-error { background: color-mix(in srgb, var(--cyan) 7%, transparent); }
+.asset-ai-select { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--content-text); font-size: 12px; cursor: pointer; }
+.asset-ai-select:hover, .asset-ai-select:focus-visible { border-color: var(--mint); color: var(--mint); }
+.asset-ai-select[aria-pressed='true'] { border-color: color-mix(in srgb, var(--mint) 45%, transparent); color: var(--mint); }
+
+.asset-ai-pill { display: inline-flex; gap: 4px; align-items: center; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; white-space: nowrap; }
+.asset-ai-pill.positive { color: var(--mint); border-color: color-mix(in srgb, var(--mint) 40%, transparent); }
+.asset-ai-pill.info { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 36%, transparent); }
+.asset-ai-pill.warning { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 42%, transparent); }
+.asset-ai-pill.danger { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 45%, transparent); }
+.asset-ai-pill.pending, .asset-ai-pill.neutral { color: var(--muted); }
+.asset-ai-badge { display: inline-flex; gap: 6px; align-items: center; width: fit-content; margin: 0; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; }
+.asset-ai-badge.positive { color: var(--mint); border-color: color-mix(in srgb, var(--mint) 40%, transparent); }
+.asset-ai-badge.warning { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 42%, transparent); }
+.asset-ai-badge.pending, .asset-ai-badge.info, .asset-ai-badge.neutral { color: var(--muted); }
+
+.asset-ai-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.asset-ai-note.is-warning { color: var(--amber); }
+
+.asset-ai-consumer-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 0; }
+.asset-ai-consumer-summary > div { padding: 10px 12px; border: 1px solid var(--content-border); border-radius: 10px; background: var(--content-surface); }
+.asset-ai-consumer-summary dt { color: var(--muted); font-size: 12px; }
+.asset-ai-consumer-summary dd { margin: 6px 0 0; color: var(--content-text); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.asset-ai-consumer-summary small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+
+.asset-ai-detail { display: flex; flex-direction: column; gap: 14px; }
+.asset-ai-detail-head h4 { margin: 0; color: var(--text); font-size: 16px; }
+.asset-ai-detail-title { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.asset-ai-detail-head p { margin: 6px 0 0; max-width: 86ch; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+.asset-ai-detail-foot { display: flex; gap: 8px; align-items: center; }
+.asset-ai-inline-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 8px 0 0; }
+.asset-ai-inline-facts > div { padding: 8px 10px; border: 1px solid var(--content-border); border-radius: 8px; }
+.asset-ai-inline-facts dt { color: var(--muted); font-size: 12px; }
+.asset-ai-inline-facts dd { margin: 4px 0 0; color: var(--content-text); font-size: 12.5px; overflow-wrap: anywhere; }
+
+.asset-ai-subblock { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.asset-ai-subblock-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; justify-content: space-between; }
+.asset-ai-subblock h4 { display: flex; gap: 6px; align-items: center; margin: 0; color: var(--text); font-size: 13px; }
+
+.asset-ai-call-grid, .asset-ai-exposure-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 0; }
+.asset-ai-call-grid > div, .asset-ai-exposure-grid > div { padding: 10px 12px; border: 1px solid var(--content-border); border-radius: 10px; background: var(--content-surface); }
+.asset-ai-call-grid > div.is-muted, .asset-ai-exposure-grid > div.is-risk.is-attention { border-color: color-mix(in srgb, var(--amber) 42%, transparent); }
+.asset-ai-call-grid dt, .asset-ai-exposure-grid dt { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
+.asset-ai-call-grid dd, .asset-ai-exposure-grid dd { margin: 6px 0 0; color: var(--content-text); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.asset-ai-call-grid small, .asset-ai-exposure-grid small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+
+.asset-ai-risk-reasons { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--content-border); border-radius: 10px; background: var(--content-surface); }
+.asset-ai-risk-reasons strong { color: var(--content-text); font-size: 12.5px; }
+.asset-ai-risk-reasons ul { display: grid; gap: 4px; margin: 0; padding-left: 18px; color: var(--content-text); font-size: 12px; line-height: 1.7; }
+.asset-ai-diff-list { margin: 6px 0 0; padding-left: 18px; color: var(--content-muted); font-size: 12px; line-height: 1.7; }
+
+.asset-ai-trace-banner { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--cyan) 36%, transparent); border-radius: 10px; color: var(--cyan); font-size: 12px; line-height: 1.7; }
+.asset-ai-trace-banner strong { color: inherit; font-size: 12.5px; }
+.asset-ai-trace-banner span { color: var(--content-muted); }
+.asset-ai-trace-state { color: var(--content-muted); font-size: 12px; }
+
+.asset-ai-chain { display: flex; flex-direction: column; gap: 10px; }
+.asset-ai-chain-evidence { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.asset-ai-chain-figure { margin: 0; padding: 12px; border: 1px solid var(--content-border); border-radius: 10px; background: var(--content-surface); overflow-x: auto; }
+.asset-ai-chain-figure figcaption { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
+.asset-ai-chain-figure svg { display: block; width: 100%; min-width: 640px; height: auto; margin-top: 8px; }
+.asset-ai-chain-figure-title { fill: var(--muted); font-size: 12px; letter-spacing: .08em; }
+.asset-ai-chain-figure-node { fill: color-mix(in srgb, var(--mint) 6%, transparent); stroke: var(--line); stroke-width: 1; }
+.asset-ai-chain-figure-label { fill: var(--content-text); font-size: 12px; }
+.asset-ai-chain-figure-edge { stroke: var(--line); stroke-width: 1.4; stroke-dasharray: 4 3; }
+.asset-ai-chain-figure-arrow { fill: var(--muted); font-size: 12px; }
+
+@media (max-width: 1020px) {
+  .asset-ai-call-grid, .asset-ai-exposure-grid { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .asset-ai-head, .asset-ai-block { padding: 12px; }
+  .asset-ai-table, .asset-ai-consumers, .asset-ai-tools, .asset-ai-columns, .asset-ai-policies,
+  .asset-ai-config, .asset-ai-trace, .asset-ai-chain-nodes, .asset-ai-chain-edges { min-width: 620px; }
+  .asset-ai-chain-figure svg { min-width: 520px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .asset-ai, .asset-ai * { transition: none !important; animation: none !important; }
+}
+
+@media (forced-colors: active) {
+  .asset-ai-head, .asset-ai-block, .asset-ai-subblock, .asset-ai-consumer-summary > div,
+  .asset-ai-call-grid > div, .asset-ai-exposure-grid > div, .asset-ai-risk-reasons,
+  .asset-ai-inline-facts > div, .asset-ai-banner, .asset-ai-trace-banner,
+  .asset-ai-chain-figure, .asset-ai-table-scroll { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .asset-ai-table thead th, .asset-ai-table tbody th, .asset-ai-table tbody td { color: CanvasText; }
+  .asset-ai-pill, .asset-ai-badge, .asset-ai-select { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .asset-ai-select[aria-pressed='true'] { outline: 1px solid CanvasText; }
+  .asset-ai-table tbody tr.is-selected, .asset-ai-table tbody tr.is-attention,
+  .asset-ai-table tbody tr.is-sensitive, .asset-ai-table tbody tr.is-low-confidence,
+  .asset-ai-table tbody tr.is-error { outline: 1px dashed CanvasText; background: Canvas; }
+  .asset-ai-chain-figure-node { fill: Canvas; stroke: CanvasText; }
+  .asset-ai-chain-figure-label, .asset-ai-chain-figure-title, .asset-ai-chain-figure-arrow { fill: CanvasText; }
+  .asset-ai-chain-figure-edge { stroke: CanvasText; }
+}

@@ -3082,3 +3082,89 @@
   [data-theme='helios'] .asset-semantics-pill,
   [data-theme='helios'] .asset-semantics-select { border-color: CanvasText; background: Canvas; color: CanvasText; }
 }
+
+/* ---------------------------------------------------------------------------
+ * 步骤 22 · AI 资产治理（helios 主题）
+ * 只调整表面、文字与语气色；结构、表格与端到端链路等价数据表沿用 styles.css。
+ * ------------------------------------------------------------------------- */
+
+[data-theme='helios'] .asset-ai-head,
+[data-theme='helios'] .asset-ai-block,
+[data-theme='helios'] .asset-ai-subblock,
+[data-theme='helios'] .asset-ai-consumer-summary > div,
+[data-theme='helios'] .asset-ai-call-grid > div,
+[data-theme='helios'] .asset-ai-exposure-grid > div,
+[data-theme='helios'] .asset-ai-risk-reasons,
+[data-theme='helios'] .asset-ai-inline-facts > div,
+[data-theme='helios'] .asset-ai-chain-figure { background: var(--content-raised); border-color: var(--content-border); }
+[data-theme='helios'] .asset-ai-head h2,
+[data-theme='helios'] .asset-ai-block-head h3,
+[data-theme='helios'] .asset-ai-subblock h4,
+[data-theme='helios'] .asset-ai-detail-head h4,
+[data-theme='helios'] .asset-ai-consumer-summary dd,
+[data-theme='helios'] .asset-ai-call-grid dd,
+[data-theme='helios'] .asset-ai-exposure-grid dd,
+[data-theme='helios'] .asset-ai-inline-facts dd,
+[data-theme='helios'] .asset-ai-table tbody th,
+[data-theme='helios'] .asset-ai-table tbody td,
+[data-theme='helios'] .asset-ai-risk-reasons strong { color: var(--content-text); }
+[data-theme='helios'] .asset-ai-head p,
+[data-theme='helios'] .asset-ai-block-head p,
+[data-theme='helios'] .asset-ai-note,
+[data-theme='helios'] .asset-ai-table caption,
+[data-theme='helios'] .asset-ai-table thead th,
+[data-theme='helios'] .asset-ai-table tbody small,
+[data-theme='helios'] .asset-ai-consumer-summary dt,
+[data-theme='helios'] .asset-ai-consumer-summary small,
+[data-theme='helios'] .asset-ai-call-grid dt,
+[data-theme='helios'] .asset-ai-call-grid small,
+[data-theme='helios'] .asset-ai-exposure-grid dt,
+[data-theme='helios'] .asset-ai-exposure-grid small,
+[data-theme='helios'] .asset-ai-diff-list,
+[data-theme='helios'] .asset-ai-trace-state { color: var(--content-muted); }
+[data-theme='helios'] .asset-ai-pill.positive, [data-theme='helios'] .asset-ai-badge.positive { color: var(--helios-success, var(--mint)); border-color: color-mix(in srgb, var(--helios-success, var(--mint)) 40%, transparent); }
+[data-theme='helios'] .asset-ai-pill.info { color: var(--helios-accent-strong, var(--cyan)); }
+[data-theme='helios'] .asset-ai-pill.warning,
+[data-theme='helios'] .asset-ai-badge.warning,
+[data-theme='helios'] .asset-ai-banner,
+[data-theme='helios'] .asset-ai-note.is-warning { color: var(--helios-warning, var(--amber)); }
+[data-theme='helios'] .asset-ai-pill.danger { color: var(--helios-danger, var(--cyan)); }
+[data-theme='helios'] .asset-ai-banner,
+[data-theme='helios'] .asset-ai-call-grid > div.is-muted,
+[data-theme='helios'] .asset-ai-exposure-grid > div.is-risk.is-attention { border-color: color-mix(in srgb, var(--helios-warning, var(--amber)) 40%, transparent); }
+[data-theme='helios'] .asset-ai-trace-banner { color: var(--helios-accent-strong, var(--cyan)); border-color: color-mix(in srgb, var(--helios-accent-strong, var(--cyan)) 36%, transparent); }
+[data-theme='helios'] .asset-ai-select { background: var(--content-surface); border-color: var(--content-border); color: var(--content-text); }
+[data-theme='helios'] .asset-ai-select:hover,
+[data-theme='helios'] .asset-ai-select:focus-visible { color: var(--helios-accent-strong, var(--mint)); border-color: var(--helios-accent-strong, var(--mint)); }
+[data-theme='helios'] .asset-ai-chain-figure-node { fill: color-mix(in srgb, var(--helios-accent-strong, var(--mint)) 8%, transparent); stroke: var(--content-border); }
+[data-theme='helios'] .asset-ai-chain-figure-label { fill: var(--content-text); }
+[data-theme='helios'] .asset-ai-chain-figure-title,
+[data-theme='helios'] .asset-ai-chain-figure-arrow { fill: var(--content-muted); }
+[data-theme='helios'] .asset-ai-table tbody tr.is-selected { background: color-mix(in srgb, var(--helios-success, var(--mint)) 8%, transparent); }
+[data-theme='helios'] .asset-ai-table tbody tr.is-error { background: color-mix(in srgb, var(--helios-danger, var(--cyan)) 8%, transparent); }
+[data-theme='helios'] .asset-ai-table tbody tr.is-attention { outline-color: color-mix(in srgb, var(--helios-warning, var(--amber)) 45%, transparent); }
+
+@media (forced-colors: active) {
+  [data-theme='helios'] .asset-ai-head,
+  [data-theme='helios'] .asset-ai-block,
+  [data-theme='helios'] .asset-ai-subblock,
+  [data-theme='helios'] .asset-ai-consumer-summary > div,
+  [data-theme='helios'] .asset-ai-call-grid > div,
+  [data-theme='helios'] .asset-ai-exposure-grid > div,
+  [data-theme='helios'] .asset-ai-risk-reasons,
+  [data-theme='helios'] .asset-ai-banner,
+  [data-theme='helios'] .asset-ai-trace-banner,
+  [data-theme='helios'] .asset-ai-chain-figure,
+  [data-theme='helios'] .asset-ai-table-scroll { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  [data-theme='helios'] .asset-ai-table thead th,
+  [data-theme='helios'] .asset-ai-table tbody th,
+  [data-theme='helios'] .asset-ai-table tbody td { color: CanvasText; }
+  [data-theme='helios'] .asset-ai-pill,
+  [data-theme='helios'] .asset-ai-badge,
+  [data-theme='helios'] .asset-ai-select { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  [data-theme='helios'] .asset-ai-chain-figure-node { fill: Canvas; stroke: CanvasText; }
+  [data-theme='helios'] .asset-ai-chain-figure-label,
+  [data-theme='helios'] .asset-ai-chain-figure-title,
+  [data-theme='helios'] .asset-ai-chain-figure-arrow { fill: CanvasText; }
+  [data-theme='helios'] .asset-ai-chain-figure-edge { stroke: CanvasText; }
+}

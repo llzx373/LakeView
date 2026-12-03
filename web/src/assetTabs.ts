@@ -4,9 +4,11 @@ import type { TabItem } from './components/Tabs';
 /**
  * 资产页签注册表。已实现的页签：概览（步骤 03）、Schema（步骤 04）、
  * 质量（步骤 06）、血缘（步骤 05）、快照与维护（步骤 11）、权限与访问（步骤 13）、
- * 使用与共享（步骤 20）与语义（步骤 21）。
- * 其余能力（22 AI 资产）尚未实现，
- * 路线图 7.2 / 12.6 禁止为它们建立空导航，必须等对应能力落地后再追加。
+ * 使用与共享（步骤 20）、语义（步骤 21）与 AI 与模型（步骤 22）。
+ *
+ * AI 资产是湖仓资产的扩展类型，不新增独立导航页（路线图 7.2）：只有当本资产
+ * 确实被已登记的模型 / Agent 消费时，才追加「AI 与模型」页签；没有消费者时不建立
+ * 空页签，回落规则与其它页签保持一致（路线图 12.6）。
  */
 export const ASSET_TABS: readonly TabItem[] = [
   { id: 'overview', label: '概览' },
@@ -17,6 +19,7 @@ export const ASSET_TABS: readonly TabItem[] = [
   { id: 'access', label: '权限与访问' },
   { id: 'usage', label: '使用与共享' },
   { id: 'semantics', label: '语义' },
+  { id: 'ai', label: 'AI 与模型' },
 ];
 
 export const DEFAULT_ASSET_TAB = 'overview';
@@ -27,6 +30,7 @@ export const SNAPSHOTS_ASSET_TAB = 'snapshots';
 export const ACCESS_ASSET_TAB = 'access';
 export const USAGE_ASSET_TAB = 'usage';
 export const SEMANTICS_ASSET_TAB = 'semantics';
+export const AI_ASSET_TAB = 'ai';
 
 /**
  * 血缘页签的可用性。血缘图来自独立 GET 接口，
@@ -129,6 +133,22 @@ export interface AssetSemanticsTabAvailability {
 }
 
 /**
+ * AI 与模型页签的可用性。明细来自独立 GET `/api/v1/assets/{id}/ai`：
+ * - 记录不可用（未接入 / 采集失败 / 没有 AI 消费者）时不建立空页签；
+ * - 记录可用即算有数据：风险与证据不足优先出现在提示里，避免被数量淹没；
+ * - 未采集的策略不显示成「已覆盖」，页签只做计数，不给出安全结论。
+ */
+export interface AssetAITabAvailability {
+  available: boolean;
+  /** 消费该资产的 AI 资产数；为 0 或未采集时不显示计数。 */
+  consumerCount?: number;
+  /** 需要优先处理的消费者数（高 / 严重 / 无法判定）；大于 0 时优先提示。 */
+  attentionCount?: number;
+  /** 低置信度分类数；大于 0 时提示需要人工复核。 */
+  lowConfidenceCount?: number;
+}
+
+/**
  * 返回当前可用页签：
  * - 概览始终存在，用画像字段数作为提示；
  * - Schema 仅在 schema.available=true 时追加，并显示字段数提示；
@@ -137,7 +157,8 @@ export interface AssetSemanticsTabAvailability {
  * - 快照与维护仅在 snapshots.available=true 时追加；有物理布局显示快照数，否则显示「无物理布局」；
  * - 权限与访问仅在 access.available=true 时追加；拒绝与低置信度优先作为提示；
  * - 使用与共享仅在 usage.available=true 时追加；未确认弃用消费者优先，其次显示查询次数；
- * - 语义仅在 semantics.available=true 时追加；fan-out 风险优先，其次显示已认证定义数。
+ * - 语义仅在 semantics.available=true 时追加；fan-out 风险优先，其次显示已认证定义数；
+ * - AI 与模型仅在 ai.available=true 时追加；需优先处理的风险优先，其次低置信度，最后消费者数。
  */
 export function buildAssetTabs(
   profile?: AssetProfile | null,
@@ -148,6 +169,7 @@ export function buildAssetTabs(
   access?: AssetAccessTabAvailability | null,
   usage?: AssetUsageTabAvailability | null,
   semantics?: AssetSemanticsTabAvailability | null,
+  ai?: AssetAITabAvailability | null,
 ): readonly TabItem[] {
   return ASSET_TABS
     .filter((tab) => tab.id !== SCHEMA_ASSET_TAB || schema?.available === true)
@@ -157,6 +179,7 @@ export function buildAssetTabs(
     .filter((tab) => tab.id !== ACCESS_ASSET_TAB || access?.available === true)
     .filter((tab) => tab.id !== USAGE_ASSET_TAB || usage?.available === true)
     .filter((tab) => tab.id !== SEMANTICS_ASSET_TAB || semantics?.available === true)
+    .filter((tab) => tab.id !== AI_ASSET_TAB || ai?.available === true)
     .map((tab) => {
       if (tab.id === DEFAULT_ASSET_TAB) {
         const fieldCount = profile?.fieldGuide?.fieldCount;
@@ -228,6 +251,19 @@ export function buildAssetTabs(
           return { ...tab, hint: `${metricCount} 指标 · ${certifiedCount} 已认证` };
         }
         return { ...tab, hint: `${metricCount} 指标` };
+      }
+      if (tab.id === AI_ASSET_TAB) {
+        const consumerCount = ai?.consumerCount;
+        if (typeof consumerCount !== 'number' || !Number.isFinite(consumerCount) || consumerCount <= 0) return tab;
+        const attentionCount = ai?.attentionCount;
+        if (typeof attentionCount === 'number' && Number.isFinite(attentionCount) && attentionCount > 0) {
+          return { ...tab, hint: `${consumerCount} 资产 · ${attentionCount} 需优先处理` };
+        }
+        const lowConfidenceCount = ai?.lowConfidenceCount;
+        if (typeof lowConfidenceCount === 'number' && Number.isFinite(lowConfidenceCount) && lowConfidenceCount > 0) {
+          return { ...tab, hint: `${consumerCount} 资产 · ${lowConfidenceCount} 低置信度` };
+        }
+        return { ...tab, hint: `${consumerCount} 资产` };
       }
       return tab;
     });

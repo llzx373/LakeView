@@ -108,6 +108,11 @@ type State struct {
 	// 变更记录、依赖、消费者、已验证问题与口径冲突）。三个接口都按需读取，
 	// 不进入 2 秒 SSE 快照；认证状态只描述定义评审，验证样本必须单独采集。
 	semantics *semanticDomain
+	// aiAssets 是步骤 22 的 AI 资产治理演示域：模型、Agent、工具、调用与 Token、
+	// 敏感暴露、配置变更、执行 Trace（字段匹配，非分布式）与端到端血缘。
+	// 三个接口都按需读取，不进入 2 秒 SSE 快照；策略未采集 / 分类未采集时
+	// 风险等级只能是 undetermined，不能视为已安全。
+	aiAssets *aiAssetDomain
 }
 
 func NewState() *State {
@@ -217,6 +222,10 @@ func NewState() *State {
 	// 能在目录 Schema 中找到，避免语义层引用不存在的物理字段。它同样不进入 SSE 快照；
 	// 认证状态与验证样本状态严格分离，未采集的验证样本不会出现在「已验证」清单里。
 	state.semantics = demoSemantics(assets, now)
+	// AI 资产治理演示域依赖语义指标 ID（Agent 引用的指标必须真实存在）与
+	// 步骤 05 血缘图（端到端链路直接取自演示血缘边，避免与血缘页矛盾）。
+	// 它同样不进入 SSE 快照；Token 与成本都是估算，traceState 恒为 field-match。
+	state.aiAssets = demoAIAssets(assets, state.semantics, state.lineage, now)
 	state.generator.Generate(&state.snapshot, now, state.manualStatuses)
 	return state
 }

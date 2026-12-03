@@ -133,6 +133,13 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/semantics/metrics", handler.semanticMetrics)
 	handler.mux.HandleFunc("GET /api/v1/semantics/metrics/{id}", handler.semanticMetricDetail)
 	handler.mux.HandleFunc("GET /api/v1/assets/{id}/semantics", handler.assetSemantics)
+	// 步骤 22：AI 资产治理——模型、Agent、工具、调用、Token、敏感暴露、配置变更与
+	// 端到端血缘（路线图 5.1.7、7.2、8）。三个按需 GET，不进入 2 秒 SSE 快照；
+	// 未知 AI 资产 / 未知湖仓资产 404 + not-connected，非法 kind / status 返回 400；
+	// 已知资产但没有 AI 消费者时 200 + not-collected。不新增独立 AI 导航页（路线图 7.2）。
+	handler.mux.HandleFunc("GET /api/v1/ai/assets", handler.aiAssets)
+	handler.mux.HandleFunc("GET /api/v1/ai/assets/{id}", handler.aiAssetDetail)
+	handler.mux.HandleFunc("GET /api/v1/assets/{id}/ai", handler.assetAIContext)
 	handler.mux.Handle("GET /", spaHandler(uiDist))
 	return cors(handler.mux)
 }
@@ -1793,6 +1800,78 @@ func (h *Handler) assetSemantics(writer http.ResponseWriter, request *http.Reque
 				DataStateNotConnected,
 				fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法提供语义定义", id),
 				demoSemanticsEvidence("资产语义 · 未命中当前演示目录"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, record)
+}
+
+// aiAssets 返回 AI 资产注册表 Collection[AIAssetSummary]。
+// kind / status 为空表示不过滤，非法值返回 400 与可读原因；演示域未初始化时
+// 返回 200 + not-connected。列表只给类型、版本、Owner、状态、调用量、敏感暴露等级、
+// 策略覆盖、成本估算与 traceState，明细走独立 GET。
+func (h *Handler) aiAssets(writer http.ResponseWriter, request *http.Request) {
+	query := request.URL.Query()
+	filter, err := ParseAIAssetFilter(query.Get("kind"), query.Get("status"))
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	collection, err := h.state.AIAssets(filter)
+	if err != nil {
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, collection)
+}
+
+// aiAssetDetail 返回单个 AI 资产的治理明细 Record[AIAssetDetail]：
+// 数据依赖与字段、特征 / 向量索引来源、语义视图、工具、调用与成本、敏感暴露、
+// 配置变更、执行 Trace（字段匹配，非分布式）与端到端血缘。
+// 未知 AI 资产返回 404 + not-connected。
+func (h *Handler) aiAssetDetail(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	record, err := h.state.AIAssetDetail(id)
+	if err != nil {
+		if errors.Is(err, ErrAIAssetUnknown) {
+			missing, missingErr := NewMissingRecord[AIAssetDetail](
+				DataStateNotConnected,
+				fmt.Sprintf("当前 AI 资产演示数据中不存在 id 为 %q 的资产，无法提供治理明细", id),
+				demoAIEvidence("AI 资产明细 · 未命中当前 AI 资产演示域"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, record)
+}
+
+// assetAIContext 返回资产被 AI 消费的治理上下文 Record[AssetAIContext]。
+// 未知湖仓资产返回 404 + not-connected；已知资产但没有 AI 消费者时返回
+// 200 + not-collected（已采集的空结果，不是空对象，也不是未接入）。
+func (h *Handler) assetAIContext(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	record, err := h.state.AssetAIContext(id)
+	if err != nil {
+		if errors.Is(err, ErrAIAssetCatalogUnknown) {
+			missing, missingErr := NewMissingRecord[AssetAIContext](
+				DataStateNotConnected,
+				fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法提供 AI 治理上下文", id),
+				demoAIEvidence("资产 AI 上下文 · 未命中当前演示目录"),
 			)
 			if missingErr != nil {
 				writeError(writer, http.StatusInternalServerError, missingErr.Error())

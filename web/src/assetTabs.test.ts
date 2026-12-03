@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ACCESS_ASSET_TAB,
+  AI_ASSET_TAB,
   ASSET_TABS,
   DEFAULT_ASSET_TAB,
   LINEAGE_ASSET_TAB,
@@ -16,8 +17,8 @@ import {
 } from './assetTabs.ts';
 import type { AssetProfile } from './types.ts';
 
-test('已注册页签为概览、Schema、质量、血缘、快照与维护、权限与访问、使用与共享与语义，未实现能力不建立空导航', () => {
-  assert.deepEqual(ASSET_TABS.map((tab) => tab.id), ['overview', 'schema', 'quality', 'lineage', 'snapshots', 'access', 'usage', 'semantics']);
+test('已注册页签为概览、Schema、质量、血缘、快照与维护、权限与访问、使用与共享、语义与 AI 与模型，未实现能力不建立空导航', () => {
+  assert.deepEqual(ASSET_TABS.map((tab) => tab.id), ['overview', 'schema', 'quality', 'lineage', 'snapshots', 'access', 'usage', 'semantics', 'ai']);
   assert.equal(ASSET_TABS[0].label, '概览');
   assert.equal(ASSET_TABS[1].label, 'Schema');
   assert.equal(ASSET_TABS[2].label, '质量');
@@ -26,6 +27,7 @@ test('已注册页签为概览、Schema、质量、血缘、快照与维护、�
   assert.equal(ASSET_TABS[5].label, '权限与访问');
   assert.equal(ASSET_TABS[6].label, '使用与共享');
   assert.equal(ASSET_TABS[7].label, '语义');
+  assert.equal(ASSET_TABS[8].label, 'AI 与模型');
   assert.equal(DEFAULT_ASSET_TAB, 'overview');
   assert.equal(SCHEMA_ASSET_TAB, 'schema');
   assert.equal(QUALITY_ASSET_TAB, 'quality');
@@ -34,6 +36,7 @@ test('已注册页签为概览、Schema、质量、血缘、快照与维护、�
   assert.equal(ACCESS_ASSET_TAB, 'access');
   assert.equal(USAGE_ASSET_TAB, 'usage');
   assert.equal(SEMANTICS_ASSET_TAB, 'semantics');
+  assert.equal(AI_ASSET_TAB, 'ai');
 });
 
 test('Schema 页签只在数据可用时展示', () => {
@@ -156,6 +159,26 @@ test('语义页签只在语义定义可用时展示，fan-out 风险优先于认
   assert.equal(resolveAssetTab('semantics', buildAssetTabs(null, null, null, null, null, null, null, { available: true })), 'semantics');
 });
 
+test('AI 与模型页签只在有 AI 消费者时展示，风险与低置信度优先于数量提示', () => {
+  assert.deepEqual(buildAssetTabs(undefined, null, null, null, null, null, null, null, { available: false }).map((tab) => tab.id), ['overview']);
+  const basic = buildAssetTabs(undefined, null, null, null, null, null, null, null, { available: true, consumerCount: 3 });
+  assert.deepEqual(basic.map((tab) => tab.id), ['overview', 'ai']);
+  assert.equal(basic[1].hint, '3 资产');
+  const risky = buildAssetTabs(undefined, null, null, null, null, null, null, null, { available: true, consumerCount: 3, attentionCount: 2 });
+  assert.equal(risky[1].hint, '3 资产 · 2 需优先处理');
+  const lowConfidence = buildAssetTabs(undefined, null, null, null, null, null, null, null, { available: true, consumerCount: 2, lowConfidenceCount: 4 });
+  assert.equal(lowConfidence[1].hint, '2 资产 · 4 低置信度');
+  const noCount = buildAssetTabs(undefined, null, null, null, null, null, null, null, { available: true });
+  assert.equal(noCount[1].hint, undefined);
+  assert.deepEqual(
+    buildAssetTabs(undefined, { available: true }, { available: true }, { available: true, ruleCount: 2 }, { available: true, snapshotCount: 3 }, { available: true, grantCount: 5 }, { available: true, queryCount: 10 }, { available: true, metricCount: 2 }, { available: true, consumerCount: 1 }).map((tab) => tab.id),
+    ['overview', 'schema', 'quality', 'lineage', 'snapshots', 'access', 'usage', 'semantics', 'ai'],
+  );
+  assert.equal(resolveAssetTab('ai', buildAssetTabs(undefined)), 'overview');
+  assert.equal(resolveAssetTab('ai', buildAssetTabs(undefined, null, null, null, null, null, null, null, { available: true })), 'ai');
+  assert.equal(resolveAssetTab('ai', buildAssetTabs(undefined, null, null, null, null, null, null, null, { available: false })), 'overview');
+});
+
 test('概览页签继续显示画像字段数提示，未采集时不显示 0', () => {
   const withFields = buildAssetTabs({ fieldGuide: { fieldCount: 5 } } as unknown as AssetProfile);
   assert.equal(withFields.length, 1);
@@ -208,7 +231,9 @@ test('页签判断只认已实现页签', () => {
   assert.equal(isAssetTabId(' usage '), true);
   assert.equal(isAssetTabId('semantics'), true);
   assert.equal(isAssetTabId(' semantics '), true);
-  for (const id of ['semantic', 'ai', '', null, undefined]) {
+  assert.equal(isAssetTabId('ai'), true);
+  assert.equal(isAssetTabId(' ai '), true);
+  for (const id of ['semantic', 'ais', '', null, undefined]) {
     assert.equal(isAssetTabId(id), false, `${String(id)} 不应被当作已实现页签`);
   }
   assert.equal(isAssetTabId('schema', buildAssetTabs(null)), false);
@@ -221,4 +246,6 @@ test('页签判断只认已实现页签', () => {
   assert.equal(isAssetTabId('snapshots', buildAssetTabs(null, null, null, null, { available: true })), true);
   assert.equal(isAssetTabId('semantics', buildAssetTabs(null)), false);
   assert.equal(isAssetTabId('semantics', buildAssetTabs(null, null, null, null, null, null, null, { available: true })), true);
+  assert.equal(isAssetTabId('ai', buildAssetTabs(null)), false);
+  assert.equal(isAssetTabId('ai', buildAssetTabs(undefined, null, null, null, null, null, null, null, { available: true, consumerCount: 1 })), true);
 });
