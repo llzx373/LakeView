@@ -125,6 +125,14 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/assets/{id}/sharing", handler.assetSharing)
 	handler.mux.HandleFunc("GET /api/v1/usage/risk", handler.usageRisks)
 	handler.mux.HandleFunc("POST /api/v1/assets/{id}/deprecation-requests", handler.createDeprecationRequest)
+	// 步骤 21：语义层、指标层与认证指标（路线图 5.1.7、7.1、8）。三个按需 GET，
+	// 不进入 2 秒 SSE 快照；未知指标 / 未知资产 404 + not-connected，
+	// 已知资产但尚未纳入语义模型时 200 + not-collected（不是空对象）。
+	// 认证状态只描述定义评审，验证样本状态单独声明；Agent 只登记消费者标识与类型，
+	// 治理细节留给步骤 22。
+	handler.mux.HandleFunc("GET /api/v1/semantics/metrics", handler.semanticMetrics)
+	handler.mux.HandleFunc("GET /api/v1/semantics/metrics/{id}", handler.semanticMetricDetail)
+	handler.mux.HandleFunc("GET /api/v1/assets/{id}/semantics", handler.assetSemantics)
 	handler.mux.Handle("GET /", spaHandler(uiDist))
 	return cors(handler.mux)
 }
@@ -1736,6 +1744,67 @@ func (h *Handler) createDeprecationRequest(writer http.ResponseWriter, request *
 	record := NewRecord(&deprecationRequest, deprecationRequest.Evidence)
 	writer.Header().Set("X-LakeView-Execution", UsageExecutionHeader)
 	writeJSON(writer, http.StatusCreated, record)
+}
+
+// semanticMetrics 返回全量指标注册表 Collection[MetricDefinitionSummary]。
+// 语义演示域未初始化时返回 200 + not-connected。
+func (h *Handler) semanticMetrics(writer http.ResponseWriter, request *http.Request) {
+	collection, err := h.state.SemanticMetrics()
+	if err != nil {
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, collection)
+}
+
+// semanticMetricDetail 返回单个指标定义 Record[MetricDefinitionDetail]。
+// 未知指标返回 404 + not-connected，明确说明该指标不在当前语义演示域。
+func (h *Handler) semanticMetricDetail(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	record, err := h.state.SemanticMetric(id)
+	if err != nil {
+		if errors.Is(err, ErrSemanticsMetricUnknown) {
+			missing, missingErr := NewMissingRecord[MetricDefinitionDetail](
+				DataStateNotConnected,
+				fmt.Sprintf("语义层中不存在 id 为 %q 的指标，无法提供指标定义", id),
+				demoSemanticsEvidence("指标定义 · 未命中当前语义演示域"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, record)
+}
+
+// assetSemantics 返回资产在语义层中的角色、实体、指标与关系 Record[AssetSemantics]。
+// 未知资产返回 404 + not-connected；已知资产但未纳入语义模型时返回 200 + not-collected。
+func (h *Handler) assetSemantics(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	record, err := h.state.AssetSemantics(id)
+	if err != nil {
+		if errors.Is(err, ErrSemanticsAssetUnknown) {
+			missing, missingErr := NewMissingRecord[AssetSemantics](
+				DataStateNotConnected,
+				fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法提供语义定义", id),
+				demoSemanticsEvidence("资产语义 · 未命中当前演示目录"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, record)
 }
 
 func decodeJSON(writer http.ResponseWriter, request *http.Request, target any) error {

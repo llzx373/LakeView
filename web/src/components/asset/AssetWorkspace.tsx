@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, Database, RefreshCw } from 'lucide-react';
-import type { AccessPermissionChange, AccessRecord, Asset, AssetAccess as AssetAccessModel, AssetProfile, AssetQuality as AssetQualityModel, AssetSchema as AssetSchemaModel, AssetUsage as AssetUsageModel, ImpactAnalysis, LineageGraph, LineageGraphQuery, MaintenanceDetail, SharingObject, SnapshotDetail } from '../../types';
+import type { AccessPermissionChange, AccessRecord, Asset, AssetAccess as AssetAccessModel, AssetProfile, AssetQuality as AssetQualityModel, AssetSchema as AssetSchemaModel, AssetSemantics as AssetSemanticsModel, AssetUsage as AssetUsageModel, ImpactAnalysis, LineageGraph, LineageGraphQuery, MaintenanceDetail, MetricDefinitionDetail, MetricDefinitionSummary, SharingObject, SnapshotDetail } from '../../types';
 import { assetValue } from '../../assetViews';
 import { buildAssetTabs, resolveAssetTab } from '../../assetTabs';
 import { describeTableType } from '../../assetProfile';
 import { DEFAULT_LINEAGE_DEPTH, buildImpactRequestUrl, buildLineageRequestUrl, summarizeMaskedNodes } from '../../lineageGraph';
 import { DEFAULT_SNAPSHOT_LIMIT } from '../../snapshotHealth';
+import { summarizeAssetSemantics } from '../../semanticMetrics';
 import { useResource } from '../../useResource';
 import { TabPanel, Tabs } from '../Tabs';
 import { EvidenceBadge, EvidenceDetail } from '../Evidence';
@@ -14,6 +15,7 @@ import { AssetLineage } from './AssetLineage';
 import { AssetOverview } from './AssetOverview';
 import { AssetQuality } from './AssetQuality';
 import { AssetSchema } from './AssetSchema';
+import { AssetSemantics } from './AssetSemantics';
 import { AssetSnapshots } from './AssetSnapshots';
 import { AssetUsage } from './AssetUsage';
 
@@ -27,7 +29,7 @@ interface AssetWorkspaceProps {
 
 /**
  * 完整资产工作区：取代右侧 300px 窄栏，占满内容宽度。
- * 页签只注册已实现能力（概览、Schema、质量、血缘、快照与维护、权限与访问、使用与共享）；
+ * 页签只注册已实现能力（概览、Schema、质量、血缘、快照与维护、权限与访问、使用与共享、语义）；
  * 各项明细各自走独立 GET + Record[T] / Collection[T]，不进入 2 秒一次的 SSE 快照。
  */
 export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWorkspaceProps) {
@@ -59,6 +61,11 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
   const usageResource = useResource<AssetUsageModel>(usageUrl, { shape: 'record' });
   const sharingUrl = `/api/v1/assets/${encodeURIComponent(asset.id)}/sharing`;
   const sharingResource = useResource<SharingObject>(sharingUrl, { shape: 'collection' });
+  // 步骤 21：语义页签走两个独立 GET —— 资产语义定义（实体 / 关系 / 指标）
+  // 与全量指标注册表（认证覆盖、fan-out 与验证样本缺口）。两者都不进入 SSE 快照。
+  const semanticsUrl = `/api/v1/assets/${encodeURIComponent(asset.id)}/semantics`;
+  const semanticsResource = useResource<AssetSemanticsModel>(semanticsUrl, { shape: 'record' });
+  const semanticsRegistryResource = useResource<MetricDefinitionSummary>('/api/v1/semantics/metrics', { shape: 'collection' });
   const profile = resource.record;
   const schema = schemaResource.record;
   const quality = qualityResource.record;
@@ -67,6 +74,19 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
   const access = accessResource.record;
   const usage = usageResource.record;
   const sharing = sharingResource.data;
+  const semantics = semanticsResource.record;
+  const semanticsRegistry = semanticsRegistryResource.data;
+  // 语义页签里选中的指标由工作区持有：默认取本资产相关指标的第一个，
+  // 也可以在完整注册表中选择其它指标；详情走独立 GET，不进入 SSE 快照。
+  const [selectedSemanticMetric, setSelectedSemanticMetric] = useState<string | null>(null);
+  const semanticMetricId = selectedSemanticMetric ?? semantics?.metrics?.[0]?.id ?? null;
+  const semanticMetricUrl = semanticMetricId
+    ? `/api/v1/semantics/metrics/${encodeURIComponent(semanticMetricId)}`
+    : null;
+  const semanticMetricResource = useResource<MetricDefinitionDetail>(semanticMetricUrl, {
+    shape: 'record',
+    enabled: Boolean(semanticMetricUrl),
+  });
   // Schema 页签只在确有字段数据时展示：资产模型已有字段，或 Schema 接口返回了可用明细。
   const schemaAvailable = Boolean(schema) || (asset.schemaFields?.length ?? 0) > 0;
   // 页签提示使用顶层字段数，与概览页的字段摘要保持一致；含嵌套的总数在 Schema 页签内展示。
@@ -95,6 +115,14 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
   const usageAvailable = Boolean(usage);
   const usageQueryCount = usage?.summary?.queryCount ?? 0;
   const usageUnconfirmedCount = usage?.deprecation?.unconfirmedCount ?? 0;
+  // 语义页签只在语义定义真正带实体或指标时展示：未纳入语义模型的资产（例如事件表）
+  // 不建立空页签，落回概览；这正好符合路线图 12.6「不为空能力建立空导航」。
+  const semanticsSummary = summarizeAssetSemantics(semantics);
+  const semanticsAvailable = semanticsSummary.available
+    && semanticsSummary.entityCount + semanticsSummary.metricCount > 0;
+  const semanticsMetricCount = semanticsSummary.metricCount;
+  const semanticsCertifiedCount = semanticsSummary.certifiedCount;
+  const semanticsFanOutCount = semanticsSummary.fanOutCount;
   const columnOptions = useMemo(() => {
     const fromSchema = schema?.currentVersion?.columns?.map((column) => column.name).filter(Boolean) ?? [];
     const fromAsset = asset.schemaFields?.map((field) => field.name).filter(Boolean) ?? [];
@@ -109,8 +137,9 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
       { available: snapshotsAvailable, snapshotCount, hasPhysicalLayout: snapshotsPhysical },
       { available: accessAvailable, grantCount: accessGrantCount, deniedRecordCount: accessDeniedCount, lowConfidenceCount: accessLowConfidenceCount },
       { available: usageAvailable, queryCount: usageQueryCount, unconfirmedConsumerCount: usageUnconfirmedCount },
+      { available: semanticsAvailable, metricCount: semanticsMetricCount, certifiedCount: semanticsCertifiedCount, fanOutCount: semanticsFanOutCount },
     ),
-    [profile, schemaAvailable, schemaFieldCount, lineageAvailable, lineageNodeCount, lineageMaskedCount, qualityAvailable, qualityRuleCount, qualityFailedCount, quality?.score?.scoreState, snapshotsAvailable, snapshotCount, snapshotsPhysical, accessAvailable, accessGrantCount, accessDeniedCount, accessLowConfidenceCount, usageAvailable, usageQueryCount, usageUnconfirmedCount],
+    [profile, schemaAvailable, schemaFieldCount, lineageAvailable, lineageNodeCount, lineageMaskedCount, qualityAvailable, qualityRuleCount, qualityFailedCount, quality?.score?.scoreState, snapshotsAvailable, snapshotCount, snapshotsPhysical, accessAvailable, accessGrantCount, accessDeniedCount, accessLowConfidenceCount, usageAvailable, usageQueryCount, usageUnconfirmedCount, semanticsAvailable, semanticsMetricCount, semanticsCertifiedCount, semanticsFanOutCount],
   );
   const active = resolveAssetTab(activeTab, tabs);
   const impactUrl = useMemo(() => buildImpactRequestUrl(asset.id, lineageQuery.column), [asset.id, lineageQuery.column]);
@@ -275,6 +304,33 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
             onRetry={() => {
               void usageResource.reload();
               void sharingResource.reload();
+            }}
+          />
+        </TabPanel>
+      )}
+      {semanticsAvailable && (
+        <TabPanel idBase={idBase} id="semantics" active={active === 'semantics'} className="asset-tab-panel">
+          <AssetSemantics
+            assetId={asset.id}
+            assetName={asset.name}
+            semantics={semantics}
+            state={semanticsResource.state}
+            reason={semanticsResource.reason}
+            evidence={semanticsResource.evidence ?? null}
+            metricId={semanticMetricId}
+            onSelectMetric={setSelectedSemanticMetric}
+            metric={semanticMetricResource.record}
+            metricState={semanticMetricResource.state}
+            metricReason={semanticMetricResource.reason}
+            metricEvidence={semanticMetricResource.evidence ?? null}
+            onRetryMetric={() => void semanticMetricResource.reload()}
+            registry={semanticsRegistry}
+            registryState={semanticsRegistryResource.state}
+            registryReason={semanticsRegistryResource.reason}
+            registryEvidence={semanticsRegistryResource.evidence ?? null}
+            onRetry={() => {
+              void semanticsResource.reload();
+              void semanticsRegistryResource.reload();
             }}
           />
         </TabPanel>

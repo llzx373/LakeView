@@ -4976,3 +4976,200 @@ export interface RecoveryDrillRequest {
   note: string;
   evidence: EvidenceMeta;
 }
+
+/* ---------------------------------------------------------------------------
+ * 步骤 21 · 语义层、指标层与认证指标（路线图 5.1.7、7.1、8）
+ *
+ * 认证状态（certification）是定义状态，不是验证结果；已验证的自然语言问题
+ * 单独由 verifiedQuestions + verificationState 表达，未采集时是 not-collected。
+ * Agent 消费者只登记标识与类型，治理细节属于步骤 22。
+ * ------------------------------------------------------------------------- */
+
+export type MetricCertification = 'certified' | 'draft' | 'deprecated' | 'pending-review';
+export type MetricAggregation = 'sum' | 'count' | 'distinct-count' | 'avg' | 'ratio' | 'custom';
+export type MetricTimeBasis = 'event-time' | 'processing-time';
+export type EntityCardinality = 'one-to-one' | 'one-to-many' | 'many-to-one' | 'many-to-many';
+export type SemanticConsumerKind = 'dashboard' | 'bi' | 'alert' | 'agent';
+export type SemanticEntityKind = 'fact' | 'dimension';
+export type SemanticAssetRole = 'fact' | 'dimension' | 'bridge';
+
+/** 业务实体：业务概念与其物理资产、主键、粒度与 Owner 的绑定。 */
+export interface SemanticEntity {
+  id: string;
+  name: string;
+  displayName: string;
+  description: string;
+  kind: SemanticEntityKind;
+  assetId: string;
+  assetName: string;
+  primaryKey: string[];
+  grain: string;
+  dimensions: string[];
+  owner: string;
+  evidence: EvidenceMeta;
+}
+
+/** 实体关系：Join 路径、基数、防重复计数规则与 fan-out 标记。 */
+export interface EntityRelationship {
+  id: string;
+  name: string;
+  leftEntityId: string;
+  leftEntityName: string;
+  rightEntityId: string;
+  rightEntityName: string;
+  joinPath: string;
+  cardinality: EntityCardinality;
+  dedupRule: string;
+  fanOutRisk: boolean;
+  fanOutNote: string;
+  owner: string;
+  evidence: EvidenceMeta;
+}
+
+/** 指标时间语义：事件时间 / 处理时间、时区、期间定义与迟到数据策略。 */
+export interface MetricTimeSemantics {
+  basis: MetricTimeBasis;
+  eventTimeField: string;
+  timezone: string;
+  period: string;
+  lateDataPolicy: string;
+  note: string;
+}
+
+/** 指标单位与展示格式（含小数位）。 */
+export interface MetricUnit {
+  unit: string;
+  displayUnit: string;
+  decimals: number;
+  format: string;
+}
+
+export interface MetricEntityDependency {
+  entityId: string;
+  entityName: string;
+  assetId: string;
+  assetName: string;
+  fields: string[];
+}
+
+export interface MetricRelationshipDependency {
+  relationshipId: string;
+  name: string;
+  cardinality: EntityCardinality;
+  dedupRule: string;
+  fanOutRisk: boolean;
+}
+
+/** fan-out 风险与处理方式；risk=false 时 handling 仍需说明为何不会被放大。 */
+export interface MetricFanOut {
+  risk: boolean;
+  source: string;
+  handling: string;
+  note: string;
+}
+
+export interface MetricConsumer {
+  kind: SemanticConsumerKind;
+  id: string;
+  name: string;
+  purpose: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** 已验证的自然语言问题与 SQL 样本：必须同时具备问题、SQL、验证人与验证时间。 */
+export interface VerifiedQuestion {
+  id: string;
+  question: string;
+  sql: string;
+  verifiedBy: string;
+  verifiedAt: string;
+  note: string;
+}
+
+/** 历史口径冲突与最终采纳理由。 */
+export interface MetricConflict {
+  id: string;
+  label: string;
+  description: string;
+  alternatives: string[];
+  decision: string;
+  rationale: string;
+  decidedBy: string;
+  decidedAt: string;
+}
+
+export interface MetricChangeEntry {
+  version: string;
+  changedAt: string;
+  changedBy: string;
+  summary: string;
+}
+
+/** 指标完整定义（Record[MetricDefinitionDetail]）。 */
+export interface MetricDefinitionDetail {
+  id: string;
+  name: string;
+  displayName: string;
+  description: string;
+  synonyms: string[];
+  aggregation: MetricAggregation;
+  formula: string;
+  filters: string[];
+  timeSemantics: MetricTimeSemantics;
+  unit: MetricUnit;
+  version: string;
+  owner: string;
+  certification: MetricCertification;
+  certificationNote: string;
+  changeLog: MetricChangeEntry[];
+  dependencies: MetricEntityDependency[];
+  relationships: MetricRelationshipDependency[];
+  fanOut: MetricFanOut;
+  consumers: MetricConsumer[];
+  verifiedQuestions: VerifiedQuestion[];
+  verificationState: DataState;
+  verificationNote: string;
+  conflicts: MetricConflict[];
+  grainUnique: boolean;
+  grainNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** 指标注册表条目（Collection[MetricDefinitionSummary]）。 */
+export interface MetricDefinitionSummary {
+  id: string;
+  name: string;
+  displayName: string;
+  certification: MetricCertification;
+  owner: string;
+  version: string;
+  aggregation: MetricAggregation;
+  unit: string;
+  timeBasis: MetricTimeBasis;
+  dependencyAssetIds: string[];
+  dependencyAssetNames: string[];
+  consumerCount: number;
+  consumerKinds: SemanticConsumerKind[];
+  fanOutRisk: boolean;
+  verifiedQuestionCount: number;
+  hasVerifiedSamples: boolean;
+  conflictCount: number;
+  grainUnique: boolean;
+  evidence: EvidenceMeta;
+}
+
+/** 资产在语义层中的角色、相关实体、指标与关系（Record[AssetSemantics]）。 */
+export interface AssetSemantics {
+  assetId: string;
+  assetName: string;
+  namespace: string;
+  role: SemanticAssetRole;
+  roleNote: string;
+  entities: SemanticEntity[];
+  metrics: MetricDefinitionSummary[];
+  relationships: EntityRelationship[];
+  note: string;
+  evidence: EvidenceMeta;
+}

@@ -103,6 +103,11 @@ type State struct {
 	// 与弃用流程。四个接口都按需读取，不进入 2 秒 SSE 快照；弃用申请只登记在内存，
 	// 绝不发送通知或改变共享 / 弃用状态。
 	usage *usageDomain
+	// semantics 是步骤 21 的语义层与指标层演示域：业务实体、实体关系（Join 路径、基数、
+	// 防重复计数规则与 fan-out 标记）与指标定义（公式、聚合、时间语义、版本、认证状态、
+	// 变更记录、依赖、消费者、已验证问题与口径冲突）。三个接口都按需读取，
+	// 不进入 2 秒 SSE 快照；认证状态只描述定义评审，验证样本必须单独采集。
+	semantics *semanticDomain
 }
 
 func NewState() *State {
@@ -208,6 +213,10 @@ func NewState() *State {
 	// 与步骤 05 血缘图（上下游依赖直接由血缘边派生，避免两处消费者漂移）。
 	// 它同样不进入 SSE 快照；弃用申请只在内存登记，重启后回到演示初始状态。
 	state.usage = demoUsage(assets, profiles, quality, state.lineage, now)
+	// 语义层演示域依赖演示目录（资产 ID / 名称 / 字段）：实体主键与指标依赖字段必须
+	// 能在目录 Schema 中找到，避免语义层引用不存在的物理字段。它同样不进入 SSE 快照；
+	// 认证状态与验证样本状态严格分离，未采集的验证样本不会出现在「已验证」清单里。
+	state.semantics = demoSemantics(assets, now)
 	state.generator.Generate(&state.snapshot, now, state.manualStatuses)
 	return state
 }

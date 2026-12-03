@@ -3,9 +3,9 @@ import type { TabItem } from './components/Tabs';
 
 /**
  * 资产页签注册表。已实现的页签：概览（步骤 03）、Schema（步骤 04）、
- * 质量（步骤 06）、血缘（步骤 05）、快照与维护（步骤 11）、权限与访问（步骤 13）
- * 与使用与共享（步骤 20）。
- * 其余能力（21 语义、22 AI）尚未实现，
+ * 质量（步骤 06）、血缘（步骤 05）、快照与维护（步骤 11）、权限与访问（步骤 13）、
+ * 使用与共享（步骤 20）与语义（步骤 21）。
+ * 其余能力（22 AI 资产）尚未实现，
  * 路线图 7.2 / 12.6 禁止为它们建立空导航，必须等对应能力落地后再追加。
  */
 export const ASSET_TABS: readonly TabItem[] = [
@@ -16,6 +16,7 @@ export const ASSET_TABS: readonly TabItem[] = [
   { id: 'snapshots', label: '快照与维护' },
   { id: 'access', label: '权限与访问' },
   { id: 'usage', label: '使用与共享' },
+  { id: 'semantics', label: '语义' },
 ];
 
 export const DEFAULT_ASSET_TAB = 'overview';
@@ -25,6 +26,7 @@ export const LINEAGE_ASSET_TAB = 'lineage';
 export const SNAPSHOTS_ASSET_TAB = 'snapshots';
 export const ACCESS_ASSET_TAB = 'access';
 export const USAGE_ASSET_TAB = 'usage';
+export const SEMANTICS_ASSET_TAB = 'semantics';
 
 /**
  * 血缘页签的可用性。血缘图来自独立 GET 接口，
@@ -111,6 +113,22 @@ export interface AssetUsageTabAvailability {
 }
 
 /**
+ * 语义页签的可用性。明细来自独立 GET `/api/v1/assets/{id}/semantics`：
+ * - 记录不可用（未纳入语义模型 / 未接入 / 采集失败）时不建立空页签；
+ * - 有实体或指标即算可用数据；认证状态是定义，不能当验证结论，因此提示用「已认证」而非「已验证」；
+ * - fan-out 风险数优先于认证数出现在提示里，避免风险被覆盖统计淹没。
+ */
+export interface AssetSemanticsTabAvailability {
+  available: boolean;
+  /** 与该资产相关的指标数；为 0 或未采集时不显示计数。 */
+  metricCount?: number;
+  /** 已认证定义数（不是验证结果）。 */
+  certifiedCount?: number;
+  /** fan-out 风险指标数；大于 0 时优先提示。 */
+  fanOutCount?: number;
+}
+
+/**
  * 返回当前可用页签：
  * - 概览始终存在，用画像字段数作为提示；
  * - Schema 仅在 schema.available=true 时追加，并显示字段数提示；
@@ -118,7 +136,8 @@ export interface AssetUsageTabAvailability {
  * - 血缘仅在 lineage.available=true 时追加，并显示节点数提示；
  * - 快照与维护仅在 snapshots.available=true 时追加；有物理布局显示快照数，否则显示「无物理布局」；
  * - 权限与访问仅在 access.available=true 时追加；拒绝与低置信度优先作为提示；
- * - 使用与共享仅在 usage.available=true 时追加；未确认弃用消费者优先，其次显示查询次数。
+ * - 使用与共享仅在 usage.available=true 时追加；未确认弃用消费者优先，其次显示查询次数；
+ * - 语义仅在 semantics.available=true 时追加；fan-out 风险优先，其次显示已认证定义数。
  */
 export function buildAssetTabs(
   profile?: AssetProfile | null,
@@ -128,6 +147,7 @@ export function buildAssetTabs(
   snapshots?: AssetSnapshotsTabAvailability | null,
   access?: AssetAccessTabAvailability | null,
   usage?: AssetUsageTabAvailability | null,
+  semantics?: AssetSemanticsTabAvailability | null,
 ): readonly TabItem[] {
   return ASSET_TABS
     .filter((tab) => tab.id !== SCHEMA_ASSET_TAB || schema?.available === true)
@@ -136,6 +156,7 @@ export function buildAssetTabs(
     .filter((tab) => tab.id !== SNAPSHOTS_ASSET_TAB || snapshots?.available === true)
     .filter((tab) => tab.id !== ACCESS_ASSET_TAB || access?.available === true)
     .filter((tab) => tab.id !== USAGE_ASSET_TAB || usage?.available === true)
+    .filter((tab) => tab.id !== SEMANTICS_ASSET_TAB || semantics?.available === true)
     .map((tab) => {
       if (tab.id === DEFAULT_ASSET_TAB) {
         const fieldCount = profile?.fieldGuide?.fieldCount;
@@ -194,6 +215,19 @@ export function buildAssetTabs(
         if (typeof queryCount !== 'number' || !Number.isFinite(queryCount)) return tab;
         if (queryCount <= 0) return { ...tab, hint: '无访问记录' };
         return { ...tab, hint: `${queryCount.toLocaleString('zh-CN')} 次查询` };
+      }
+      if (tab.id === SEMANTICS_ASSET_TAB) {
+        const metricCount = semantics?.metricCount;
+        if (typeof metricCount !== 'number' || !Number.isFinite(metricCount) || metricCount <= 0) return tab;
+        const fanOutCount = semantics?.fanOutCount;
+        if (typeof fanOutCount === 'number' && Number.isFinite(fanOutCount) && fanOutCount > 0) {
+          return { ...tab, hint: `${metricCount} 指标 · ${fanOutCount} fan-out` };
+        }
+        const certifiedCount = semantics?.certifiedCount;
+        if (typeof certifiedCount === 'number' && Number.isFinite(certifiedCount) && certifiedCount > 0) {
+          return { ...tab, hint: `${metricCount} 指标 · ${certifiedCount} 已认证` };
+        }
+        return { ...tab, hint: `${metricCount} 指标` };
       }
       return tab;
     });

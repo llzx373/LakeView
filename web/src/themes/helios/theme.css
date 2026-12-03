@@ -3016,3 +3016,69 @@
   [data-theme='helios'] .catalog-risk-types li,
   [data-theme='helios'] .catalog-risk-entry { border-color: CanvasText; background: Canvas; color: CanvasText; }
 }
+
+/* ---------------------------------------------------------------------------
+ * 步骤 21 · 语义层、指标层与认证指标（helios 主题）
+ * ------------------------------------------------------------------------- */
+
+[data-theme='helios'] .asset-semantics-head,
+[data-theme='helios'] .asset-semantics-block,
+[data-theme='helios'] .asset-semantics-subblock,
+[data-theme='helios'] .asset-semantics-entity-card,
+[data-theme='helios'] .asset-semantics-sql,
+[data-theme='helios'] .asset-semantics-fanout,
+[data-theme='helios'] .asset-semantics-consumer-group,
+[data-theme='helios'] .asset-semantics-coverage > div,
+[data-theme='helios'] .asset-semantics-facts > div,
+[data-theme='helios'] .asset-semantics-inline-facts > div { background: var(--content-raised); border-color: var(--content-border); }
+[data-theme='helios'] .asset-semantics-head h2,
+[data-theme='helios'] .asset-semantics-block-head h3,
+[data-theme='helios'] .asset-semantics-subblock h4,
+[data-theme='helios'] .asset-semantics-detail-head h4,
+[data-theme='helios'] .asset-semantics-facts dd,
+[data-theme='helios'] .asset-semantics-inline-facts dd,
+[data-theme='helios'] .asset-semantics-coverage dd,
+[data-theme='helios'] .asset-semantics-table tbody th,
+[data-theme='helios'] .asset-semantics-table tbody td,
+[data-theme='helios'] .asset-semantics-entity-identity strong,
+[data-theme='helios'] .asset-semantics-consumer-list strong { color: var(--content-text); }
+[data-theme='helios'] .asset-semantics-head p,
+[data-theme='helios'] .asset-semantics-block-head p,
+[data-theme='helios'] .asset-semantics-note,
+[data-theme='helios'] .asset-semantics-muted,
+[data-theme='helios'] .asset-semantics-table caption,
+[data-theme='helios'] .asset-semantics-table thead th,
+[data-theme='helios'] .asset-semantics-entity-description,
+[data-theme='helios'] .asset-semantics-entity-facts dt,
+[data-theme='helios'] .asset-semantics-consumer-list small { color: var(--content-muted); }
+[data-theme='helios'] .asset-semantics-pill.positive { color: var(--helios-success, var(--mint)); border-color: color-mix(in srgb, var(--helios-success, var(--mint)) 40%, transparent); }
+[data-theme='helios'] .asset-semantics-pill.info { color: var(--helios-accent-strong, var(--cyan)); }
+[data-theme='helios'] .asset-semantics-pill.warning,
+[data-theme='helios'] .asset-semantics-note.is-warning,
+[data-theme='helios'] .asset-semantics-missing,
+[data-theme='helios'] .asset-semantics-fanout.is-risky { color: var(--helios-warning, var(--amber)); }
+[data-theme='helios'] .asset-semantics-pill.danger { color: var(--helios-danger, var(--cyan)); }
+[data-theme='helios'] .asset-semantics-fanout.is-risky,
+[data-theme='helios'] .asset-semantics-conflicts li { border-color: color-mix(in srgb, var(--helios-warning, var(--amber)) 40%, transparent); }
+[data-theme='helios'] .asset-semantics-select { background: var(--content-surface); border-color: var(--content-border); color: var(--content-text); }
+[data-theme='helios'] .asset-semantics-select:hover,
+[data-theme='helios'] .asset-semantics-select:focus-visible { color: var(--helios-accent-strong, var(--mint)); border-color: var(--helios-accent-strong, var(--mint)); }
+[data-theme='helios'] .asset-semantics-filter select { background: var(--content-surface); border-color: var(--content-border); color: var(--content-text); }
+[data-theme='helios'] .asset-semantics-sql pre { color: var(--content-text); }
+
+@media (forced-colors: active) {
+  [data-theme='helios'] .asset-semantics-head,
+  [data-theme='helios'] .asset-semantics-block,
+  [data-theme='helios'] .asset-semantics-subblock,
+  [data-theme='helios'] .asset-semantics-entity-card,
+  [data-theme='helios'] .asset-semantics-sql,
+  [data-theme='helios'] .asset-semantics-fanout,
+  [data-theme='helios'] .asset-semantics-consumer-group,
+  [data-theme='helios'] .asset-semantics-coverage > div,
+  [data-theme='helios'] .asset-semantics-conflicts li { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  [data-theme='helios'] .asset-semantics-table thead th,
+  [data-theme='helios'] .asset-semantics-table tbody th,
+  [data-theme='helios'] .asset-semantics-table tbody td { color: CanvasText; }
+  [data-theme='helios'] .asset-semantics-pill,
+  [data-theme='helios'] .asset-semantics-select { border-color: CanvasText; background: Canvas; color: CanvasText; }
+}
