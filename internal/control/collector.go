@@ -28,6 +28,7 @@ type ResourceStat struct {
 	Name       string `json:"name"`
 	CPUPercent string `json:"cpu_percent"`
 	MemPercent string `json:"mem_percent"`
+	MemUsage   string `json:"mem_usage"`
 }
 
 type serviceResource struct {
@@ -133,11 +134,49 @@ func (c *Collector) stats(ctx context.Context) []ResourceStat {
 	if err != nil || len(bytes.TrimSpace(output)) == 0 {
 		return nil
 	}
-	var stats []ResourceStat
-	if json.Unmarshal(output, &stats) != nil {
+	return parseResourceStats(output)
+}
+
+// parseResourceStats 兼容 podman stats 的 CamelCase 字段（CPUPerc、MemUsage 等）
+// 与早期版本使用的 snake_case 字段。字段缺失时保留空字符串，不猜测用量。
+func parseResourceStats(output []byte) []ResourceStat {
+	var entries []map[string]any
+	if json.Unmarshal(output, &entries) != nil {
+		return nil
+	}
+	stats := make([]ResourceStat, 0, len(entries))
+	for _, entry := range entries {
+		stat := ResourceStat{
+			Name:       firstString(entry, "Name", "name"),
+			CPUPercent: firstString(entry, "CPUPerc", "cpu_percent", "CPU"),
+			MemPercent: firstString(entry, "MemPerc", "mem_percent"),
+			MemUsage:   firstString(entry, "MemUsage", "mem_usage"),
+		}
+		if stat.Name == "" {
+			continue
+		}
+		stats = append(stats, stat)
+	}
+	if len(stats) == 0 {
 		return nil
 	}
 	return stats
+}
+
+func firstString(entry map[string]any, keys ...string) string {
+	for _, key := range keys {
+		value, ok := entry[key]
+		if !ok {
+			continue
+		}
+		switch typed := value.(type) {
+		case string:
+			return strings.TrimSpace(typed)
+		case float64:
+			return strconv.FormatFloat(typed, 'f', -1, 64)
+		}
+	}
+	return ""
 }
 
 func (s *State) ApplyRuntime(containers []Container, probes map[string]Probe, stats []ResourceStat) {
@@ -244,7 +283,11 @@ func (s *State) ApplyRuntime(containers []Container, probes map[string]Probe, st
 	}
 	s.observedMode = s.snapshot.Mode
 	s.observedRuntime = s.snapshot.Runtime
-	s.generator.ApplyServices(&s.snapshot, time.Now())
+	// 只有真正拿到 podman stats 才写入观测容量；否则保持 nil，让前端显示“未采集”。
+	now := time.Now()
+	observed, used, available := observedCapacityFromStats(stats, now)
+	s.snapshot.Capacity = AssembleClusterCapacity(observed, used, available, s.snapshot.Capacity.Simulated)
+	s.generator.ApplyServices(&s.snapshot, now)
 }
 
 func percent(value string) float64 {

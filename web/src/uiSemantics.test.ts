@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
@@ -168,4 +170,96 @@ test('状态栏只保留运行上下文、连接状态、同步时间和命令�
   assert.match(html, /LAST SYNC/);
   assert.match(html, /12:34:56/);
   assert.doesNotMatch(html, /BUILD 2026|WEBGL 2\.0|EVENT STREAM \/ SSE/);
+});
+
+test('证据徽章、证据详情与容量三分提供可访问语义', async () => {
+  const { CapacitySplit, DataStatePanel, EvidenceBadge, EvidenceDetail } = await server.ssrLoadModule('/src/components/Evidence.tsx');
+  const now = new Date('2026-12-03T12:00:00Z');
+  const evidence = {
+    origin: 'runtime',
+    observedAt: '2026-12-03T11:59:30Z',
+    source: 'podman stats',
+    window: '最近一次 podman stats 快照',
+    unit: 'MiB',
+    isEstimate: false,
+    retention: '仅最近一次采样',
+  };
+  const capacity = {
+    configured: { value: 12524, unit: 'MiB', evidence: { origin: 'configuration', source: 'deploy/start.sh', window: '静态声明', isEstimate: false } },
+    observed: null,
+    simulated: { value: 512, unit: 'MiB', evidence: { origin: 'simulation', source: 'monitor-generator', window: '2 秒采样窗口', isEstimate: true } },
+  };
+  const html = renderToStaticMarkup(createElement('div', null, [
+    createElement(EvidenceBadge, { evidence, key: 'badge' }),
+    createElement(EvidenceDetail, { evidence, now, key: 'detail' }),
+    createElement(DataStatePanel, { state: 'permission-denied', key: 'state' }),
+    createElement(CapacitySplit, { capacity, now, key: 'capacity' }),
+  ]));
+  assert.match(html, /class="evidence-badge runtime compact" title="RUNTIME · 运行时采集[^"]*" aria-label="证据来源：RUNTIME · 运行时采集"/);
+  assert.match(html, /<summary aria-label="证据详情：RUNTIME · 运行时采集[^"]*">证据详情<\/summary>/);
+  assert.match(html, /<dl class="evidence-detail-grid">/);
+  assert.match(html, /<dt>采集来源<\/dt><dd>podman stats<\/dd>/);
+  assert.match(html, /<dt>是否估算<\/dt><dd>否<\/dd>/);
+  assert.match(html, /role="note" aria-label="数据状态：权限受限"/);
+  assert.match(html, /权限受限/);
+  assert.match(html, /aria-label="集群容量口径"/);
+  assert.match(html, /<dt>配置<\/dt>.*<dt>观测<\/dt>.*<dt>模拟<\/dt>/s);
+  assert.match(html, /12,524 MiB/);
+  assert.match(html, /未采集/);
+  assert.match(html, /未连接 Podman 采集器/);
+  assert.match(html, /aria-label="观测容量：未接入"/);
+  assert.match(html, /SIMULATION/);
+});
+
+test('总览、计算存储与拓扑不再用固定展示值代替容量证据', () => {
+  const sourceDirectory = fileURLToPath(new URL('.', import.meta.url));
+  const overview = readFileSync(join(sourceDirectory, 'components/Overview.tsx'), 'utf8');
+  const pages = readFileSync(join(sourceDirectory, 'components/Pages.tsx'), 'utf8');
+  const topology = readFileSync(join(sourceDirectory, 'components/PipelineTopology.tsx'), 'utf8');
+  assert.match(overview, /<CapacitySplit capacity=\{snapshot\.capacity\}/);
+  assert.match(overview, /<EvidenceBadge evidence=\{metric\.evidence\}/);
+  assert.match(overview, /<EvidenceDetail evidence=\{metric\.evidence\}/);
+  assert.doesNotMatch(overview, /128 <small>vCPU<\/small>/);
+  assert.doesNotMatch(overview, /512 <small>GiB<\/small>/);
+  assert.match(pages, /<CapacitySplit capacity=\{snapshot\.capacity\}/);
+  assert.doesNotMatch(pages, /8 vCPU · 8 GiB PROFILE/);
+  assert.doesNotMatch(pages, /128<small>vCPU<\/small>/);
+  assert.doesNotMatch(pages, /EC 2\+2/);
+  assert.doesNotMatch(topology, /EC 2\+2/);
+});
+
+test('计算与存储页在缺少观测容量时显示未采集而不是零值', async () => {
+  const [{ InfrastructurePage }, { ThemeProvider }] = await Promise.all([
+    server.ssrLoadModule('/src/components/Pages.tsx'),
+    server.ssrLoadModule('/src/theme/ThemeProvider.tsx'),
+  ]);
+  const snapshot = {
+    services: [service],
+    pipelines: [],
+    capacity: {
+      configured: { value: 12524, unit: 'MiB', evidence: { origin: 'configuration', source: 'deploy/start.sh', window: '静态声明', isEstimate: false } },
+      observed: null,
+      simulated: null,
+    },
+  } as unknown as Snapshot;
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage: { getItem: () => null, setItem: () => {} } },
+  });
+  try {
+    const html = renderToStaticMarkup(createElement(ThemeProvider, null, createElement(InfrastructurePage, { snapshot, onService: () => {}, onRefresh: () => {} })));
+    assert.match(html, /aria-label="集群容量口径"/);
+    assert.match(html, /12,524 MiB/);
+    assert.match(html, /<dt>观测<\/dt><dd><span class="capacity-missing">未采集<\/span><\/dd>/);
+    assert.match(html, /未连接 Podman 采集器/);
+    assert.match(html, /aria-label="观测容量：未接入"/);
+    assert.match(html, /内存上限 12,524 MiB · deploy\/start\.sh/);
+    assert.doesNotMatch(html, /128\s*<small>vCPU/);
+    assert.doesNotMatch(html, /EC 2\+2/);
+    assert.doesNotMatch(html, /8 vCPU · 8 GiB PROFILE/);
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
 });

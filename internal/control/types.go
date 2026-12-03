@@ -3,13 +3,14 @@ package control
 import "time"
 
 type Metric struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-	Value string `json:"value"`
-	Unit  string `json:"unit"`
-	Delta string `json:"delta"`
-	Trend string `json:"trend"`
-	Hint  string `json:"hint"`
+	ID       string       `json:"id"`
+	Label    string       `json:"label"`
+	Value    string       `json:"value"`
+	Unit     string       `json:"unit"`
+	Delta    string       `json:"delta"`
+	Trend    string       `json:"trend"`
+	Hint     string       `json:"hint"`
+	Evidence EvidenceMeta `json:"evidence"`
 }
 
 type Service struct {
@@ -103,6 +104,7 @@ type Snapshot struct {
 	Assets             []Asset             `json:"assets"`
 	Events             []Event             `json:"events"`
 	Observability      Observability       `json:"observability"`
+	Capacity           Capacity            `json:"capacity"`
 	Federation         FederationWorkspace `json:"federation"`
 }
 

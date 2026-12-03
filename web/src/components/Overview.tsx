@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, Box, ChevronRight, CirclePause, Clock3, Database, Expand, Gauge, Layers3, Maximize2, Network, Plus, Radio, RotateCcw, Sparkles, Waves, Zap } from 'lucide-react';
 import type { PageKey, Service, Snapshot } from '../types';
 import { AreaChart, RadialGauge, Sparkline } from './Charts';
+import { CapacitySplit, EvidenceBadge, EvidenceDetail } from './Evidence';
 const TopologyScene = lazy(() => import('./TopologyScene'));
 import { cx, formatNumber } from '../utils';
 
@@ -46,11 +47,11 @@ export default function Overview({ snapshot, onCreate, onService, onNavigate }: 
       {snapshot.metrics.map((metric, index) => {
         const Icon = metricIcons[index] ?? Activity;
         const values = (metricSeries[metric.id] ?? []).slice(-18);
-        return <article className="metric-card" key={metric.id} style={{ '--metric-color': metricColors[index] } as React.CSSProperties}>
-          <div className="metric-card-top"><span className="metric-icon"><Icon size={17} /></span><span className="metric-index">0{index + 1}</span></div>
+        return <article className={cx('metric-card', 'metric-card-evidence')} key={metric.id} style={{ '--metric-color': metricColors[index] } as React.CSSProperties}>
+          <div className="metric-card-top"><span className="metric-icon"><Icon size={17} /></span><EvidenceBadge evidence={metric.evidence} /><span className="metric-index">0{index + 1}</span></div>
           <div className="metric-label">{metric.label}</div>
           <div className="metric-value"><strong>{metric.value}</strong><span>{metric.unit}</span></div>
-          <div className="metric-foot"><div><span className={cx('metric-delta', metric.trend)}>{metric.trend === 'down' ? <ArrowDownRight size={12} /> : metric.trend === 'up' ? <ArrowUpRight size={12} /> : <Activity size={12} />}{metric.delta}</span><small>{metric.hint}</small></div><Sparkline values={values} color={metricColors[index]} /></div>
+          <div className="metric-foot"><div><span className={cx('metric-delta', metric.trend)}>{metric.trend === 'down' ? <ArrowDownRight size={12} /> : metric.trend === 'up' ? <ArrowUpRight size={12} /> : <Activity size={12} />}{metric.delta}</span><small>{metric.hint}</small><EvidenceDetail evidence={metric.evidence} summary="证据" /></div><Sparkline values={values} color={metricColors[index]} /></div>
           <i className="metric-scan" />
         </article>;
       })}
@@ -88,7 +89,7 @@ export default function Overview({ snapshot, onCreate, onService, onNavigate }: 
             </button>;
           })}
         </div>
-        <div className="resource-mini-grid"><div><span>可用算力</span><strong>128 <small>vCPU</small></strong><div><i style={{ width: '46%' }} /></div></div><div><span>内存资源池</span><strong>512 <small>GiB</small></strong><div><i style={{ width: '62%' }} /></div></div></div>
+        <div className="overview-capacity"><CapacitySplit capacity={snapshot.capacity} compact title="集群容量口径" note="配置 / 观测 / 模拟分别标注来源" /></div>
       </aside>
     </section>
 

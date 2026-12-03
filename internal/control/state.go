@@ -24,11 +24,12 @@ func NewState() *State {
 	state := &State{manualStatuses: map[string]string{}, generator: NewMonitorGenerator(), snapshot: Snapshot{
 		Timestamp: now, Mode: "simulation", Runtime: "SIMULATION · GO CONTROL PLANE ONLINE",
 		Metrics: []Metric{
-			{ID: "throughput", Label: "实时摄取吞吐", Value: "128.46", Unit: "K evt/s", Delta: "+12.8%", Trend: "up", Hint: "较上一小时"},
-			{ID: "latency", Label: "端到端延迟 P95", Value: "238", Unit: "ms", Delta: "-18.2%", Trend: "down", Hint: "过去 15 分钟"},
-			{ID: "storage", Label: "湖仓数据总量", Value: "2.84", Unit: "PB", Delta: "+64.2 TB", Trend: "up", Hint: "本月净增长"},
-			{ID: "jobs", Label: "活跃同步链路", Value: "42", Unit: "/ 45", Delta: "99.99%", Trend: "neutral", Hint: "链路可用性"},
+			{ID: "throughput", Label: "实时摄取吞吐", Value: "128.46", Unit: "K evt/s", Delta: "+12.8%", Trend: "up", Hint: "运行链路求和 · 2 秒采样", Evidence: initialMetricEvidence("K evt/s")},
+			{ID: "latency", Label: "端到端延迟 P95", Value: "238", Unit: "ms", Delta: "-18.2%", Trend: "down", Hint: "链路 P95 峰值 · 2 秒采样", Evidence: initialMetricEvidence("ms")},
+			{ID: "storage", Label: "湖仓数据总量", Value: "2.84", Unit: "PB", Delta: "+64.2 TB", Trend: "up", Hint: "按 2 KiB / 事件推算 · 会话累计", Evidence: initialMetricEvidence("PB")},
+			{ID: "jobs", Label: "活跃同步链路", Value: "42", Unit: "/ 45", Delta: "99.99%", Trend: "neutral", Hint: "与当前链路状态一致", Evidence: initialMetricEvidence("/ 45")},
 		},
+		Capacity:           DeclaredClusterCapacity(),
 		ThroughputSeries:   []float64{},
 		ThroughputBaseline: []float64{},
 		LatencySeries:      []float64{},
@@ -80,6 +81,17 @@ func cloneObservability(in Observability) Observability {
 	return out
 }
 
+// initialMetricEvidence 标记初始快照里的静态占位值：
+// 它们不是任何真实采集结果，首个 2 秒采样后会被 monitor-generator 覆盖。
+func initialMetricEvidence(unit string) EvidenceMeta {
+	return DemoEvidence(
+		"control/state.go 初始快照",
+		"静态初始值 · 首个 2 秒采样后由 monitor-generator 覆盖",
+		WithUnit(unit),
+		WithRetention("仅在首次采样前有效"),
+	)
+}
+
 func (s *State) Snapshot() Snapshot {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -100,6 +112,7 @@ func cloneSnapshot(in Snapshot) Snapshot {
 	out.Assets = append([]Asset(nil), in.Assets...)
 	out.Events = append([]Event(nil), in.Events...)
 	out.Observability = cloneObservability(in.Observability)
+	out.Capacity = cloneCapacity(in.Capacity)
 	out.Federation = cloneFederation(in.Federation)
 	return out
 }

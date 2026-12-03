@@ -204,7 +204,13 @@ func (g *MonitorGenerator) Generate(snapshot *Snapshot, now time.Time, manualSta
 		g.lastTick = tick
 		g.lastTraffic = totalThroughput / 1000
 	}
-	snapshot.Metrics = generatorMetrics(snapshot.Metrics, totalThroughput, previousThroughput, peakLatency, g.storageTB, storageDelta, running, len(snapshot.Pipelines), g.config)
+	snapshot.Metrics = generatorMetrics(snapshot.Metrics, totalThroughput, previousThroughput, peakLatency, g.storageTB, storageDelta, running, len(snapshot.Pipelines), g.config, now)
+	if g.config.Enabled {
+		snapshot.Capacity.Simulated = SimulatedCapacity(now, simulatedMemoryMiB(snapshot.Services))
+	} else {
+		// 关闭生成器后不再保留模拟容量，避免模拟值被误读为观测结果。
+		snapshot.Capacity.Simulated = nil
+	}
 	snapshot.ThroughputSeries = appendMetric(snapshot.ThroughputSeries, totalThroughput/1000, newSample)
 	snapshot.ThroughputBaseline = appendMetric(snapshot.ThroughputBaseline, baselineThroughput/1000, newSample)
 	snapshot.LatencySeries = appendMetric(snapshot.LatencySeries, peakLatency, newSample)
@@ -452,7 +458,7 @@ func pipelineBaseline(pipeline Pipeline, index int) (float64, float64) {
 	}
 }
 
-func generatorMetrics(metrics []Metric, throughput, previousThroughput, latency, storageTB, storageDelta float64, running, total int, config GeneratorConfig) []Metric {
+func generatorMetrics(metrics []Metric, throughput, previousThroughput, latency, storageTB, storageDelta float64, running, total int, config GeneratorConfig, now time.Time) []Metric {
 	for index := range metrics {
 		metric := &metrics[index]
 		switch metric.ID {
@@ -471,6 +477,10 @@ func generatorMetrics(metrics []Metric, throughput, previousThroughput, latency,
 				}
 			}
 			metric.Hint = "运行链路求和 · 2 秒采样"
+			metric.Evidence = SimulationEvidence(now, "monitor-generator", "2 秒采样窗口 · 运行链路吞吐求和",
+				WithUnit("K evt/s"),
+				WithRetention("仅当前会话 · 最近 48 个 2 秒样本"),
+			)
 		case "latency":
 			metric.Value = fmt.Sprintf("%.0f", latency)
 			metric.Delta = "MAX PIPELINE P95"
@@ -478,12 +488,20 @@ func generatorMetrics(metrics []Metric, throughput, previousThroughput, latency,
 			if latency > 300 {
 				metric.Trend = "up"
 			}
-			metric.Hint = "与链路峰值一致"
+			metric.Hint = "链路 P95 峰值 · 2 秒采样"
+			metric.Evidence = SimulationEvidence(now, "monitor-generator", "2 秒采样窗口 · 运行链路 P95 峰值",
+				WithUnit("ms"),
+				WithRetention("仅当前会话 · 最近 48 个 2 秒样本"),
+			)
 		case "storage":
 			metric.Value = fmt.Sprintf("%.2f", storageTB/1000)
 			metric.Delta = fmt.Sprintf("+%.2f GB / 2s", storageDelta*1000)
 			metric.Trend = "up"
-			metric.Hint = "按 2 KiB / 事件推算"
+			metric.Hint = "按 2 KiB / 事件推算 · 会话累计"
+			metric.Evidence = SimulationEvidence(now, "monitor-generator", "2 秒采样窗口 · 按 2 KiB/事件推算",
+				WithUnit("PB"),
+				WithRetention("进程内会话累计 · 重启后重置"),
+			)
 		case "jobs":
 			metric.Value = fmt.Sprintf("%d", running)
 			metric.Unit = fmt.Sprintf("/ %d", total)
@@ -497,6 +515,10 @@ func generatorMetrics(metrics []Metric, throughput, previousThroughput, latency,
 				metric.Trend = "down"
 			}
 			metric.Hint = "与当前链路状态一致"
+			metric.Evidence = SimulationEvidence(now, "monitor-generator", "当前快照 · 链路运行状态计数",
+				WithUnit("条"),
+				WithRetention("仅当前快照"),
+			)
 		}
 	}
 	return metrics

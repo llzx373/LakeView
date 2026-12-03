@@ -10,6 +10,7 @@ import { getRuntimeClusters } from '../resources';
 import { getInitialAssetSelection } from '../assetViews';
 import { getPipelineEvidence } from '../pipelineEvidence';
 import { useTheme } from '../theme/ThemeProvider';
+import { CapacitySplit, formatCapacityFigure } from './Evidence';
 
 export function WorkspaceHeading({ code, title, description, children }: { code: string; title: string; description: string; children?: React.ReactNode }) {
   return <section className="page-heading compact"><div><div className="eyebrow"><span>{code}</span><i /><span>LAKEVIEW CONTROL PLANE</span></div><h1>{title}<span className="title-dot">.</span></h1><p>{description}</p></div><div className="heading-actions">{children}</div></section>;
@@ -85,12 +86,18 @@ export function InfrastructurePage({ snapshot, onService, onRefresh }: { snapsho
   const healthyNodes = visibleServices.reduce((sum, service) => sum + service.healthyNodes, 0);
   const totalNodes = visibleServices.reduce((sum, service) => sum + service.nodes, 0);
   const clusterHealth = totalNodes ? healthyNodes / totalNodes * 100 : 0;
+  const configuredCapacity = snapshot.capacity.configured;
+  const observedCapacity = snapshot.capacity.observed;
+  const configuredValue = formatCapacityFigure(configuredCapacity) ?? '未声明';
   return <div className="page">
     <WorkspaceHeading code="DISTRIBUTED RUNTIME" title="计算与存储" description="原生 Podman 容器编排 · 分布式节点与资源池实时透视">
-      <div className="runtime-chip"><span className="live-dot" /><div><strong>PODMAN / LAKEVIEW</strong><small>8 vCPU · 8 GiB PROFILE</small></div></div>
+      <div className="runtime-chip"><span className="live-dot" /><div><strong>PODMAN / LAKEVIEW</strong><small>{configuredCapacity ? `内存上限 ${configuredValue} · ${configuredCapacity.evidence.source || '配置来源未标注'}` : '容量配置未声明'}</small></div></div>
       <button className="secondary-action" onClick={onRefresh}><RefreshCw size={15} />同步节点状态</button>
     </WorkspaceHeading>
-    <section className="infrastructure-summary panel"><div className="infra-ring"><RadialGauge value={clusterHealth} label={clusterHealth.toFixed(1)} sublabel="CLUSTER HEALTH" /></div><div><span>CLUSTER FABRIC</span><h2>LakeView 本地分布式集群</h2><p>所有工作负载运行在独立 Podman 网络 <code>lakeview-net</code></p></div><div className="infra-summary-stat"><span>运行容器</span><strong>{healthyNodes}<small>/ {totalNodes}</small></strong></div><div className="infra-summary-stat"><span>可用算力</span><strong>128<small>vCPU</small></strong></div><div className="infra-summary-stat"><span>对象冗余</span><strong>EC 2+2<small>4 NODES</small></strong></div></section>
+    <section className="infrastructure-summary panel"><div className="infra-ring"><RadialGauge value={clusterHealth} label={clusterHealth.toFixed(1)} sublabel="CLUSTER HEALTH" /></div><div><span>CLUSTER FABRIC</span><h2>LakeView 本地分布式集群</h2><p>所有工作负载运行在独立 Podman 网络 <code>lakeview-net</code></p></div><div className="infra-summary-stat"><span>运行容器</span><strong>{healthyNodes}<small>/ {totalNodes}</small></strong></div><div className="infra-summary-stat"><span>配置容量</span><strong className="capacity-value">{configuredValue}</strong><small>{configuredCapacity?.evidence.source ?? '配置来源未标注'}</small></div><div className="infra-summary-stat"><span>观测容量</span><strong className="capacity-value">{observedCapacity ? formatCapacityFigure(observedCapacity) : '未采集'}</strong><small>{observedCapacity ? observedCapacity.evidence.source : 'PODMAN 采集器'}</small></div></section>
+    <section className="panel infra-capacity" aria-label="集群容量口径">
+      <CapacitySplit capacity={snapshot.capacity} title="集群容量口径" note="配置来自部署声明 · 观测来自 Podman 采集 · 模拟来自 monitor-generator" />
+    </section>
     <div className="filter-tabs infrastructure-tabs">{[['all', '全部服务'], ...visibleServices.map((s) => [s.id, s.name])].map(([id, label]) => <button key={id} className={selected === id ? 'active' : ''} aria-pressed={selected === id} onClick={() => setSelected(id)}>{label}</button>)}</div>
     <div className="runtime-view-switch" role="group" aria-label="计算与存储展示方式"><button className={view === 'cards' ? 'active' : ''} aria-pressed={view === 'cards'} onClick={() => setView('cards')}><Layers3 size={14} />服务卡片</button><button className={view === 'inventory' ? 'active' : ''} aria-pressed={view === 'inventory'} onClick={() => setView('inventory')}><Server size={14} />资源清单</button></div>
     {view === 'inventory' && <RuntimeInventory services={getRuntimeClusters(services)} pipelines={snapshot.pipelines} onSelectService={onService} />}

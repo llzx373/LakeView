@@ -3,6 +3,50 @@ export type ServiceStatus = 'healthy' | 'degraded' | 'offline';
 export type ServiceKind = 'cluster' | 'definition';
 export type PipelineStatus = 'running' | 'paused' | 'failed';
 
+/**
+ * 证据来源，与 internal/control/evidence.go 的 EvidenceOrigin 严格镜像。
+ * `unknown` 只用于旧版 payload 未携带证据的情况：它表示“来源未标注”，
+ * 前端必须按未采集语义展示，不能当作 runtime 或 demo。
+ */
+export type EvidenceOrigin = 'runtime' | 'configuration' | 'demo' | 'simulation' | 'local-planner' | 'unknown';
+
+export interface EvidenceMeta {
+  origin: EvidenceOrigin;
+  observedAt?: string | null;
+  source: string;
+  window: string;
+  unit?: string;
+  isEstimate: boolean;
+  retention?: string;
+}
+
+/** 空状态分类：未采集、未接入、权限受限、空集合和采集失败必须互不混淆。 */
+export type DataState = 'collected' | 'not-collected' | 'not-connected' | 'permission-denied' | 'empty' | 'collection-failed';
+
+export interface CapacityFigure {
+  value: number;
+  unit: string;
+  evidence: EvidenceMeta;
+}
+
+/** 同一资源维度（当前为容器内存）在配置 / 观测 / 已用 / 模拟口径下的容量。 */
+export interface Capacity {
+  configured?: CapacityFigure | null;
+  observed?: CapacityFigure | null;
+  used?: CapacityFigure | null;
+  simulated?: CapacityFigure | null;
+  available?: CapacityFigure | null;
+}
+
+/** 按需明细接口的统一包装，对应 Go 侧的 Collection[T]。 */
+export interface Collection<T> {
+  state: DataState;
+  items: T[];
+  evidence: EvidenceMeta;
+  reason?: string;
+  observedAt?: string | null;
+}
+
 export interface Metric {
   id: string;
   label: string;
@@ -11,6 +55,7 @@ export interface Metric {
   delta: string;
   trend: 'up' | 'down' | 'neutral';
   hint: string;
+  evidence: EvidenceMeta;
 }
 
 export interface Service {
@@ -227,6 +272,7 @@ export interface Snapshot {
   assets: Asset[];
   events: EventItem[];
   observability: Observability;
+  capacity: Capacity;
   federation: FederationWorkspace;
 }
 

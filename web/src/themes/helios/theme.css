@@ -1059,3 +1059,34 @@
   [data-theme='helios'] .helios-solar-panel.is-operations .runtime-inventory { padding: calc(96px + var(--solar-status-extra, 0px)) 10px 12px; }
   [data-theme='helios'] .helios-solar-panel.is-operations .runtime-inventory-heading { border-radius: 12px 12px 0 0; }
 }
+
+/* ============================================================
+   阶段 0 共享原子的 Helios 主题覆盖（证据 / 容量 / 空状态 / 标签页）
+   ============================================================ */
+
+[data-theme='helios'] .evidence-badge { background: var(--helios-glass); border-color: var(--content-border); }
+[data-theme='helios'] .evidence-badge.runtime { color: var(--helios-success); border-color: color-mix(in srgb, var(--helios-success) 30%, transparent); }
+[data-theme='helios'] .evidence-badge.configuration { color: var(--helios-accent-strong); border-color: color-mix(in srgb, var(--helios-accent) 30%, transparent); }
+[data-theme='helios'] .evidence-badge.demo { color: var(--helios-warning); border-color: color-mix(in srgb, var(--helios-warning) 30%, transparent); }
+[data-theme='helios'] .evidence-badge.simulation { color: var(--violet); border-color: color-mix(in srgb, var(--violet) 30%, transparent); }
+[data-theme='helios'] .evidence-badge.local-planner, [data-theme='helios'] .evidence-badge.unverified { color: var(--content-muted); border-color: var(--content-border); }
+[data-theme='helios'] .evidence-detail, [data-theme='helios'] .evidence-detail > summary,
+[data-theme='helios'] .capacity-split-head > span, [data-theme='helios'] .capacity-split-head > small,
+[data-theme='helios'] .capacity-row dt, [data-theme='helios'] .capacity-row .capacity-missing,
+[data-theme='helios'] .capacity-row .capacity-hint, [data-theme='helios'] .capacity-evidence { color: var(--content-muted); }
+[data-theme='helios'] .evidence-detail-grid { background: var(--content-surface); border-color: var(--content-border); }
+[data-theme='helios'] .data-state-panel { background: var(--content-surface); border-color: var(--content-border); color: var(--content-text); }
+[data-theme='helios'] .data-state-panel .data-state-label { color: var(--content-text); }
+[data-theme='helios'] .data-state-panel.collected .data-state-label { color: var(--helios-success); }
+[data-theme='helios'] .data-state-panel.pending .data-state-label { color: var(--helios-accent-strong); }
+[data-theme='helios'] .data-state-panel.warning .data-state-label { color: var(--helios-warning); }
+[data-theme='helios'] .data-state-panel.error .data-state-label { color: var(--helios-danger); }
+[data-theme='helios'] .data-state-panel p, [data-theme='helios'] .data-state-panel small { color: var(--content-muted); }
+[data-theme='helios'] .capacity-split { background: var(--content-surface); border-color: var(--content-border); }
+[data-theme='helios'] .capacity-row dd strong { color: var(--content-text); }
+[data-theme='helios'] .tab-list { background: var(--content-raised); border-color: var(--content-border); }
+[data-theme='helios'] .tab-button { color: var(--content-muted); }
+[data-theme='helios'] .tab-button:hover { color: var(--content-text); border-color: var(--content-border); }
+[data-theme='helios'] .tab-button.active { color: var(--helios-accent-strong); border-color: color-mix(in srgb, var(--helios-accent) 34%, transparent); background: var(--helios-accent-soft); }
+[data-theme='helios'] .tab-button:focus-visible { outline-color: var(--helios-accent); }
+[data-theme='helios'] .overview-capacity { border-top-color: var(--content-border); background: transparent; }

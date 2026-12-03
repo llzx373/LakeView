@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Snapshot } from './types.ts';
-import { normalizeSnapshot } from './snapshotCompatibility.ts';
+import { LEGACY_EVIDENCE, normalizeSnapshot } from './snapshotCompatibility.ts';
 
 test('旧后端缺少 Federation 时返回可渲染的空工作区且不修改原快照', () => {
   const legacy = { sampleId: 7 } as Snapshot;
@@ -26,4 +26,51 @@ test('部分旧连接字段为 null 时统一恢复数组和查询阶段契约',
   assert.deepEqual(normalized.federation.connections[0].query?.stages, []);
   assert.deepEqual(normalized.federation.plans[0].steps, []);
   assert.deepEqual(normalized.federation.plans[0].warnings, []);
+});
+
+test('旧指标缺少证据时标记为来源未标注而不是已采集', () => {
+  const legacy = {
+    sampleId: 9,
+    metrics: [{ id: 'throughput', label: '吞吐', value: '1.20', unit: 'K evt/s', delta: '+1%', trend: 'up', hint: '旧文案' }],
+  } as unknown as Snapshot;
+  const normalized = normalizeSnapshot(legacy);
+  assert.equal(normalized.metrics.length, 1);
+  assert.deepEqual(normalized.metrics[0].evidence, LEGACY_EVIDENCE);
+  assert.equal(normalized.metrics[0].evidence.origin, 'unknown');
+  assert.equal(normalized.metrics[0].hint, '旧文案');
+  assert.equal(legacy.metrics?.[0]?.evidence, undefined, '不得修改原 payload');
+});
+
+test('已有证据保留来源并补齐缺省字段', () => {
+  const snapshot = {
+    sampleId: 10,
+    metrics: [{ id: 'jobs', evidence: { origin: 'runtime', source: 'podman stats', window: '最近一次采样' } }],
+    capacity: {
+      configured: { value: 12524, unit: 'MiB', evidence: { origin: 'configuration', source: 'deploy/start.sh', window: '静态声明' } },
+      observed: null,
+      simulated: { value: 0, unit: 'MiB' },
+    },
+  } as unknown as Snapshot;
+  const normalized = normalizeSnapshot(snapshot);
+  assert.deepEqual(normalized.metrics[0].evidence, {
+    origin: 'runtime',
+    observedAt: null,
+    source: 'podman stats',
+    window: '最近一次采样',
+    unit: undefined,
+    isEstimate: false,
+    retention: undefined,
+  });
+  assert.equal(normalized.capacity.configured?.value, 12524);
+  assert.equal(normalized.capacity.configured?.evidence.origin, 'configuration');
+  assert.equal(normalized.capacity.observed, null);
+  assert.equal(normalized.capacity.used, null);
+  assert.equal(normalized.capacity.simulated?.value, 0);
+  assert.equal(normalized.capacity.simulated?.evidence.origin, 'unknown');
+});
+
+test('旧快照没有 capacity 时保持空对象而不是伪造 0 容量', () => {
+  const normalized = normalizeSnapshot({ sampleId: 11 } as Snapshot);
+  assert.deepEqual(normalized.capacity, {});
+  assert.equal(normalized.metrics?.length, 0);
 });
