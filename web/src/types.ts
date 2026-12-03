@@ -1028,3 +1028,288 @@ export interface PipelineDraft {
   parallelism: number;
   checkpoint: string;
 }
+
+/* ---------------------------------------------------------------------------
+ * 运行域模型（路线图 5.3.1），与 internal/control/runs.go 严格镜像。
+ * Pipeline Run、Task Run、Attempt、回填与重跑/回填申请都通过独立 GET/POST 返回，
+ * 不进入 2 秒一次的 SSE 快照。重跑与回填只登记待审批申请，不会执行任何动作。
+ * ------------------------------------------------------------------------- */
+
+export type RunTrigger = 'manual' | 'schedule' | 'api' | 'event';
+export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'skipped';
+export type RunScheduleState = 'scheduled' | 'paused';
+export type BackfillStatus = 'pending' | 'awaiting-approval' | 'running' | 'completed' | 'rejected';
+export type BackfillWriteMode = 'overwrite' | 'append';
+export type TaskDAGState = 'complete' | 'empty' | 'cycle-detected';
+export type RunRequestKind = 'rerun' | 'backfill';
+export type RunRequestState = 'pending';
+
+export interface RunResourceUsage {
+  parallelism: number;
+  slotSeconds: number;
+  cpuCoreSeconds: number;
+  peakMemoryMiB: number;
+  shuffleBytes: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface RunAttempt {
+  attemptId: string;
+  index: number;
+  status: RunStatus;
+  /** 明确写出“为什么重试”；首次 Attempt 为空字符串。 */
+  retryReason: string;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  durationMs: number;
+  errorCode?: string;
+  errorMessage?: string;
+  logExcerpt: string[];
+  evidence: EvidenceMeta;
+}
+
+export interface TaskRun {
+  taskId: string;
+  name: string;
+  status: RunStatus;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  durationMs: number;
+  input: string;
+  output: string;
+  inputRows: number;
+  outputRows: number;
+  dependsOn: string[];
+  attempt: number;
+  failureLog: string[];
+  skipReason?: string;
+  evidence: EvidenceMeta;
+}
+
+export interface BackfillProgress {
+  coveredPartitionCount: number;
+  totalPartitionCount: number;
+  coveredRows: number;
+  estimatedTotalRows: number;
+  percent: number;
+}
+
+export interface BackfillGuard {
+  idempotencyKey: string;
+  writeMode: BackfillWriteMode;
+  writeModeLabel: string;
+  dedupeColumns: string[];
+  duplicateWritesBlocked: boolean;
+  description: string;
+}
+
+export interface Backfill {
+  backfillId: string;
+  pipelineId: string;
+  runId?: string;
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  inputParameters: Record<string, string>;
+  progress: BackfillProgress;
+  coveredPartitions: string[];
+  pendingPartitions: string[];
+  guard: BackfillGuard;
+  estimatedAffectedRows: number;
+  status: BackfillStatus;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface PipelineRun {
+  runId: string;
+  pipelineId: string;
+  pipelineName: string;
+  outputAssetId: string;
+  trigger: RunTrigger;
+  status: RunStatus;
+  scheduleState: RunScheduleState;
+  queuedAt?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  durationMs: number;
+  inputRows: number;
+  outputRows: number;
+  inputBytes: number;
+  outputBytes: number;
+  inputSnapshot: string;
+  outputSnapshot: string;
+  partitions: string[];
+  attemptCount: number;
+  lastSuccessAt?: string | null;
+  consecutiveFailures: number;
+  nextRunAt?: string | null;
+  failureSummary: string;
+  resources: RunResourceUsage;
+  attempts: RunAttempt[];
+  taskRuns: TaskRun[];
+  backfill?: Backfill | null;
+  evidence: EvidenceMeta;
+}
+
+export interface PipelineRunSummary {
+  runId: string;
+  pipelineId: string;
+  pipelineName: string;
+  trigger: RunTrigger;
+  status: RunStatus;
+  queuedAt?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  durationMs: number;
+  inputRows: number;
+  outputRows: number;
+  attemptCount: number;
+  taskCount: number;
+  failureSummary: string;
+  hasBackfill: boolean;
+}
+
+export interface RunRelatedAsset {
+  assetId: string;
+  name: string;
+  namespace: string;
+  role: string;
+  snapshotId: string;
+}
+
+export interface RunDownstreamImpact {
+  outputAssetId: string;
+  downstreamAssetCount: number;
+  maskedDownstreamCount: number;
+  downstreamAssets: string[];
+  /** false 表示无法评估（资产不在演示血缘图内），此时 0 不代表“没有下游”。 */
+  evaluated: boolean;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface RunFailureLog {
+  scope: 'attempt' | 'task' | string;
+  attemptId?: string;
+  taskId?: string;
+  level: string;
+  message: string;
+  lines: string[];
+  evidence: EvidenceMeta;
+}
+
+export interface TaskDAGNode {
+  taskId: string;
+  name: string;
+  status: RunStatus;
+  /** -1 表示因依赖环无法确定层级。 */
+  level: number;
+  durationMs: number;
+  dependsOn: string[];
+  critical: boolean;
+}
+
+export interface TaskDAGEdge {
+  from: string;
+  to: string;
+}
+
+export interface TaskDependencyGap {
+  taskId: string;
+  missingDependency: string;
+}
+
+export interface TaskDAG {
+  state: TaskDAGState;
+  nodes: TaskDAGNode[];
+  edges: TaskDAGEdge[];
+  levels: string[][];
+  criticalPath: string[];
+  criticalPathDurationMs: number;
+  parallelBranches: string[][];
+  maxLevel: number;
+  missingDependencies: TaskDependencyGap[];
+  cycleNodes: string[];
+  degraded: boolean;
+  reason?: string;
+}
+
+export interface PipelineRunDetail {
+  run: PipelineRun;
+  dag: TaskDAG;
+  failureLogs: RunFailureLog[];
+  relatedAssets: RunRelatedAsset[];
+  downstreamImpact: RunDownstreamImpact;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface BackfillSummary {
+  backfillId: string;
+  status: BackfillStatus;
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  progressPercent: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface PipelineRunHealth {
+  pipelineId: string;
+  pipelineName: string;
+  scheduleState: RunScheduleState;
+  lastSuccessAt?: string | null;
+  consecutiveFailures: number;
+  nextRunAt?: string | null;
+  /** null 表示没有可判定的运行样本，前端必须显示“未采集”而不是 0%。 */
+  successRate: number | null;
+  successRateSample: number;
+  successRateWindow: string;
+  runsLast24h: number;
+  totalRuns: number;
+  lastBackfill?: BackfillSummary | null;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface RunRequestInput {
+  kind: RunRequestKind;
+  runId?: string;
+  windowStart?: string;
+  windowEnd?: string;
+  partitionFilter?: string;
+}
+
+export interface RunRequestImpact {
+  affectedPartitions: string[];
+  affectedPartitionCount: number;
+  outputSnapshot: string;
+  outputSnapshotNote: string;
+  downstreamAssetCount: number;
+  downstreamAssets: string[];
+  maskedDownstreamCount: number;
+  estimatedAffectedRows: number;
+  estimateNote: string;
+  impactEvaluated: boolean;
+  impactNote: string;
+  evidence: EvidenceMeta;
+}
+
+export interface RunRequest {
+  requestId: string;
+  pipelineId: string;
+  kind: RunRequestKind;
+  targetRunId?: string;
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  partitionFilter?: string;
+  requestedAt: string;
+  requiresApproval: boolean;
+  /** 本步骤只会返回 false；申请绝不执行。 */
+  executed: boolean;
+  state: RunRequestState;
+  impact: RunRequestImpact;
+  note: string;
+  evidence: EvidenceMeta;
+}

@@ -31,6 +31,11 @@ type State struct {
 	// qualityCoverage 是全局覆盖率，通过 GET /api/v1/quality/coverage 返回。
 	quality         map[string]AssetQuality
 	qualityCoverage QualityCoverage
+	// runs 是步骤 07 的演示运行历史（按链路分组，新→旧）；runRequests 记录
+	// 重跑/回填申请——只登记、不执行。二者都不进入 2 秒一次的 SSE 快照。
+	runs          map[string]*pipelineRunHistory
+	runRequests   []RunRequest
+	runRequestSeq int
 }
 
 func NewState() *State {
@@ -50,7 +55,7 @@ func NewState() *State {
 	}
 	schemas := demoSchemas(assets, now)
 	lineage := demoLineage(assets, profiles, schemas, now)
-	state := &State{manualStatuses: map[string]string{}, generator: NewMonitorGenerator(), profiles: profiles, dataProducts: dataProducts, schemas: schemas, lineage: lineage, quality: quality, qualityCoverage: qualityCoverage, snapshot: Snapshot{
+	state := &State{manualStatuses: map[string]string{}, generator: NewMonitorGenerator(), profiles: profiles, dataProducts: dataProducts, schemas: schemas, lineage: lineage, quality: quality, qualityCoverage: qualityCoverage, runs: demoRunHistory(now), runRequests: []RunRequest{}, snapshot: Snapshot{
 		Timestamp: now, Mode: "simulation", Runtime: "SIMULATION · GO CONTROL PLANE ONLINE",
 		Metrics: []Metric{
 			{ID: "throughput", Label: "实时摄取吞吐", Value: "128.46", Unit: "K evt/s", Delta: "+12.8%", Trend: "up", Hint: "运行链路求和 · 2 秒采样", Evidence: initialMetricEvidence("K evt/s")},

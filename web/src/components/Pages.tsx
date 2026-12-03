@@ -1,18 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowUpRight, Box, Braces, CheckCircle2, CirclePause, CirclePlay, Clock3, Cpu, Database, FileClock, Filter, GitBranch, Layers3, MemoryStick, Plus, RefreshCw, Search, Server, ShieldCheck, Sparkles, TerminalSquare, Waves, X, Zap } from 'lucide-react';
 import type { Asset, GeneratorConfig, GeneratorFault, GeneratorScenario, Service, Snapshot } from '../types';
 import { AreaChart, RadialGauge, Sparkline } from './Charts';
 import GeneratorControl from './GeneratorControl';
 import RuntimeInventory from './RuntimeInventory';
 import PipelineExplorer from './PipelineExplorer';
+import PipelineRuns from './runs/PipelineRuns';
 import { AssetWorkspace } from './asset/AssetWorkspace';
+import { TabPanel, Tabs } from './Tabs';
 import { cx, formatNumber } from '../utils';
 import { getRuntimeClusters } from '../resources';
 import { resolveAssetSelection, summarizeFormatCoverage } from '../assetViews';
 import { getPipelineEvidence } from '../pipelineEvidence';
+import { buildPipelineTabs, resolvePipelineTab } from '../pipelineTabs';
 import { describeQualitySummary, summarizeAssetQuality } from '../qualityScore';
 import { useTheme } from '../theme/ThemeProvider';
-import { CapacitySplit, EvidenceBadge, EvidenceDetail, formatCapacityFigure } from './Evidence';
+import { DataStatePanel, CapacitySplit, EvidenceBadge, EvidenceDetail, formatCapacityFigure } from './Evidence';
 
 export function WorkspaceHeading({ code, title, description, children }: { code: string; title: string; description: string; children?: React.ReactNode }) {
   return <section className="page-heading compact"><div><div className="eyebrow"><span>{code}</span><i /><span>LAKEVIEW CONTROL PLANE</span></div><h1>{title}<span className="title-dot">.</span></h1><p>{description}</p></div><div className="heading-actions">{children}</div></section>;
@@ -30,6 +33,16 @@ export function PipelinesPage({ snapshot, selectedPipelineId, onSelectPipeline, 
   const peakLatency = Math.max(0, ...runningPipelines.map((pipeline) => pipeline.latency));
   const runningParallelism = runningPipelines.reduce((sum, pipeline) => sum + pipeline.parallelism, 0);
   const totalParallelism = snapshot.pipelines.reduce((sum, pipeline) => sum + pipeline.parallelism, 0);
+  // 页签状态：拓扑视图为默认页签；选择在本次页面会话内跨链路保持，
+  // URL 只记录 ?pipeline=，刷新或深链接恢复后回到默认拓扑视图（见 pipelineTabs.ts）。
+  const [activeTab, setActiveTab] = useState<string>(() => resolvePipelineTab(undefined));
+  const [runsHint, setRunsHint] = useState<string | undefined>(undefined);
+  const tabs = useMemo(() => buildPipelineTabs({ runsHint }), [runsHint]);
+  const resolvedTab = resolvePipelineTab(activeTab, tabs);
+  const selectedPipeline = snapshot.pipelines.find((pipeline) => pipeline.id === selectedPipelineId);
+  const handleRunsHint = useCallback((hint?: string) => {
+    setRunsHint((current) => (current === hint ? current : hint));
+  }, []);
   return <div className="page">
     <WorkspaceHeading code="STREAM ORCHESTRATION" title="数据链路" description="编排、监控并治理每一条实时数据通路">
       <div className="heading-stat"><span>当前链路在线率</span><strong>{snapshot.pipelines.length ? (runningPipelines.length / snapshot.pipelines.length * 100).toFixed(2) : '0.00'}<small>%</small></strong></div>
@@ -41,7 +54,16 @@ export function PipelinesPage({ snapshot, selectedPipelineId, onSelectPipeline, 
       <div className="pipeline-summary-item"><span className="pipeline-summary-icon"><Clock3 size={17} /></span><div><span>峰值 P95 延迟</span><strong>{formatNumber(peakLatency)}<small> ms</small></strong><p>运行链路中的最大值</p></div><Sparkline values={snapshot.latencySeries} color="#8b7ee8" /></div>
       <div className="pipeline-summary-item"><span className="pipeline-summary-icon"><Cpu size={17} /></span><div><span>运行并行度</span><strong>{runningParallelism}<small> / {totalParallelism} slots</small></strong><p>已运行 / 已配置并行度</p></div><div className="summary-slot-grid" aria-hidden="true">{snapshot.pipelines.slice(0, 24).map((pipeline) => <i key={pipeline.id} className={pipeline.status} style={{ flexGrow: pipeline.parallelism }} />)}</div></div>
     </section>
-    <PipelineExplorer snapshot={snapshot} selectedPipelineId={selectedPipelineId} onSelectPipeline={onSelectPipeline} onShowEvents={onShowEvents} onStatus={onStatus} />
+    <Tabs items={tabs} activeId={resolvedTab} onChange={setActiveTab} label="数据链路页签" idBase="pipelines" className="pipeline-page-tabs" />
+    <p className="pipeline-tab-note">页签选择在本次页面会话内跨链路保持；刷新或分享深链接只恢复选中的链路，回到默认的「拓扑视图」。</p>
+    <TabPanel idBase="pipelines" id="topology" active={resolvedTab === 'topology'} className="pipeline-tab-panel">
+      <PipelineExplorer snapshot={snapshot} selectedPipelineId={selectedPipelineId} onSelectPipeline={onSelectPipeline} onShowEvents={onShowEvents} onStatus={onStatus} />
+    </TabPanel>
+    <TabPanel idBase="pipelines" id="runs" active={resolvedTab === 'runs'} className="pipeline-tab-panel">
+      {selectedPipeline
+        ? <PipelineRuns pipeline={selectedPipeline} onRunsHint={handleRunsHint} />
+        : <div className="panel pipeline-runs-empty"><DataStatePanel state="empty" title="运行历史" reason="尚未选择数据链路：请先在拓扑视图或链路清单中选择一条链路" /></div>}
+    </TabPanel>
   </div>;
 }
 

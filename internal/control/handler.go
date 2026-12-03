@@ -37,6 +37,10 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/assets/{id}/impact", handler.assetImpact)
 	handler.mux.HandleFunc("GET /api/v1/assets/{id}/quality", handler.assetQuality)
 	handler.mux.HandleFunc("GET /api/v1/quality/coverage", handler.qualityCoverage)
+	handler.mux.HandleFunc("GET /api/v1/pipelines/{id}/runs", handler.pipelineRuns)
+	handler.mux.HandleFunc("GET /api/v1/pipelines/{id}/runs/summary", handler.pipelineRunSummary)
+	handler.mux.HandleFunc("POST /api/v1/pipelines/{id}/runs/requests", handler.createRunRequest)
+	handler.mux.HandleFunc("GET /api/v1/runs/{runId}", handler.pipelineRunDetail)
 	handler.mux.HandleFunc("GET /api/v1/generator", handler.generatorConfig)
 	handler.mux.HandleFunc("PUT /api/v1/generator", handler.updateGenerator)
 	handler.mux.HandleFunc("PUT /api/v1/generator/scenario", handler.updateScenario)
@@ -244,6 +248,151 @@ func (h *Handler) assetQuality(writer http.ResponseWriter, request *http.Request
 func (h *Handler) qualityCoverage(writer http.ResponseWriter, request *http.Request) {
 	coverage := h.state.QualityCoverageSnapshot()
 	writeJSON(writer, http.StatusOK, NewRecord(&coverage, coverage.Evidence))
+}
+
+// pipelineRuns 返回链路运行列表 Collection[PipelineRunSummary]。
+// limit 与 status 非法返回 400；未知链路返回 404 + not-connected；
+// 链路存在但尚未采集运行历史返回 200 + not-collected（与空集合区分）。
+func (h *Handler) pipelineRuns(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	query, err := ParseRunsQuery(request.URL.Query().Get("limit"), request.URL.Query().Get("status"))
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	collection, err := h.state.PipelineRuns(id, query)
+	if err != nil {
+		if errors.Is(err, ErrRunPipelineUnknown) {
+			missing, missingErr := NewMissingCollection[PipelineRunSummary](
+				DataStateNotConnected,
+				fmt.Sprintf("当前运行历史演示数据中不存在 id 为 %q 的链路，无法提供运行列表", id),
+				demoRunsEvidence("运行列表查找 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, collection)
+}
+
+// pipelineRunDetail 返回单次运行的完整明细 Record[PipelineRunDetail]。
+// 明细包含 Attempt、任务实例、DAG 与关键路径、失败日志、回填、关联资产与下游影响数。
+func (h *Handler) pipelineRunDetail(writer http.ResponseWriter, request *http.Request) {
+	runID := strings.TrimSpace(request.PathValue("runId"))
+	detail, err := h.state.RunDetail(runID)
+	if err != nil {
+		if errors.Is(err, ErrRunUnknown) {
+			missing, missingErr := NewMissingRecord[PipelineRunDetail](
+				DataStateNotConnected,
+				fmt.Sprintf("当前运行历史演示数据中不存在 runId 为 %q 的运行", runID),
+				demoRunsEvidence("运行详情查找 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, NewRecord(&detail, detail.Evidence))
+}
+
+// pipelineRunSummary 返回运行健康摘要 Record[PipelineRunHealth]。
+// 没有可判定的运行样本时不返回成功率（successRate=null），不能展示伪造的 100%。
+func (h *Handler) pipelineRunSummary(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	result, err := h.state.PipelineRunsHealth(id)
+	if err != nil {
+		if errors.Is(err, ErrRunPipelineUnknown) {
+			missing, missingErr := NewMissingRecord[PipelineRunHealth](
+				DataStateNotConnected,
+				fmt.Sprintf("当前运行历史演示数据中不存在 id 为 %q 的链路，无法提供运行摘要", id),
+				demoRunsEvidence("运行摘要查找 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if result.State != DataStateCollected {
+		missing, missingErr := NewMissingRecord[PipelineRunHealth](
+			result.State,
+			result.Reason,
+			demoRunsEvidence("运行健康摘要 · 未采集"),
+		)
+		if missingErr != nil {
+			writeError(writer, http.StatusInternalServerError, missingErr.Error())
+			return
+		}
+		writeJSON(writer, http.StatusOK, missing)
+		return
+	}
+	health := result.Health
+	writeJSON(writer, http.StatusOK, NewRecord(&health, health.Evidence))
+}
+
+// createRunRequest 登记一条待审批的重跑或回填申请。
+// 安全边界：本接口只会返回 requiresApproval=true、executed=false、state=pending 的记录，
+// 不会调用调度器、不会重跑、不会回填，也不会把申请标记为已执行。
+func (h *Handler) createRunRequest(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	var input RunRequestInput
+	if err := decodeJSON(writer, request, &input); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	runRequest, err := h.state.CreateRunRequest(id, input)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrRunPipelineUnknown):
+			missing, missingErr := NewMissingRecord[RunRequest](
+				DataStateNotConnected,
+				fmt.Sprintf("当前运行历史演示数据中不存在 id 为 %q 的链路，无法登记运行申请", id),
+				demoRunsEvidence("运行申请登记 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		case errors.Is(err, ErrRunUnknown):
+			missing, missingErr := NewMissingRecord[RunRequest](
+				DataStateNotConnected,
+				err.Error(),
+				demoRunsEvidence("运行申请登记 · 目标运行不存在"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		case errors.Is(err, ErrRunRequestInvalid):
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		default:
+			writeError(writer, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	record := NewRecord(&runRequest, runRequest.Evidence)
+	writer.Header().Set("X-LakeView-Execution", "not-executed")
+	writeJSON(writer, http.StatusCreated, record)
 }
 
 func (h *Handler) generatorConfig(writer http.ResponseWriter, request *http.Request) {

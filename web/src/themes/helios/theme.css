@@ -1321,3 +1321,154 @@
 [data-theme='helios'] .quality-cell-entry:hover { color: var(--helios-accent); }
 [data-theme='helios'] .quality-cell-content small { color: var(--content-muted); }
 [data-theme='helios'] .asset-name-link:hover { color: var(--helios-accent-strong); }
+
+/* ============================================================
+   数据链路 · 运行历史页签（步骤 07）的 Helios 主题覆盖
+   仅新增规则，不改动既有样式；全部使用内容表面与语义令牌。
+   ============================================================ */
+
+[data-theme='helios'] .pipeline-tab-note,
+[data-theme='helios'] .pipeline-runs-health-head p,
+[data-theme='helios'] .pipeline-runs-list-head p,
+[data-theme='helios'] .pipeline-runs-note,
+[data-theme='helios'] .run-health-note,
+[data-theme='helios'] .run-muted,
+[data-theme='helios'] .run-backfill-note,
+[data-theme='helios'] .run-request-result-note,
+[data-theme='helios'] .run-request-result-source,
+[data-theme='helios'] .run-detail-foot p { color: var(--content-muted); }
+
+[data-theme='helios'] .pipeline-runs-health-head > div:first-child > span,
+[data-theme='helios'] .pipeline-runs-list-head > div:first-child > span,
+[data-theme='helios'] .run-block-head > div:first-child > span,
+[data-theme='helios'] .run-detail-eyebrow,
+[data-theme='helios'] .run-request-head > div > span { color: var(--content-muted); }
+
+[data-theme='helios'] .run-health-grid > div,
+[data-theme='helios'] .run-facts > div,
+[data-theme='helios'] .run-attempt-body,
+[data-theme='helios'] .run-failure-logs > li,
+[data-theme='helios'] .run-dag-levels li,
+[data-theme='helios'] .run-request-result-facts > div { border-color: var(--content-border); background: var(--content-raised); }
+
+[data-theme='helios'] .run-block,
+[data-theme='helios'] .run-dag-scroll,
+[data-theme='helios'] .run-dag-table-scroll,
+[data-theme='helios'] .pipeline-run-table-scroll { border-color: var(--content-border); background: var(--content-surface); }
+
+[data-theme='helios'] .run-health-grid dt,
+[data-theme='helios'] .run-facts dt,
+[data-theme='helios'] .run-facts small,
+[data-theme='helios'] .run-block-head small,
+[data-theme='helios'] .run-attempt-head code,
+[data-theme='helios'] .run-attempt-head small,
+[data-theme='helios'] .run-failure-log-head,
+[data-theme='helios'] .run-dag-levels span,
+[data-theme='helios'] .run-dag-levels small,
+[data-theme='helios'] .run-parameter-list dt,
+[data-theme='helios'] .run-partition-list code,
+[data-theme='helios'] .run-log-lines code,
+[data-theme='helios'] .run-dag-io code,
+[data-theme='helios'] .run-request-form label,
+[data-theme='helios'] .run-request-impact dt,
+[data-theme='helios'] .run-request-impact small,
+[data-theme='helios'] .run-request-result-facts dt,
+[data-theme='helios'] .run-request-result-facts small { color: var(--content-muted); }
+
+[data-theme='helios'] .run-health-grid dd,
+[data-theme='helios'] .run-facts dd,
+[data-theme='helios'] .run-dag-levels strong,
+[data-theme='helios'] .run-parameter-list dd,
+[data-theme='helios'] .run-failure-logs p,
+[data-theme='helios'] .run-dag-critical,
+[data-theme='helios'] .run-block h4,
+[data-theme='helios'] .run-request-impact dd,
+[data-theme='helios'] .run-request-result-facts dd { color: var(--content-text); }
+
+[data-theme='helios'] .run-status-pill { background: #fff; border-color: var(--content-border); color: var(--content-muted); }
+[data-theme='helios'] .run-status-pill.positive { color: var(--helios-success); border-color: color-mix(in srgb, var(--helios-success) 32%, transparent); }
+[data-theme='helios'] .run-status-pill.info { color: var(--helios-accent-strong); border-color: color-mix(in srgb, var(--helios-accent) 32%, transparent); }
+[data-theme='helios'] .run-status-pill.warning { color: var(--helios-warning); border-color: color-mix(in srgb, var(--helios-warning) 32%, transparent); }
+[data-theme='helios'] .run-status-pill.danger { color: var(--helios-danger); border-color: color-mix(in srgb, var(--helios-danger) 32%, transparent); }
+[data-theme='helios'] .run-status-pill.pending { color: var(--violet); border-color: color-mix(in srgb, var(--violet) 32%, transparent); }
+[data-theme='helios'] .run-health-value.positive { color: var(--helios-success); }
+[data-theme='helios'] .run-health-value.info { color: var(--helios-accent-strong); }
+[data-theme='helios'] .run-health-value.warning { color: var(--helios-warning); }
+[data-theme='helios'] .run-health-value.danger { color: var(--helios-danger); }
+[data-theme='helios'] .run-health-value.pending { color: var(--violet); }
+[data-theme='helios'] .run-health-value.neutral { color: var(--content-muted); }
+
+[data-theme='helios'] .pipeline-run-table th,
+[data-theme='helios'] .pipeline-run-table td,
+[data-theme='helios'] .run-dag-table th,
+[data-theme='helios'] .run-dag-table td { border-color: var(--content-border); }
+[data-theme='helios'] .pipeline-run-table thead th,
+[data-theme='helios'] .run-dag-table thead th { background: var(--content-raised); color: var(--content-muted); }
+[data-theme='helios'] .pipeline-run-table caption,
+[data-theme='helios'] .run-dag-table caption { color: var(--content-muted); }
+[data-theme='helios'] .pipeline-run-table tbody tr.selected { background: var(--helios-accent-soft); }
+[data-theme='helios'] .run-row-select { color: var(--helios-accent-strong); }
+[data-theme='helios'] .run-row-select:hover { color: var(--helios-accent); }
+[data-theme='helios'] .run-failure-cell { color: var(--content-muted); }
+
+[data-theme='helios'] .run-detail-failure { border-color: color-mix(in srgb, var(--helios-danger) 38%, transparent); background: color-mix(in srgb, var(--helios-danger) 7%, #fff); color: var(--content-text); }
+[data-theme='helios'] .run-attempt-retry { color: var(--helios-warning); }
+[data-theme='helios'] .run-attempt-error,
+[data-theme='helios'] .run-failure-log-head strong,
+[data-theme='helios'] .run-request-error { color: var(--helios-danger); }
+[data-theme='helios'] .run-request-error { border-color: color-mix(in srgb, var(--helios-danger) 42%, transparent); }
+[data-theme='helios'] .run-attempt-timeline > li.danger .run-attempt-marker { border-color: color-mix(in srgb, var(--helios-danger) 55%, transparent); color: var(--helios-danger); }
+[data-theme='helios'] .run-attempt-timeline > li.positive .run-attempt-marker { border-color: color-mix(in srgb, var(--helios-success) 55%, transparent); color: var(--helios-success); }
+[data-theme='helios'] .run-attempt-timeline > li.info .run-attempt-marker { border-color: color-mix(in srgb, var(--helios-accent) 55%, transparent); color: var(--helios-accent-strong); }
+[data-theme='helios'] .run-log-lines { border-left-color: var(--content-border); background: var(--content-surface); }
+
+[data-theme='helios'] .run-dag-degraded { border-left-color: var(--helios-warning); background: color-mix(in srgb, var(--helios-warning) 7%, #fff); color: var(--helios-warning); }
+[data-theme='helios'] .run-dag-edge { stroke: var(--content-border); }
+[data-theme='helios'] .run-dag-edge.critical { stroke: var(--helios-accent); }
+[data-theme='helios'] .run-dag-arrowhead { fill: var(--content-muted); }
+[data-theme='helios'] .run-dag-node rect { fill: var(--content-surface); stroke: var(--content-border); }
+[data-theme='helios'] .run-dag-node.critical rect { stroke: var(--helios-accent); }
+[data-theme='helios'] .run-dag-node.running rect { stroke: var(--helios-accent-strong); }
+[data-theme='helios'] .run-dag-node.failed rect { stroke: var(--helios-danger); }
+[data-theme='helios'] .run-dag-node.cancelled rect { stroke: var(--content-muted); }
+[data-theme='helios'] .run-dag-node.skipped rect,
+[data-theme='helios'] .run-dag-node.queued rect { stroke: var(--helios-warning); }
+[data-theme='helios'] .run-dag-node-name { fill: var(--content-text); }
+[data-theme='helios'] .run-dag-node-meta { fill: var(--content-muted); }
+[data-theme='helios'] .run-dag-table tbody tr.critical th { color: var(--helios-accent-strong); }
+[data-theme='helios'] .run-dag-gaps { border-color: var(--content-border); color: var(--content-muted); }
+[data-theme='helios'] .run-partition-list li { border-color: var(--content-border); background: var(--content-raised); }
+[data-theme='helios'] .run-partition-pending summary { color: var(--helios-accent-strong); }
+[data-theme='helios'] .run-progress { background: var(--content-border); }
+[data-theme='helios'] .run-progress i { background: var(--helios-accent); }
+
+[data-theme='helios'] .run-request-dialog { border-color: var(--content-border); background: var(--content-surface); color: var(--content-text); box-shadow: var(--helios-shadow); }
+[data-theme='helios'] .run-request-head h2 { color: var(--text); }
+[data-theme='helios'] .run-request-head p { color: var(--content-muted); }
+[data-theme='helios'] .run-request-warning { border-color: color-mix(in srgb, var(--helios-warning) 42%, transparent); background: color-mix(in srgb, var(--helios-warning) 8%, #fff); color: var(--content-text); }
+[data-theme='helios'] .run-request-form input { border-color: var(--content-border); background: var(--content-raised); color: var(--content-text); color-scheme: light; }
+[data-theme='helios'] .run-request-impact { border-color: var(--content-border); background: var(--content-raised); }
+[data-theme='helios'] .run-request-result-banner { border-color: var(--content-border); background: var(--content-raised); color: var(--content-text); }
+[data-theme='helios'] .run-request-result-banner.warning { border-color: color-mix(in srgb, var(--helios-warning) 45%, transparent); color: var(--helios-warning); }
+[data-theme='helios'] .run-request-result-banner.danger { border-color: color-mix(in srgb, var(--helios-danger) 45%, transparent); color: var(--helios-danger); }
+[data-theme='helios'] .run-request-not-executed { color: var(--helios-warning); }
+[data-theme='helios'] .run-request-result-partitions summary { color: var(--helios-accent-strong); }
+[data-theme='helios'] .run-chip-list li { border-color: var(--content-border); color: var(--content-muted); }
+
+@media (forced-colors: active) {
+  [data-theme='helios'] .run-block,
+  [data-theme='helios'] .run-health-grid > div,
+  [data-theme='helios'] .run-facts > div,
+  [data-theme='helios'] .run-attempt-body,
+  [data-theme='helios'] .run-dag-scroll,
+  [data-theme='helios'] .run-dag-table-scroll,
+  [data-theme='helios'] .run-request-dialog,
+  [data-theme='helios'] .run-request-impact,
+  [data-theme='helios'] .run-request-result-banner,
+  [data-theme='helios'] .pipeline-run-table-scroll { border-color: CanvasText; color: CanvasText; background: Canvas; }
+  [data-theme='helios'] .run-dag-node rect { fill: Canvas; stroke: CanvasText; }
+  [data-theme='helios'] .run-dag-node-name,
+  [data-theme='helios'] .run-dag-node-meta { fill: CanvasText; }
+  [data-theme='helios'] .run-dag-edge,
+  [data-theme='helios'] .run-dag-edge.critical { stroke: CanvasText; }
+}
