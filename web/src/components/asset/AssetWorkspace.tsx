@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, Database, RefreshCw } from 'lucide-react';
-import type { AccessPermissionChange, AccessRecord, Asset, AssetAccess as AssetAccessModel, AssetProfile, AssetQuality as AssetQualityModel, AssetSchema as AssetSchemaModel, ImpactAnalysis, LineageGraph, LineageGraphQuery, MaintenanceDetail, SnapshotDetail } from '../../types';
+import type { AccessPermissionChange, AccessRecord, Asset, AssetAccess as AssetAccessModel, AssetProfile, AssetQuality as AssetQualityModel, AssetSchema as AssetSchemaModel, AssetUsage as AssetUsageModel, ImpactAnalysis, LineageGraph, LineageGraphQuery, MaintenanceDetail, SharingObject, SnapshotDetail } from '../../types';
 import { assetValue } from '../../assetViews';
 import { buildAssetTabs, resolveAssetTab } from '../../assetTabs';
 import { describeTableType } from '../../assetProfile';
@@ -15,6 +15,7 @@ import { AssetOverview } from './AssetOverview';
 import { AssetQuality } from './AssetQuality';
 import { AssetSchema } from './AssetSchema';
 import { AssetSnapshots } from './AssetSnapshots';
+import { AssetUsage } from './AssetUsage';
 
 interface AssetWorkspaceProps {
   asset: Asset;
@@ -26,7 +27,7 @@ interface AssetWorkspaceProps {
 
 /**
  * 完整资产工作区：取代右侧 300px 窄栏，占满内容宽度。
- * 页签只注册已实现能力（概览、Schema、质量、血缘、快照与维护、权限与访问）；
+ * 页签只注册已实现能力（概览、Schema、质量、血缘、快照与维护、权限与访问、使用与共享）；
  * 各项明细各自走独立 GET + Record[T] / Collection[T]，不进入 2 秒一次的 SSE 快照。
  */
 export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWorkspaceProps) {
@@ -52,12 +53,20 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
   const accessRecordsResource = useResource<AccessRecord>(accessRecordsUrl, { shape: 'collection' });
   const accessChangesUrl = `/api/v1/assets/${encodeURIComponent(asset.id)}/access/changes`;
   const accessChangesResource = useResource<AccessPermissionChange>(accessChangesUrl, { shape: 'collection' });
+  // 步骤 20：使用与共享页签走两个独立 GET；页签只在 usage 记录可用时展示，
+  // 共享集合仍然独立请求，未采集时由页签内的 DataStatePanel 解释。
+  const usageUrl = `/api/v1/assets/${encodeURIComponent(asset.id)}/usage`;
+  const usageResource = useResource<AssetUsageModel>(usageUrl, { shape: 'record' });
+  const sharingUrl = `/api/v1/assets/${encodeURIComponent(asset.id)}/sharing`;
+  const sharingResource = useResource<SharingObject>(sharingUrl, { shape: 'collection' });
   const profile = resource.record;
   const schema = schemaResource.record;
   const quality = qualityResource.record;
   const lineage = lineageResource.record;
   const snapshots = snapshotsResource.record;
   const access = accessResource.record;
+  const usage = usageResource.record;
+  const sharing = sharingResource.data;
   // Schema 页签只在确有字段数据时展示：资产模型已有字段，或 Schema 接口返回了可用明细。
   const schemaAvailable = Boolean(schema) || (asset.schemaFields?.length ?? 0) > 0;
   // 页签提示使用顶层字段数，与概览页的字段摘要保持一致；含嵌套的总数在 Schema 页签内展示。
@@ -81,6 +90,11 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
   const accessGrantCount = access?.effectiveGrants.state === 'collected' ? access.effectiveGrants.items.length : 0;
   const accessDeniedCount = access?.deniedRecordCount ?? 0;
   const accessLowConfidenceCount = access?.sensitivity.lowConfidenceCount ?? 0;
+  // 使用与共享页签只在 usage 记录可用时展示：零访问本身也是需要解释的结论，
+  // 未确认弃用消费者优先出现在页签提示里。
+  const usageAvailable = Boolean(usage);
+  const usageQueryCount = usage?.summary?.queryCount ?? 0;
+  const usageUnconfirmedCount = usage?.deprecation?.unconfirmedCount ?? 0;
   const columnOptions = useMemo(() => {
     const fromSchema = schema?.currentVersion?.columns?.map((column) => column.name).filter(Boolean) ?? [];
     const fromAsset = asset.schemaFields?.map((field) => field.name).filter(Boolean) ?? [];
@@ -94,8 +108,9 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
       { available: qualityAvailable, ruleCount: qualityRuleCount, failedRuleCount: qualityFailedCount, scoreState: quality?.score?.scoreState },
       { available: snapshotsAvailable, snapshotCount, hasPhysicalLayout: snapshotsPhysical },
       { available: accessAvailable, grantCount: accessGrantCount, deniedRecordCount: accessDeniedCount, lowConfidenceCount: accessLowConfidenceCount },
+      { available: usageAvailable, queryCount: usageQueryCount, unconfirmedConsumerCount: usageUnconfirmedCount },
     ),
-    [profile, schemaAvailable, schemaFieldCount, lineageAvailable, lineageNodeCount, lineageMaskedCount, qualityAvailable, qualityRuleCount, qualityFailedCount, quality?.score?.scoreState, snapshotsAvailable, snapshotCount, snapshotsPhysical, accessAvailable, accessGrantCount, accessDeniedCount, accessLowConfidenceCount],
+    [profile, schemaAvailable, schemaFieldCount, lineageAvailable, lineageNodeCount, lineageMaskedCount, qualityAvailable, qualityRuleCount, qualityFailedCount, quality?.score?.scoreState, snapshotsAvailable, snapshotCount, snapshotsPhysical, accessAvailable, accessGrantCount, accessDeniedCount, accessLowConfidenceCount, usageAvailable, usageQueryCount, usageUnconfirmedCount],
   );
   const active = resolveAssetTab(activeTab, tabs);
   const impactUrl = useMemo(() => buildImpactRequestUrl(asset.id, lineageQuery.column), [asset.id, lineageQuery.column]);
@@ -240,6 +255,26 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
               void accessResource.reload();
               void accessRecordsResource.reload();
               void accessChangesResource.reload();
+            }}
+          />
+        </TabPanel>
+      )}
+      {usageAvailable && (
+        <TabPanel idBase={idBase} id="usage" active={active === 'usage'} className="asset-tab-panel">
+          <AssetUsage
+            assetId={asset.id}
+            assetName={asset.name}
+            usage={usage}
+            state={usageResource.state}
+            reason={usageResource.reason}
+            evidence={usageResource.evidence ?? null}
+            sharing={sharing}
+            sharingState={sharingResource.state}
+            sharingReason={sharingResource.reason}
+            sharingEvidence={sharingResource.evidence ?? null}
+            onRetry={() => {
+              void usageResource.reload();
+              void sharingResource.reload();
             }}
           />
         </TabPanel>

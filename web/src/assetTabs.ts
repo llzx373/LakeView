@@ -3,8 +3,9 @@ import type { TabItem } from './components/Tabs';
 
 /**
  * 资产页签注册表。已实现的页签：概览（步骤 03）、Schema（步骤 04）、
- * 质量（步骤 06）、血缘（步骤 05）、快照与维护（步骤 11）与权限与访问（步骤 13）。
- * 其余能力（20 使用热度、21 语义）尚未实现，
+ * 质量（步骤 06）、血缘（步骤 05）、快照与维护（步骤 11）、权限与访问（步骤 13）
+ * 与使用与共享（步骤 20）。
+ * 其余能力（21 语义、22 AI）尚未实现，
  * 路线图 7.2 / 12.6 禁止为它们建立空导航，必须等对应能力落地后再追加。
  */
 export const ASSET_TABS: readonly TabItem[] = [
@@ -14,6 +15,7 @@ export const ASSET_TABS: readonly TabItem[] = [
   { id: 'lineage', label: '血缘' },
   { id: 'snapshots', label: '快照与维护' },
   { id: 'access', label: '权限与访问' },
+  { id: 'usage', label: '使用与共享' },
 ];
 
 export const DEFAULT_ASSET_TAB = 'overview';
@@ -22,6 +24,7 @@ export const QUALITY_ASSET_TAB = 'quality';
 export const LINEAGE_ASSET_TAB = 'lineage';
 export const SNAPSHOTS_ASSET_TAB = 'snapshots';
 export const ACCESS_ASSET_TAB = 'access';
+export const USAGE_ASSET_TAB = 'usage';
 
 /**
  * 血缘页签的可用性。血缘图来自独立 GET 接口，
@@ -94,13 +97,28 @@ export interface AssetAccessTabAvailability {
 }
 
 /**
+ * 使用与共享页签的可用性。明细来自两个独立 GET（usage + sharing）：
+ * - 记录不可用（未接入 / 采集失败）时不建立空页签；
+ * - 返回“没有访问记录”仍算可用数据，因为零访问本身是结论；
+ * - 未确认弃用消费者优先作为提示，避免被查询次数淹没。
+ */
+export interface AssetUsageTabAvailability {
+  available: boolean;
+  /** 查询次数；已采集的 0 次显示「无访问记录」。 */
+  queryCount?: number;
+  /** 未确认弃用消费者数；大于 0 时优先提示。 */
+  unconfirmedConsumerCount?: number;
+}
+
+/**
  * 返回当前可用页签：
  * - 概览始终存在，用画像字段数作为提示；
  * - Schema 仅在 schema.available=true 时追加，并显示字段数提示；
  * - 质量仅在 quality.available=true 时追加；有规则显示规则数，无规则显示「无规则」；
  * - 血缘仅在 lineage.available=true 时追加，并显示节点数提示；
  * - 快照与维护仅在 snapshots.available=true 时追加；有物理布局显示快照数，否则显示「无物理布局」；
- * - 权限与访问仅在 access.available=true 时追加；拒绝与低置信度优先作为提示。
+ * - 权限与访问仅在 access.available=true 时追加；拒绝与低置信度优先作为提示；
+ * - 使用与共享仅在 usage.available=true 时追加；未确认弃用消费者优先，其次显示查询次数。
  */
 export function buildAssetTabs(
   profile?: AssetProfile | null,
@@ -109,6 +127,7 @@ export function buildAssetTabs(
   quality?: AssetQualityTabAvailability | null,
   snapshots?: AssetSnapshotsTabAvailability | null,
   access?: AssetAccessTabAvailability | null,
+  usage?: AssetUsageTabAvailability | null,
 ): readonly TabItem[] {
   return ASSET_TABS
     .filter((tab) => tab.id !== SCHEMA_ASSET_TAB || schema?.available === true)
@@ -116,6 +135,7 @@ export function buildAssetTabs(
     .filter((tab) => tab.id !== QUALITY_ASSET_TAB || quality?.available === true)
     .filter((tab) => tab.id !== SNAPSHOTS_ASSET_TAB || snapshots?.available === true)
     .filter((tab) => tab.id !== ACCESS_ASSET_TAB || access?.available === true)
+    .filter((tab) => tab.id !== USAGE_ASSET_TAB || usage?.available === true)
     .map((tab) => {
       if (tab.id === DEFAULT_ASSET_TAB) {
         const fieldCount = profile?.fieldGuide?.fieldCount;
@@ -164,6 +184,16 @@ export function buildAssetTabs(
         if (typeof lowConfidence === 'number' && Number.isFinite(lowConfidence) && lowConfidence > 0) hints.push(`${lowConfidence} 低置信度`);
         if (hints.length === 0 && typeof grantCount === 'number' && Number.isFinite(grantCount) && grantCount > 0) hints.push(`${grantCount} 授权`);
         return hints.length ? { ...tab, hint: hints.join(' · ') } : tab;
+      }
+      if (tab.id === USAGE_ASSET_TAB) {
+        const unconfirmed = usage?.unconfirmedConsumerCount;
+        if (typeof unconfirmed === 'number' && Number.isFinite(unconfirmed) && unconfirmed > 0) {
+          return { ...tab, hint: `${unconfirmed} 消费者待确认` };
+        }
+        const queryCount = usage?.queryCount;
+        if (typeof queryCount !== 'number' || !Number.isFinite(queryCount)) return tab;
+        if (queryCount <= 0) return { ...tab, hint: '无访问记录' };
+        return { ...tab, hint: `${queryCount.toLocaleString('zh-CN')} 次查询` };
       }
       return tab;
     });

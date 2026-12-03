@@ -1426,6 +1426,247 @@ export interface ConnectionAccessSummary {
 }
 
 
+/* ---------------------------------------------------------------------------
+ * 使用与共享域模型（路线图 5.1.6、7.1、10.5，步骤 20）。
+ * 与 internal/control/usage.go 严格镜像：全部为按需接口，不进入 2 秒 SSE 快照。
+ * ------------------------------------------------------------------------- */
+
+export type UsageConsumerKind = 'user' | 'role' | 'query' | 'dashboard' | 'application';
+
+export interface UsageTrendPoint {
+  label: string;
+  startAt: string;
+  endAt: string;
+  queryCount: number;
+  uniqueUsers: number;
+  readBytes: number;
+}
+
+export interface UsageTrend {
+  points: UsageTrendPoint[];
+  samplingInterval: string;
+  coverage: string;
+  window: string;
+  pointCount: number;
+  totalQueryCount: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface UsagePeakHour {
+  hour: number;
+  label: string;
+  queryCount: number;
+  uniqueUsers: number;
+}
+
+export interface UsagePeak {
+  window: string;
+  hours: UsagePeakHour[];
+  peakHour: number | null;
+  peakQueryCount: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface UsageSummary {
+  queryCount: number;
+  uniqueUserCount: number;
+  lastAccessedAt: string | null;
+  readBytes: number;
+  writtenBytes: number;
+  readRows: number;
+  peak: UsagePeak;
+  trend: UsageTrend;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface TopConsumer {
+  kind: UsageConsumerKind;
+  name: string;
+  queryCount: number;
+  lastAccessedAt: string | null;
+  resultRows: number | null;
+  note?: string;
+  evidence: EvidenceMeta;
+}
+
+export interface UpstreamDependency {
+  kind: string;
+  id: string;
+  name: string;
+  nodeId: string;
+  nodeName: string;
+  role: 'writer' | 'source' | string;
+  lastSeenAt: string | null;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface UpstreamDependencies {
+  items: UpstreamDependency[];
+  state: DataState;
+  reason?: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DownstreamTeam {
+  team: string;
+  assetCount: number;
+  consumers: string[];
+  evidence: EvidenceMeta;
+}
+
+export interface DownstreamConsumers {
+  teams: DownstreamTeam[];
+  totalAssetCount: number;
+  maskedCount: number;
+  state: DataState;
+  reason?: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export type SharingObjectKind = 'internal-listing' | 'marketplace' | 'external-subscriber';
+export type SharingScope = 'organization' | 'cross-account' | 'cross-organization';
+export type SharingIntent = 'read-only' | 'read-write';
+export type SharingRefreshState = 'synced' | 'pending' | 'failed' | 'not-configured' | 'not-collected';
+export type SharingSubscriberStatus = 'active' | 'pending' | 'suspended';
+
+export interface SharingSubscriber {
+  id: string;
+  accountId: string;
+  displayName: string;
+  status: SharingSubscriberStatus;
+  subscribedAt: string | null;
+  note: string;
+}
+
+export interface SharingObject {
+  id: string;
+  name: string;
+  kind: SharingObjectKind;
+  scope: SharingScope;
+  intent: SharingIntent;
+  refreshState: SharingRefreshState;
+  lastSyncedAt: string | null;
+  refreshReason: string;
+  subscribers: SharingSubscriber[];
+  subscriberCount: number;
+  activeSubscriberCount: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export type RiskType = 'long-unused' | 'no-owner' | 'no-quality-rules' | 'deprecated-with-consumers';
+export type RiskLevel = 'high' | 'medium' | 'low';
+
+export interface RiskAsset {
+  assetId: string;
+  assetName: string;
+  namespace: string;
+  owner: string;
+  ownerSource: string;
+  ownerMissing: boolean;
+  ownerNote: string;
+  hasQualityRules: boolean;
+  qualityRuleCount: number;
+  enabledQualityRuleCount: number;
+  lastReadAt: string | null;
+  idleDays: number;
+  longUnused: boolean;
+  unusedThresholdDays: number;
+  thresholdNote: string;
+  sharingObjectCount: number;
+  activeSubscriberCount: number;
+  deprecated: boolean;
+  unconfirmedConsumerCount: number;
+  risks: RiskType[];
+  severity: RiskLevel;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export type DeprecationStatus = 'active' | 'notice-sent' | 'awaiting-confirmation' | 'confirmed' | 'deprecated';
+
+export interface DeprecationConsumer {
+  name: string;
+  kind: UsageConsumerKind;
+  notifiedAt: string | null;
+  confirmed: boolean;
+  confirmedAt: string | null;
+  note: string;
+}
+
+export interface DeprecationState {
+  status: DeprecationStatus;
+  catalogDeprecated: boolean;
+  deprecatedAt: string | null;
+  noticeSentAt: string | null;
+  replacementAssetId: string;
+  consumers: DeprecationConsumer[];
+  confirmedCount: number;
+  unconfirmedCount: number;
+  nextAction: string;
+  nextActionExecuted: boolean;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface AssetUsage {
+  assetId: string;
+  assetName: string;
+  namespace: string;
+  summary: UsageSummary;
+  topConsumers: TopConsumer[];
+  upstream: UpstreamDependencies;
+  downstream: DownstreamConsumers;
+  deprecation: DeprecationState;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export type DeprecationRequestAction = 'notify-consumers' | 'request-deprecation';
+export type DeprecationRequestState = 'pending';
+
+export interface DeprecationRequestImpact {
+  deprecationStatus: DeprecationStatus;
+  consumerCount: number;
+  confirmedConsumerCount: number;
+  unconfirmedConsumerCount: number;
+  downstreamAssetCount: number;
+  sharingObjectCount: number;
+  activeSubscriberCount: number;
+  plannedDeprecationAt: string | null;
+  replacementAssetId: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeprecationRequest {
+  requestId: string;
+  assetId: string;
+  assetName: string;
+  action: DeprecationRequestAction;
+  reason: string;
+  requestedAt: string;
+  requiresApproval: boolean;
+  executed: boolean;
+  state: DeprecationRequestState;
+  impact: DeprecationRequestImpact;
+  riskNotes: string[];
+  executionNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeprecationRequestInput {
+  action: DeprecationRequestAction;
+  reason?: string;
+}
+
 export interface Snapshot {
   sampleId: number;
   timestamp: string;

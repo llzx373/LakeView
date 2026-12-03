@@ -2934,3 +2934,85 @@
   [data-theme='helios'] .recovery-request-field textarea { border-color: CanvasText; background: Canvas; color: CanvasText; }
   [data-theme='helios'] .recovery-lag-figure svg { color: CanvasText; }
 }
+
+/* ---------------------------------------------------------------------------
+ * 步骤 20 · 使用与共享（helios 主题）
+ * ------------------------------------------------------------------------- */
+
+[data-theme='helios'] .asset-usage-head,
+[data-theme='helios'] .asset-usage-block,
+[data-theme='helios'] .asset-usage-subblock,
+[data-theme='helios'] .asset-usage-request-dialog,
+[data-theme='helios'] .asset-usage-request-impact,
+[data-theme='helios'] .asset-usage-request-risks,
+[data-theme='helios'] .asset-usage-request-result-facts > div,
+[data-theme='helios'] .asset-usage-request-impact dl > div { background: var(--content-raised); border-color: var(--content-border); }
+[data-theme='helios'] .asset-usage-head h2,
+[data-theme='helios'] .asset-usage-block-head h3,
+[data-theme='helios'] .asset-usage-subblock h4,
+[data-theme='helios'] .asset-usage-facts dd,
+[data-theme='helios'] .asset-usage-table tbody th,
+[data-theme='helios'] .asset-usage-table tbody td,
+[data-theme='helios'] .catalog-risk-head h2,
+[data-theme='helios'] .catalog-risk-table tbody th,
+[data-theme='helios'] .catalog-risk-table tbody td { color: var(--content-text); }
+[data-theme='helios'] .asset-usage-head p,
+[data-theme='helios'] .asset-usage-block-head p,
+[data-theme='helios'] .asset-usage-note,
+[data-theme='helios'] .asset-usage-inline-meta,
+[data-theme='helios'] .asset-usage-facts dt,
+[data-theme='helios'] .asset-usage-facts small,
+[data-theme='helios'] .asset-usage-table caption,
+[data-theme='helios'] .asset-usage-table thead th,
+[data-theme='helios'] .catalog-risk-head p,
+[data-theme='helios'] .catalog-risk-meta,
+[data-theme='helios'] .catalog-risk-note,
+[data-theme='helios'] .asset-usage-request-head p,
+[data-theme='helios'] .asset-usage-request-safety,
+[data-theme='helios'] .asset-usage-request-note { color: var(--content-muted); }
+[data-theme='helios'] .asset-usage-facts > div,
+[data-theme='helios'] .asset-usage-request-option { background: var(--content-surface); border-color: var(--content-border); }
+[data-theme='helios'] .asset-usage-request-option.is-selected { border-color: var(--helios-success, var(--mint)); background: color-mix(in srgb, var(--helios-success, var(--mint)) 8%, transparent); }
+[data-theme='helios'] .asset-usage-pill.positive, [data-theme='helios'] .asset-usage-subscriber-status.active { color: var(--helios-success, var(--mint)); }
+[data-theme='helios'] .asset-usage-pill.warning,
+[data-theme='helios'] .asset-usage-warning,
+[data-theme='helios'] .asset-usage-failure-reason,
+[data-theme='helios'] .asset-usage-request-warning,
+[data-theme='helios'] .asset-usage-request-error,
+[data-theme='helios'] .asset-usage-not-executed,
+[data-theme='helios'] .catalog-risk-count.warning,
+[data-theme='helios'] .catalog-risk-types li { color: var(--helios-warning, var(--amber)); }
+[data-theme='helios'] .asset-usage-pill.danger,
+[data-theme='helios'] .asset-usage-request-result-banner.danger { color: var(--helios-danger, var(--cyan)); border-color: color-mix(in srgb, var(--helios-danger, var(--cyan)) 40%, transparent); }
+[data-theme='helios'] .asset-usage-peak-bars li i { background: color-mix(in srgb, var(--helios-accent-strong, var(--cyan)) 55%, transparent); }
+[data-theme='helios'] .asset-usage-peak-bars li.is-peak i { background: var(--helios-success, var(--mint)); }
+[data-theme='helios'] .asset-usage-table tbody tr.is-peak { background: color-mix(in srgb, var(--helios-success, var(--mint)) 8%, transparent); }
+[data-theme='helios'] .catalog-risk-entry { background: var(--content-surface); border-color: var(--content-border); color: var(--content-text); }
+[data-theme='helios'] .catalog-risk-entry:hover,
+[data-theme='helios'] .catalog-risk-entry:focus-visible { color: var(--helios-accent-strong, var(--mint)); border-color: var(--helios-accent-strong, var(--mint)); }
+[data-theme='helios'] .asset-usage-request-reason textarea { background: var(--content-surface); border-color: var(--content-border); color: var(--content-text); }
+
+@media (forced-colors: active) {
+  [data-theme='helios'] .asset-usage-head,
+  [data-theme='helios'] .asset-usage-block,
+  [data-theme='helios'] .asset-usage-facts > div,
+  [data-theme='helios'] .asset-usage-subblock,
+  [data-theme='helios'] .asset-usage-request-dialog,
+  [data-theme='helios'] .asset-usage-request-warning,
+  [data-theme='helios'] .asset-usage-request-impact,
+  [data-theme='helios'] .asset-usage-request-risks,
+  [data-theme='helios'] .asset-usage-request-result-banner,
+  [data-theme='helios'] .asset-usage-request-result-facts > div,
+  [data-theme='helios'] .catalog-risk,
+  [data-theme='helios'] .catalog-risk-table-scroll { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  [data-theme='helios'] .asset-usage-table thead th,
+  [data-theme='helios'] .asset-usage-table tbody th,
+  [data-theme='helios'] .asset-usage-table tbody td,
+  [data-theme='helios'] .catalog-risk-table thead th,
+  [data-theme='helios'] .catalog-risk-table tbody th,
+  [data-theme='helios'] .catalog-risk-table tbody td { color: CanvasText; }
+  [data-theme='helios'] .asset-usage-pill,
+  [data-theme='helios'] .catalog-risk-count,
+  [data-theme='helios'] .catalog-risk-types li,
+  [data-theme='helios'] .catalog-risk-entry { border-color: CanvasText; background: Canvas; color: CanvasText; }
+}

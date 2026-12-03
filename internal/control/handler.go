@@ -117,6 +117,14 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/recovery", handler.recoveryOverview)
 	handler.mux.HandleFunc("GET /api/v1/recovery/drills", handler.recoveryDrills)
 	handler.mux.HandleFunc("POST /api/v1/recovery/drill-requests", handler.createRecoveryDrillRequest)
+	// 步骤 20：数据使用热度、消费者与共享关系（路线图 5.1.6）。三个按需 GET + 一个只登记
+	// 不执行的弃用申请，都不进入 2 秒 SSE 快照；未知资产 404 + not-connected，
+	// 非法 unusedDays / action / reason 返回 400；申请响应头固定
+	// X-LakeView-Execution: not-executed，绝不发送通知或改变共享 / 弃用状态。
+	handler.mux.HandleFunc("GET /api/v1/assets/{id}/usage", handler.assetUsage)
+	handler.mux.HandleFunc("GET /api/v1/assets/{id}/sharing", handler.assetSharing)
+	handler.mux.HandleFunc("GET /api/v1/usage/risk", handler.usageRisks)
+	handler.mux.HandleFunc("POST /api/v1/assets/{id}/deprecation-requests", handler.createDeprecationRequest)
 	handler.mux.Handle("GET /", spaHandler(uiDist))
 	return cors(handler.mux)
 }
@@ -1619,6 +1627,114 @@ func (h *Handler) createRecoveryDrillRequest(writer http.ResponseWriter, request
 	}
 	record := NewRecord(&drillRequest, drillRequest.Evidence)
 	writer.Header().Set("X-LakeView-Execution", RecoveryExecutionHeader)
+	writeJSON(writer, http.StatusCreated, record)
+}
+
+// assetUsage 返回资产使用与共享单对象 Record[AssetUsage]。
+// 未知资产返回 404 + not-connected；使用域未初始化时返回 200 + not-connected。
+func (h *Handler) assetUsage(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	record, err := h.state.AssetUsage(id)
+	if err != nil {
+		if errors.Is(err, ErrUsageAssetUnknown) {
+			missing, missingErr := NewMissingRecord[AssetUsage](
+				DataStateNotConnected,
+				fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法提供使用与共享明细", id),
+				demoUsageEvidence("使用与共享 · 未命中当前演示目录"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, record)
+}
+
+// assetSharing 返回资产共享对象 Collection[SharingObject]。
+// 未知资产返回 404 + not-connected；没有共享对象时是 empty，不是未采集。
+func (h *Handler) assetSharing(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	collection, err := h.state.AssetSharing(id)
+	if err != nil {
+		if errors.Is(err, ErrUsageAssetUnknown) {
+			missing, missingErr := NewMissingCollection[SharingObject](
+				DataStateNotConnected,
+				fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法提供共享对象", id),
+				demoUsageEvidence("共享对象 · 未命中当前演示目录"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, collection)
+}
+
+// usageRisks 返回跨资产风险资产 Collection[RiskAsset]。
+// unusedDays 必须是 1–365 的整数，非法返回 400；没有命中任何规则时是 empty。
+func (h *Handler) usageRisks(writer http.ResponseWriter, request *http.Request) {
+	threshold, err := ParseUsageRiskThreshold(request.URL.Query().Get("unusedDays"))
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	collection, err := h.state.UsageRisks(threshold)
+	if err != nil {
+		if errors.Is(err, ErrUsageQueryInvalid) {
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, collection)
+}
+
+// createDeprecationRequest 登记一条待审批的弃用申请。
+// 安全边界：本接口只会返回 requiresApproval=true、executed=false、state=pending 的记录，
+// 不会发送任何真实通知、不会改变共享或弃用状态、不会回收权限或停止写入（路线图 10.5 / 12.3）。
+// 响应头固定声明 X-LakeView-Execution: not-executed。
+func (h *Handler) createDeprecationRequest(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	var input DeprecationRequestInput
+	if err := decodeJSON(writer, request, &input); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	deprecationRequest, err := h.state.CreateDeprecationRequest(id, input)
+	if err != nil {
+		if errors.Is(err, ErrUsageAssetUnknown) {
+			missing, missingErr := NewMissingRecord[DeprecationRequest](
+				DataStateNotConnected,
+				fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法登记弃用申请", id),
+				demoUsageEvidence("弃用申请 · 未命中当前演示目录"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		if errors.Is(err, ErrUsageRequestInvalid) {
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	record := NewRecord(&deprecationRequest, deprecationRequest.Evidence)
+	writer.Header().Set("X-LakeView-Execution", UsageExecutionHeader)
 	writeJSON(writer, http.StatusCreated, record)
 }
 

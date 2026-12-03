@@ -98,6 +98,11 @@ type State struct {
 	// 三个接口都按需读取，不进入 2 秒 SSE 快照；演练申请只登记在内存，
 	// 绝不执行恢复、Failover、Failback 或数据回滚。
 	recovery *recoveryDomain
+	// usage 是步骤 20 的数据使用热度、消费者与共享关系演示域：查询热度、趋势与高峰时段、
+	// 高频消费者、上下游依赖、共享对象（内部清单 / Marketplace / 外部订阅）、风险资产
+	// 与弃用流程。四个接口都按需读取，不进入 2 秒 SSE 快照；弃用申请只登记在内存，
+	// 绝不发送通知或改变共享 / 弃用状态。
+	usage *usageDomain
 }
 
 func NewState() *State {
@@ -199,6 +204,10 @@ func NewState() *State {
 	// 与恢复责任直接复用，避免两处责任归属漂移。它同样不进入 SSE 快照；
 	// 演练申请只在内存登记，绝不执行任何恢复或切换动作。
 	state.recovery = demoRecovery(state.interop, now)
+	// 使用与共享演示域依赖演示目录（资产 / 数据产品 / 弃用信息）、质量规则数
+	// 与步骤 05 血缘图（上下游依赖直接由血缘边派生，避免两处消费者漂移）。
+	// 它同样不进入 SSE 快照；弃用申请只在内存登记，重启后回到演示初始状态。
+	state.usage = demoUsage(assets, profiles, quality, state.lineage, now)
 	state.generator.Generate(&state.snapshot, now, state.manualStatuses)
 	return state
 }

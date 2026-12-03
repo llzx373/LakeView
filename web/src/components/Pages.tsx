@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowUpRight, Box, Braces, CheckCircle2, CirclePause, CirclePlay, Clock3, Cpu, Database, FileClock, Filter, GitBranch, Layers3, MemoryStick, Plus, RefreshCw, Search, Server, ShieldCheck, Sparkles, TerminalSquare, Waves, X, Zap } from 'lucide-react';
-import type { Asset, GeneratorConfig, GeneratorFault, GeneratorScenario, Service, Snapshot } from '../types';
+import type { Asset, GeneratorConfig, GeneratorFault, GeneratorScenario, RiskAsset, Service, Snapshot } from '../types';
 import { AreaChart, RadialGauge, Sparkline } from './Charts';
 import GeneratorControl from './GeneratorControl';
 import RuntimeInventory from './RuntimeInventory';
@@ -16,8 +16,10 @@ import { RecoveryCenter } from './recovery/RecoveryCenter';
 import CostExplorer from './costs/CostExplorer';
 import WarehouseCapacity from './warehouse/WarehouseCapacity';
 import { AssetWorkspace } from './asset/AssetWorkspace';
+import { RiskAssetsPanel } from './asset/RiskAssets';
 import { TabPanel, Tabs } from './Tabs';
 import { cx, formatNumber } from '../utils';
+import { useResource } from '../useResource';
 import { getRuntimeClusters } from '../resources';
 import { resolveAssetSelection, summarizeFormatCoverage } from '../assetViews';
 import { getPipelineEvidence } from '../pipelineEvidence';
@@ -125,8 +127,16 @@ function AssetQualityCell({ asset, onOpenQuality }: { asset: Asset; onOpenQualit
 export function AssetsPage({ snapshot, selectedAssetId, onSelectAsset, onRefresh }: { snapshot: Snapshot; selectedAssetId?: string; onSelectAsset: (id?: string) => void; onRefresh: () => void }) {
   const [query, setQuery] = useState('');
   const [tabRequest, setTabRequest] = useState<{ assetId: string; tab: string } | null>(null);
+  // 风险资产来自独立 GET，与目录列表数据分离；只有风险数据已采集时才允许启用筛选，
+  // 避免把「未采集」误当成「没有风险资产」。
+  const [riskOnly, setRiskOnly] = useState(false);
+  const riskResource = useResource<RiskAsset>('/api/v1/usage/risk', { shape: 'collection' });
+  const riskIds = useMemo(() => new Set((riskResource.data ?? []).map((risk) => risk.assetId)), [riskResource.data]);
+  const riskFilterActive = riskOnly && riskResource.state === 'collected';
   const selectedId = resolveAssetSelection(snapshot.assets, selectedAssetId);
-  const assets = snapshot.assets.filter((asset) => `${asset.name}${asset.namespace}${asset.owner}`.toLowerCase().includes(query.toLowerCase()));
+  const assets = snapshot.assets
+    .filter((asset) => `${asset.name}${asset.namespace}${asset.owner}`.toLowerCase().includes(query.toLowerCase()))
+    .filter((asset) => !riskFilterActive || riskIds.has(asset.id));
   const selected = snapshot.assets.find((asset) => asset.id === selectedId);
   const coverage = summarizeFormatCoverage(snapshot.assets);
   const qualityAggregate = summarizeAssetQuality(snapshot.assets);
@@ -161,6 +171,16 @@ export function AssetsPage({ snapshot, selectedAssetId, onSelectAsset, onRefresh
       <button className="secondary-action" onClick={onRefresh}><RefreshCw size={15} />刷新目录</button>
     </WorkspaceHeading>
     <section className="asset-stat-grid"><div className="panel"><Database size={18} /><span>数据表</span><strong>{snapshot.assets.length}<small>张核心表</small></strong><p>跨 {new Set(snapshot.assets.map((asset) => asset.owner)).size} 个数据域</p></div><div className="panel"><Braces size={18} /><span>总记录规模</span><strong>{totalRows.toFixed(2)}<small>亿行</small></strong><p>按当前目录资产求和</p></div><div className="panel"><FileClock size={18} /><span>Iceberg 快照</span><strong>{formatNumber(snapshot.assets.reduce((sum, asset) => sum + asset.snapshots, 0))}<small>个</small></strong><p>按资产模型快照数求和 · 不代表时间旅行可用</p></div><div className="panel"><ShieldCheck size={18} /><span>质量规则覆盖</span><strong>{qualityAggregate.collected ? <>{qualityAggregate.withRules}<small> / {qualityAggregate.total} 张核心表</small></> : '未采集'}</strong><p>{qualityAggregate.collected ? qualityAggregate.note : qualityAggregate.text}</p></div></section>
+    <RiskAssetsPanel
+      risks={riskResource.data}
+      state={riskResource.state}
+      reason={riskResource.reason}
+      evidence={riskResource.evidence ?? null}
+      riskOnly={riskOnly}
+      onToggleRiskOnly={setRiskOnly}
+      onOpenUsage={(id) => openAsset(id, 'usage')}
+      onRetry={() => void riskResource.reload()}
+    />
     <section className="asset-layout no-inspector">
       <article className="panel data-panel">
         <div className="data-toolbar"><div className="search-field"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索表、命名空间或数据域" aria-label="搜索湖仓资产" /></div><button className="filter-button" onClick={() => setQuery('')}><Filter size={14} />清除筛选</button></div>
