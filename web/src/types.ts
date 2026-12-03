@@ -2149,3 +2149,386 @@ export interface CorrelationChain {
   missing: string[];
   evidence: EvidenceMeta;
 }
+
+/* =========================================================================
+ * 步骤 11：真实 Iceberg 快照与表维护信息
+ * GET /api/v1/assets/{id}/snapshots、GET /api/v1/assets/{id}/maintenance 与
+ * POST /api/v1/assets/{id}/maintenance/requests 都返回 Record[T]，不进入 SSE 快照。
+ * 维护申请恒为 pending / executed=false：前端只能展示影响与风险，不得执行任何维护动作。
+ * ========================================================================= */
+
+export type SnapshotOperation = 'append' | 'overwrite' | 'delete' | 'replace' | 'expire';
+export type SnapshotRefType = 'branch' | 'tag';
+export type MaintenanceOperation = 'optimize' | 'compact' | 'vacuum' | 'expire-snapshots' | 'rewrite-manifests' | 'analyze';
+export type MaintenanceTrigger = 'automatic' | 'manual' | 'scheduled';
+export type MaintenanceResult = 'succeeded' | 'failed' | 'skipped';
+export type MaintenanceSkipCategory = 'condition-not-met' | 'retention-window' | 'policy' | 'deferred' | 'not-applicable';
+export type MaintenanceSkipCode =
+  | 'no-small-files'
+  | 'no-orphan-files'
+  | 'no-expired-snapshots'
+  | 'no-delete-files'
+  | 'statistics-fresh'
+  | 'retention-window'
+  | 'auto-maintenance-disabled'
+  | 'approval-required'
+  | 'write-in-progress'
+  | 'queue-slot-unavailable'
+  | 'not-applicable';
+export type AutoMaintenanceScope = 'table' | 'namespace' | 'catalog-default';
+export type MaintenanceRequestState = 'pending';
+
+/** 快照 / 维护聚合中的单个区块；collected=false 时 value 必须为 null 且 reason 说明原因。 */
+export interface SnapshotBlock<T> {
+  collected: boolean;
+  reason?: string;
+  value: T | null;
+  evidence: EvidenceMeta;
+}
+
+export interface SnapshotSummaryMetrics {
+  addedRecords: number;
+  deletedRecords: number;
+  addedFiles: number;
+  deletedFiles: number;
+  addedBytes: number;
+  deletedBytes: number;
+}
+
+export interface TableSnapshot {
+  snapshotId: string;
+  parentSnapshotId: string;
+  committedAt: string | null;
+  committedBy: string;
+  operation: SnapshotOperation;
+  summary: SnapshotSummaryMetrics;
+  manifestCount: number;
+  manifestBytes: number;
+  isCurrent: boolean;
+}
+
+export interface SnapshotRef {
+  name: string;
+  type: SnapshotRefType;
+  snapshotId: string;
+  retentionPolicy: string;
+  maxRefAge: string;
+}
+
+export interface RollbackPoint {
+  snapshotId: string;
+  committedAt: string | null;
+  refName: string;
+  reason: string;
+  withinRetention: boolean;
+}
+
+export interface SnapshotRefs {
+  branches: SnapshotRef[];
+  tags: SnapshotRef[];
+  rollbackPoints: RollbackPoint[];
+  currentBranch: string;
+  note: string;
+}
+
+export interface SnapshotActivityPoint {
+  index: number;
+  startAt: string | null;
+  endAt: string | null;
+  commitCount: number;
+  addedRecords: number;
+  deletedRecords: number;
+  addedBytes: number;
+}
+
+export interface SnapshotList {
+  limit: number;
+  returnedCount: number;
+  lifetimeSnapshotCount: number;
+  retainedSnapshotCount: number;
+  expiredSnapshotCount: number;
+  snapshots: TableSnapshot[];
+  activity: SnapshotActivityPoint[];
+  note: string;
+}
+
+export interface SnapshotRetentionPolicy {
+  maxSnapshotCount: number;
+  maxSnapshotAgeDays: number;
+  minSnapshotsToKeep: number;
+  expiryWarningDays: number;
+  source: string;
+  evidence: EvidenceMeta;
+}
+
+export interface TimeTravelRange {
+  earliestAt: string | null;
+  earliestSnapshotId: string;
+  latestAt: string | null;
+  latestSnapshotId: string;
+  retainedSnapshotCount: number;
+  excludedSnapshotCount: number;
+  basis: string;
+  note: string;
+}
+
+export interface ExpiringSnapshot {
+  snapshotId: string;
+  committedAt: string | null;
+  expiresAt: string | null;
+  daysUntilExpiry: number | null;
+  trigger: 'retention-age' | 'retention-count' | string;
+  reason: string;
+}
+
+export interface SnapshotRetention {
+  policy: SnapshotRetentionPolicy;
+  timeTravel: TimeTravelRange;
+  expiring: ExpiringSnapshot[];
+  note: string;
+}
+
+export interface FileSizeBucket {
+  label: string;
+  lowerBytes: number;
+  upperBytes: number | null;
+  fileCount: number;
+  bytes: number;
+}
+
+export interface DeleteFileStats {
+  positionDeleteFileCount: number;
+  positionDeleteBytes: number;
+  equalityDeleteFileCount: number;
+  equalityDeleteBytes: number;
+  danglingDeleteFileCount: number;
+  danglingDeleteBytes: number;
+}
+
+export interface TableFileStats {
+  dataFileCount: number;
+  dataBytes: number;
+  averageFileBytes: number;
+  p50FileBytes: number;
+  p95FileBytes: number;
+  smallFileThresholdBytes: number;
+  smallFileRatioWarnThreshold: number;
+  smallFileCount: number;
+  smallFileRatio: number;
+  fileSizeBuckets: FileSizeBucket[];
+  deleteFiles: DeleteFileStats;
+  orphanFileCount: number;
+  orphanBytes: number;
+  activeBytes: number;
+  reclaimableBytes: number;
+  metadataBytes: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface PartitionFileStat {
+  partition: string;
+  fileCount: number;
+  bytes: number;
+  recordCount: number;
+  isHottest: boolean;
+}
+
+export interface SkewThreshold {
+  hottestShareMax: number;
+  p95p50RatioMax: number;
+  source: string;
+}
+
+export interface PartitionSkew {
+  hottestShare: number;
+  p95P50Ratio: number;
+  threshold: SkewThreshold;
+  exceeded: boolean;
+  measure: string;
+}
+
+export interface TablePartitionStats {
+  partitionCount: number;
+  partitionField: string;
+  listedPartitionCount: number;
+  partitions: PartitionFileStat[];
+  hottest: PartitionFileStat | null;
+  skew: PartitionSkew;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface MetadataState {
+  metadataFileLocation: string;
+  manifestCount: number;
+  manifestBytes: number;
+  oldMetadataFileCount: number;
+  statisticsComputedAt: string | null;
+  statisticsAgeHours: number;
+  statisticsStaleAfterHours: number;
+  statisticsStale: boolean;
+  statisticsColumnCount: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface SnapshotDetail {
+  assetId: string;
+  tableName: string;
+  tableType: AssetTableType;
+  fileFormat: string;
+  compression: string;
+  hasPhysicalLayout: boolean;
+  currentSnapshot: TableSnapshot | null;
+  snapshots: SnapshotBlock<SnapshotList>;
+  refs: SnapshotBlock<SnapshotRefs>;
+  retention: SnapshotBlock<SnapshotRetention>;
+  fileHealth: SnapshotBlock<TableFileStats>;
+  partitions: SnapshotBlock<TablePartitionStats>;
+  metadata: SnapshotBlock<MetadataState>;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface MaintenanceSkip {
+  code: MaintenanceSkipCode;
+  category: MaintenanceSkipCategory;
+  reason: string;
+}
+
+export interface MaintenanceCostEstimate {
+  amount: number;
+  currency: string;
+  basis: string;
+  isEstimate: boolean;
+  owner: string;
+  note: string;
+}
+
+export interface MaintenanceRun {
+  runId: string;
+  operation: MaintenanceOperation;
+  trigger: MaintenanceTrigger;
+  startedAt: string | null;
+  finishedAt: string | null;
+  durationMs: number;
+  scannedBytes: number;
+  reclaimedBytes: number;
+  affectedFiles: number;
+  affectedSnapshots: number;
+  estimatedCost: MaintenanceCostEstimate;
+  result: MaintenanceResult;
+  skip?: MaintenanceSkip;
+  error?: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface MaintenanceHistory {
+  runs: MaintenanceRun[];
+  succeededCount: number;
+  failedCount: number;
+  skippedCount: number;
+  lastSucceededAt: string | null;
+  note: string;
+}
+
+export interface AutoMaintenancePolicy {
+  optimizeIntervalHours: number;
+  compactThresholdBytes: number;
+  snapshotRetentionDays: number;
+  statisticsRefreshHours: number;
+  vacuumGracePeriodHours: number;
+}
+
+export interface AutoMaintenanceSkip {
+  operation: MaintenanceOperation;
+  code: MaintenanceSkipCode;
+  category: MaintenanceSkipCategory;
+  reason: string;
+  since: string | null;
+}
+
+export interface AutoMaintenance {
+  enabled: boolean;
+  inheritedFrom: AutoMaintenanceScope;
+  scopeName: string;
+  effectivePolicy: AutoMaintenancePolicy;
+  skippedOperations: AutoMaintenanceSkip[];
+  nextScheduledAt: string | null;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface MaintenanceOperationOption {
+  operation: MaintenanceOperation;
+  label: string;
+  description: string;
+  applicable: boolean;
+  applicabilityReason?: string;
+  threshold: string;
+  retentionWindow: string;
+  impactScope: string;
+  riskLevel: string;
+  risks: string[];
+}
+
+export interface MaintenanceDetail {
+  assetId: string;
+  tableName: string;
+  tableType: AssetTableType;
+  hasPhysicalLayout: boolean;
+  history: SnapshotBlock<MaintenanceHistory>;
+  autoMaintenance: SnapshotBlock<AutoMaintenance>;
+  operations: MaintenanceOperationOption[];
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface MaintenanceRequestInput {
+  operation: MaintenanceOperation;
+  reason?: string;
+  dryRun?: boolean;
+}
+
+export interface MaintenanceImpact {
+  affectedSnapshotCount: number;
+  affectedSnapshots: string[];
+  affectedFileCount: number;
+  affectedOrphanFileCount: number;
+  affectedManifestCount: number;
+  retentionWindow: string;
+  estimatedReclaimedBytes: number;
+  estimatedScannedBytes: number;
+  timeTravelEarliestBefore: string | null;
+  timeTravelEarliestAfter: string | null;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface MaintenanceApproval {
+  required: boolean;
+  state: string;
+  approvers: string[];
+  requestedBy: string;
+  executor: string;
+  note: string;
+}
+
+export interface MaintenanceRequest {
+  requestId: string;
+  assetId: string;
+  operation: MaintenanceOperation;
+  reason: string;
+  requestedAt: string;
+  dryRun: boolean;
+  requiresApproval: boolean;
+  executed: boolean;
+  state: MaintenanceRequestState;
+  impact: MaintenanceImpact;
+  approval: MaintenanceApproval;
+  risks: string[];
+  note: string;
+  evidence: EvidenceMeta;
+}

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, Database, RefreshCw } from 'lucide-react';
-import type { Asset, AssetProfile, AssetQuality as AssetQualityModel, AssetSchema as AssetSchemaModel, ImpactAnalysis, LineageGraph, LineageGraphQuery } from '../../types';
+import type { Asset, AssetProfile, AssetQuality as AssetQualityModel, AssetSchema as AssetSchemaModel, ImpactAnalysis, LineageGraph, LineageGraphQuery, MaintenanceDetail, SnapshotDetail } from '../../types';
 import { assetValue } from '../../assetViews';
 import { buildAssetTabs, resolveAssetTab } from '../../assetTabs';
 import { describeTableType } from '../../assetProfile';
 import { DEFAULT_LINEAGE_DEPTH, buildImpactRequestUrl, buildLineageRequestUrl, summarizeMaskedNodes } from '../../lineageGraph';
+import { DEFAULT_SNAPSHOT_LIMIT } from '../../snapshotHealth';
 import { useResource } from '../../useResource';
 import { TabPanel, Tabs } from '../Tabs';
 import { EvidenceBadge, EvidenceDetail } from '../Evidence';
@@ -12,6 +13,7 @@ import { AssetLineage } from './AssetLineage';
 import { AssetOverview } from './AssetOverview';
 import { AssetQuality } from './AssetQuality';
 import { AssetSchema } from './AssetSchema';
+import { AssetSnapshots } from './AssetSnapshots';
 
 interface AssetWorkspaceProps {
   asset: Asset;
@@ -29,15 +31,22 @@ interface AssetWorkspaceProps {
 export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<string>(() => resolveAssetTab(initialTab));
   const [lineageQuery, setLineageQuery] = useState<LineageGraphQuery>({ direction: 'both', depth: DEFAULT_LINEAGE_DEPTH, column: '' });
+  const [snapshotLimit, setSnapshotLimit] = useState(DEFAULT_SNAPSHOT_LIMIT);
   const resource = useResource<AssetProfile>(`/api/v1/assets/${encodeURIComponent(asset.id)}/profile`, { shape: 'record' });
   const schemaResource = useResource<AssetSchemaModel>(`/api/v1/assets/${encodeURIComponent(asset.id)}/schema`, { shape: 'record' });
   const qualityResource = useResource<AssetQualityModel>(`/api/v1/assets/${encodeURIComponent(asset.id)}/quality`, { shape: 'record' });
   const lineageUrl = useMemo(() => buildLineageRequestUrl(asset.id, lineageQuery), [asset.id, lineageQuery]);
   const lineageResource = useResource<LineageGraph>(lineageUrl, { shape: 'record' });
+  const snapshotsUrl = useMemo(
+    () => `/api/v1/assets/${encodeURIComponent(asset.id)}/snapshots?limit=${snapshotLimit}`,
+    [asset.id, snapshotLimit],
+  );
+  const snapshotsResource = useResource<SnapshotDetail>(snapshotsUrl, { shape: 'record' });
   const profile = resource.record;
   const schema = schemaResource.record;
   const quality = qualityResource.record;
   const lineage = lineageResource.record;
+  const snapshots = snapshotsResource.record;
   // Schema 页签只在确有字段数据时展示：资产模型已有字段，或 Schema 接口返回了可用明细。
   const schemaAvailable = Boolean(schema) || (asset.schemaFields?.length ?? 0) > 0;
   // 页签提示使用顶层字段数，与概览页的字段摘要保持一致；含嵌套的总数在 Schema 页签内展示。
@@ -51,6 +60,10 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
   const qualityAvailable = Boolean(quality);
   const qualityRuleCount = quality?.rules?.length ?? 0;
   const qualityFailedCount = quality?.results?.filter((result) => result.status === 'fail').length ?? 0;
+  // 快照与维护页签只在快照明细可用时展示；视图资产也保留页签，用来解释没有物理布局。
+  const snapshotsAvailable = Boolean(snapshots);
+  const snapshotCount = snapshots?.snapshots.value?.retainedSnapshotCount ?? 0;
+  const snapshotsPhysical = snapshots?.hasPhysicalLayout;
   const columnOptions = useMemo(() => {
     const fromSchema = schema?.currentVersion?.columns?.map((column) => column.name).filter(Boolean) ?? [];
     const fromAsset = asset.schemaFields?.map((field) => field.name).filter(Boolean) ?? [];
@@ -62,12 +75,18 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
       { available: schemaAvailable, fieldCount: schemaFieldCount },
       { available: lineageAvailable, nodeCount: lineageNodeCount, maskedCount: lineageMaskedCount },
       { available: qualityAvailable, ruleCount: qualityRuleCount, failedRuleCount: qualityFailedCount, scoreState: quality?.score?.scoreState },
+      { available: snapshotsAvailable, snapshotCount, hasPhysicalLayout: snapshotsPhysical },
     ),
-    [profile, schemaAvailable, schemaFieldCount, lineageAvailable, lineageNodeCount, lineageMaskedCount, qualityAvailable, qualityRuleCount, qualityFailedCount, quality?.score?.scoreState],
+    [profile, schemaAvailable, schemaFieldCount, lineageAvailable, lineageNodeCount, lineageMaskedCount, qualityAvailable, qualityRuleCount, qualityFailedCount, quality?.score?.scoreState, snapshotsAvailable, snapshotCount, snapshotsPhysical],
   );
   const active = resolveAssetTab(activeTab, tabs);
   const impactUrl = useMemo(() => buildImpactRequestUrl(asset.id, lineageQuery.column), [asset.id, lineageQuery.column]);
   const impactResource = useResource<ImpactAnalysis>(impactUrl, { shape: 'record', enabled: active === 'lineage' });
+  const maintenanceResource = useResource<MaintenanceDetail>(
+    `/api/v1/assets/${encodeURIComponent(asset.id)}/maintenance`,
+    { shape: 'record' },
+  );
+  const maintenance = maintenanceResource.record;
   const tableType = describeTableType(profile?.tableType);
   const idBase = `asset-${asset.id}`;
   const subtitle = profile?.businessDescription?.trim()
@@ -160,6 +179,28 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
           onRetryImpact={() => void impactResource.reload()}
         />
       </TabPanel>
+      {snapshotsAvailable && (
+        <TabPanel idBase={idBase} id="snapshots" active={active === 'snapshots'} className="asset-tab-panel">
+          <AssetSnapshots
+            assetId={asset.id}
+            assetName={asset.name}
+            detail={snapshots}
+            state={snapshotsResource.state}
+            reason={snapshotsResource.reason}
+            evidence={snapshotsResource.evidence ?? null}
+            maintenance={maintenance}
+            maintenanceState={maintenanceResource.state}
+            maintenanceReason={maintenanceResource.reason}
+            maintenanceEvidence={maintenanceResource.evidence ?? null}
+            limit={snapshotLimit}
+            onLimitChange={setSnapshotLimit}
+            onRetry={() => {
+              void snapshotsResource.reload();
+              void maintenanceResource.reload();
+            }}
+          />
+        </TabPanel>
+      )}
     </section>
   );
 }

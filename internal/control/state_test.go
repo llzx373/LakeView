@@ -32,32 +32,46 @@ func TestDemoAssetsPublishDistinctCatalogMetadata(t *testing.T) {
 		"snapshotActivity":  {},
 	}
 	for _, asset := range assets {
-		if asset.CurrentSnapshotID == "" || asset.SchemaVersion == "" || asset.FileFormat == "" ||
-			asset.Compression == "" || asset.MaintenanceStatus == "" {
+		if asset.SchemaVersion == "" || asset.MaintenanceStatus == "" {
 			t.Fatalf("asset %s is missing catalog metadata: %+v", asset.ID, asset)
 		}
 		if len(asset.SchemaFields) == 0 {
 			t.Fatalf("asset %s must publish its own schema fields", asset.ID)
 		}
-		if len(asset.SnapshotActivity) != 8 {
-			t.Fatalf("asset %s snapshot activity must drive 8 bars, got %d", asset.ID, len(asset.SnapshotActivity))
-		}
-		for _, value := range asset.SnapshotActivity {
-			if value <= 0 {
-				t.Fatalf("asset %s snapshot activity must stay positive, got %v", asset.ID, asset.SnapshotActivity)
+		// customer_360 是逻辑视图：步骤 11 起不再声明物理快照 / 文件格式，
+		// 避免概览页把目录占位值当成真实快照证据。
+		if asset.ID == "customer" {
+			if asset.CurrentSnapshotID != "" || asset.SnapshotCommittedAt != nil ||
+				len(asset.SnapshotActivity) != 0 || asset.Snapshots != 0 ||
+				asset.FileFormat != "" || asset.Compression != "" {
+				t.Fatalf("view asset %s must not claim physical snapshot metadata: %+v", asset.ID, asset)
+			}
+		} else {
+			if asset.CurrentSnapshotID == "" || asset.FileFormat == "" || asset.Compression == "" {
+				t.Fatalf("asset %s is missing catalog metadata: %+v", asset.ID, asset)
+			}
+			if len(asset.SnapshotActivity) != 8 {
+				t.Fatalf("asset %s snapshot activity must drive 8 bars, got %d", asset.ID, len(asset.SnapshotActivity))
+			}
+			for _, value := range asset.SnapshotActivity {
+				if value <= 0 {
+					t.Fatalf("asset %s snapshot activity must stay positive, got %v", asset.ID, asset.SnapshotActivity)
+				}
+			}
+			if asset.SnapshotCommittedAt == nil {
+				t.Fatalf("asset %s must publish its snapshot commit time", asset.ID)
 			}
 		}
-		if asset.SnapshotCommittedAt == nil {
-			t.Fatalf("asset %s must publish its snapshot commit time", asset.ID)
-		}
 		keys := map[string]string{
-			"currentSnapshotId": asset.CurrentSnapshotID,
 			"schemaVersion":     asset.SchemaVersion,
 			"schemaFields":      fieldSignature(asset.SchemaFields),
-			"snapshotCommitted": asset.SnapshotCommittedAt.Format(time.RFC3339Nano),
-			"compression":       asset.Compression,
 			"maintenanceStatus": asset.MaintenanceStatus,
-			"snapshotActivity":  fmt.Sprint(asset.SnapshotActivity),
+		}
+		if asset.ID != "customer" {
+			keys["currentSnapshotId"] = asset.CurrentSnapshotID
+			keys["snapshotCommitted"] = asset.SnapshotCommittedAt.Format(time.RFC3339Nano)
+			keys["compression"] = asset.Compression
+			keys["snapshotActivity"] = fmt.Sprint(asset.SnapshotActivity)
 		}
 		for group, key := range keys {
 			if previous, exists := seen[group][key]; exists {

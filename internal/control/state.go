@@ -50,6 +50,13 @@ type State struct {
 	// 它由 cmd/lakeview/main.go 在启动时加载历史并挂载；SSE 快照不包含历史数据，
 	// 历史写盘也在独立协程中进行，不阻塞 2 秒一次的推进。
 	history *HistoryStore
+	// tableSnapshots 是步骤 11 的 Iceberg 快照与表维护演示域：快照、分支 / 标签、
+	// 回滚点、保留与时间旅行、文件健康、分区统计、元数据状态、维护历史与自动维护。
+	// 它通过独立 GET 返回 Record[T]，不进入 2 秒一次的 SSE 快照；
+	// maintenanceRequests 只登记待审批申请——绝不执行任何维护动作。
+	tableSnapshots        map[string]*tableSnapshotDomain
+	maintenanceRequests   []MaintenanceRequest
+	maintenanceRequestSeq int
 }
 
 func NewState() *State {
@@ -119,6 +126,10 @@ func NewState() *State {
 	// 查询历史演示数据同样在血缘图之后构造：查询详情会用查询 ID 反查血缘 producerId，
 	// 形成从查询工作负载到资产 / 血缘页的跨页证据链。
 	state.queries = demoQueryIndex(now)
+	// 快照与维护演示域依赖资产目录、资产画像与 Schema 分区布局；
+	// 它在查询演示数据之后构造，读取时深拷贝，同样不进入 SSE 快照。
+	state.tableSnapshots = demoTableSnapshots(assets, profiles, schemas, now)
+	state.maintenanceRequests = []MaintenanceRequest{}
 	state.generator.Generate(&state.snapshot, now, state.manualStatuses)
 	return state
 }
@@ -241,7 +252,7 @@ func demoAssets(now time.Time) []Asset {
 		},
 		{
 			ID: "customer", Name: "customer_360", Namespace: "lakeview.ads", Format: "ICEBERG v2",
-			Rows: "8,426 万", Size: "18.9 TB", Snapshots: 426, Freshness: "36 秒前", Owner: "客户数据域",
+			Rows: "8,426 万", Size: "18.9 TB", Snapshots: 0, Freshness: "36 秒前", Owner: "客户数据域",
 			SchemaVersion: "v12",
 			SchemaFields: []AssetField{
 				{Name: "customer_id", Type: "LONG", Nullable: false, Comment: "客户主键"},
@@ -250,12 +261,15 @@ func demoAssets(now time.Time) []Asset {
 				{Name: "last_seen_at", Type: "TIMESTAMPTZ", Nullable: true, Comment: "最近活跃时间"},
 				{Name: "tags", Type: "LIST<STRING>", Nullable: true, Comment: "客户标签"},
 			},
-			CurrentSnapshotID:   "655481230",
-			SnapshotCommittedAt: committed(36 * time.Second),
-			Compression:         "BROTLI",
-			FileFormat:          "AVRO",
+			// customer_360 是逻辑视图，没有物理快照、文件格式或压缩格式。
+			// 步骤 11 起这些字段必须保持“未采集”，否则概览页会声称一个不存在的当前快照；
+			// 完整未采集原因由快照与维护页签的分块说明提供。
+			CurrentSnapshotID:   "",
+			SnapshotCommittedAt: nil,
+			Compression:         "",
+			FileFormat:          "",
 			MaintenanceStatus:   "MANUAL_REVIEW",
-			SnapshotActivity:    []float64{12, 15, 11, 19, 14, 23, 17, 26},
+			SnapshotActivity:    []float64{},
 			Evidence:            evidence,
 		},
 	}

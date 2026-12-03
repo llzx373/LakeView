@@ -3,8 +3,8 @@ import type { TabItem } from './components/Tabs';
 
 /**
  * 资产页签注册表。已实现的页签：概览（步骤 03）、Schema（步骤 04）、
- * 质量（步骤 06）与血缘（步骤 05）。
- * 其余能力（11 快照、13 权限、20 使用热度、21 语义）尚未实现，
+ * 质量（步骤 06）、血缘（步骤 05）与快照与维护（步骤 11）。
+ * 其余能力（13 权限、20 使用热度、21 语义）尚未实现，
  * 路线图 7.2 / 12.6 禁止为它们建立空导航，必须等对应能力落地后再追加。
  */
 export const ASSET_TABS: readonly TabItem[] = [
@@ -12,12 +12,14 @@ export const ASSET_TABS: readonly TabItem[] = [
   { id: 'schema', label: 'Schema' },
   { id: 'quality', label: '质量' },
   { id: 'lineage', label: '血缘' },
+  { id: 'snapshots', label: '快照与维护' },
 ];
 
 export const DEFAULT_ASSET_TAB = 'overview';
 export const SCHEMA_ASSET_TAB = 'schema';
 export const QUALITY_ASSET_TAB = 'quality';
 export const LINEAGE_ASSET_TAB = 'lineage';
+export const SNAPSHOTS_ASSET_TAB = 'snapshots';
 
 /**
  * 血缘页签的可用性。血缘图来自独立 GET 接口，
@@ -60,22 +62,39 @@ export interface AssetQualityTabAvailability {
 }
 
 /**
+ * 快照与维护页签的可用性。明细来自独立 GET 接口：
+ * - 记录不可用（未接入 / 采集失败）时不建立空页签；
+ * - 视图资产没有物理布局时仍保留页签，用来解释“没有快照、没有文件”的原因，
+ *   此时提示写「无物理布局」，而不是隐藏或显示 0 个快照。
+ */
+export interface AssetSnapshotsTabAvailability {
+  available: boolean;
+  /** 保留快照数；为 0 或未采集时不显示计数。 */
+  snapshotCount?: number;
+  /** 是否有物理布局；false 时提示「无物理布局」。 */
+  hasPhysicalLayout?: boolean;
+}
+
+/**
  * 返回当前可用页签：
  * - 概览始终存在，用画像字段数作为提示；
  * - Schema 仅在 schema.available=true 时追加，并显示字段数提示；
  * - 质量仅在 quality.available=true 时追加；有规则显示规则数，无规则显示「无规则」；
- * - 血缘仅在 lineage.available=true 时追加，并显示节点数提示。
+ * - 血缘仅在 lineage.available=true 时追加，并显示节点数提示；
+ * - 快照与维护仅在 snapshots.available=true 时追加；有物理布局显示快照数，否则显示「无物理布局」。
  */
 export function buildAssetTabs(
   profile?: AssetProfile | null,
   schema?: AssetSchemaTabAvailability | null,
   lineage?: AssetLineageTabAvailability | null,
   quality?: AssetQualityTabAvailability | null,
+  snapshots?: AssetSnapshotsTabAvailability | null,
 ): readonly TabItem[] {
   return ASSET_TABS
     .filter((tab) => tab.id !== SCHEMA_ASSET_TAB || schema?.available === true)
     .filter((tab) => tab.id !== LINEAGE_ASSET_TAB || lineage?.available === true)
     .filter((tab) => tab.id !== QUALITY_ASSET_TAB || quality?.available === true)
+    .filter((tab) => tab.id !== SNAPSHOTS_ASSET_TAB || snapshots?.available === true)
     .map((tab) => {
       if (tab.id === DEFAULT_ASSET_TAB) {
         const fieldCount = profile?.fieldGuide?.fieldCount;
@@ -108,6 +127,12 @@ export function buildAssetTabs(
           ? ` · ${maskedCount} 受限`
           : '';
         return { ...tab, hint: `${nodeCount} 节点${maskedHint}` };
+      }
+      if (tab.id === SNAPSHOTS_ASSET_TAB) {
+        if (snapshots?.hasPhysicalLayout === false) return { ...tab, hint: '无物理布局' };
+        const snapshotCount = snapshots?.snapshotCount;
+        if (typeof snapshotCount !== 'number' || !Number.isFinite(snapshotCount) || snapshotCount <= 0) return tab;
+        return { ...tab, hint: `${snapshotCount} 快照` };
       }
       return tab;
     });

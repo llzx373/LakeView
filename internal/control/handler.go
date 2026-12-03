@@ -37,6 +37,11 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/assets/{id}/impact", handler.assetImpact)
 	handler.mux.HandleFunc("GET /api/v1/assets/{id}/quality", handler.assetQuality)
 	handler.mux.HandleFunc("GET /api/v1/quality/coverage", handler.qualityCoverage)
+	// 步骤 11：真实 Iceberg 快照与表维护信息。两个 GET 与维护申请都走按需接口，
+	// 不进入 2 秒 SSE 快照；维护申请只登记待审批记录，绝不执行维护动作（路线图 12.3）。
+	handler.mux.HandleFunc("GET /api/v1/assets/{id}/snapshots", handler.assetSnapshots)
+	handler.mux.HandleFunc("GET /api/v1/assets/{id}/maintenance", handler.assetMaintenance)
+	handler.mux.HandleFunc("POST /api/v1/assets/{id}/maintenance/requests", handler.createMaintenanceRequest)
 	handler.mux.HandleFunc("GET /api/v1/pipelines/{id}/runs", handler.pipelineRuns)
 	handler.mux.HandleFunc("GET /api/v1/pipelines/{id}/runs/summary", handler.pipelineRunSummary)
 	handler.mux.HandleFunc("POST /api/v1/pipelines/{id}/runs/requests", handler.createRunRequest)
@@ -259,6 +264,105 @@ func (h *Handler) assetQuality(writer http.ResponseWriter, request *http.Request
 func (h *Handler) qualityCoverage(writer http.ResponseWriter, request *http.Request) {
 	coverage := h.state.QualityCoverageSnapshot()
 	writeJSON(writer, http.StatusOK, NewRecord(&coverage, coverage.Evidence))
+}
+
+// assetSnapshots 返回单对象快照明细 Record[SnapshotDetail]。
+// limit 只截断列表（1..50），不影响保留与时间旅行推导；
+// 未知资产返回 404 且 state=not-connected，非法 limit 返回 400 与可读原因。
+func (h *Handler) assetSnapshots(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	limit, err := ParseSnapshotsLimit(request.URL.Query().Get("limit"))
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	detail, err := h.state.AssetSnapshots(id, limit)
+	if err != nil {
+		if errors.Is(err, ErrSnapshotAssetUnknown) {
+			record, missingErr := NewMissingRecord[SnapshotDetail](
+				DataStateNotConnected,
+				fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法提供快照与维护明细", id),
+				demoSnapshotEvidence("快照查找 · 未命中当前演示目录"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, record)
+			return
+		}
+		if errors.Is(err, ErrSnapshotQueryInvalid) {
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, NewRecord(&detail, detail.Evidence))
+}
+
+// assetMaintenance 返回单对象表维护明细 Record[MaintenanceDetail]。
+// 历史、自动维护继承层级与可执行操作清单都属于按需明细，不进入 SSE 快照。
+func (h *Handler) assetMaintenance(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	detail, err := h.state.AssetMaintenance(id)
+	if err != nil {
+		if errors.Is(err, ErrSnapshotAssetUnknown) {
+			record, missingErr := NewMissingRecord[MaintenanceDetail](
+				DataStateNotConnected,
+				fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法提供表维护明细", id),
+				demoSnapshotEvidence("表维护查找 · 未命中当前演示目录"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, record)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, NewRecord(&detail, detail.Evidence))
+}
+
+// createMaintenanceRequest 登记一条待审批维护申请。
+// 安全边界：本接口只会返回 requiresApproval=true、executed=false、state=pending 的记录，
+// 不会调用维护执行器、不会压缩 / 清理 / 过期快照 / 重写 Manifest / 重算统计信息，
+// 也不会把申请标记为已执行（路线图 12.3）。
+func (h *Handler) createMaintenanceRequest(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	var input MaintenanceRequestInput
+	if err := decodeJSON(writer, request, &input); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	maintenanceRequest, err := h.state.CreateMaintenanceRequest(id, input)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrSnapshotAssetUnknown):
+			missing, missingErr := NewMissingRecord[MaintenanceRequest](
+				DataStateNotConnected,
+				fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法登记维护申请", id),
+				demoSnapshotEvidence("维护申请登记 · 未命中当前演示目录"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		case errors.Is(err, ErrMaintenanceRequestInvalid):
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		default:
+			writeError(writer, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	record := NewRecord(&maintenanceRequest, maintenanceRequest.Evidence)
+	writer.Header().Set("X-LakeView-Execution", "not-executed")
+	writeJSON(writer, http.StatusCreated, record)
 }
 
 // pipelineRuns 返回链路运行列表 Collection[PipelineRunSummary]。
