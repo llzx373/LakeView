@@ -5506,3 +5506,111 @@ export interface AssetAIContext {
   note: string;
   evidence: EvidenceMeta;
 }
+
+/* ---------------------------------------------------------------------------
+ * 治理总览（步骤 23），与 internal/control/governance.go 严格镜像。
+ * 指标未采集 / 空集合 / 样本不足时 value 为 null，前端不得显示为 0。
+ * ------------------------------------------------------------------------- */
+
+export type GovernanceMetricState =
+  | 'collected'
+  | 'insufficient-samples'
+  | 'empty'
+  | 'not-collected'
+  | 'not-connected'
+  | 'permission-denied'
+  | 'collection-failed';
+
+export type GovernanceWindow = '24h' | '7d' | '30d';
+
+export interface GovernanceQueryParam {
+  key: string;
+  value: string;
+}
+
+/** 下钻目标：页面标识 + 该页真实使用的 URL 参数（qtab / itab / ptab / atab / asset / pipeline）。 */
+export interface GovernanceDrilldown {
+  page: PageKey;
+  label: string;
+  params: GovernanceQueryParam[];
+}
+
+export interface GovernanceContributor {
+  label: string;
+  dimension: string;
+  amount?: number | null;
+  share?: number | null;
+  currency?: string;
+  note?: string;
+}
+
+export interface GovernanceMetric {
+  id: string;
+  label: string;
+  description?: string;
+  value: number | null;
+  unit: string;
+  display?: string;
+  state: GovernanceMetricState;
+  reason?: string;
+  evidence: EvidenceMeta;
+  source: string;
+  filterApplied: boolean;
+  filterNote?: string;
+  appliedFilters: string[];
+  drilldown: GovernanceDrilldown;
+  contributors: GovernanceContributor[];
+  numerator?: number | null;
+  denominator?: number | null;
+}
+
+export interface GovernanceGroup {
+  id: string;
+  label: string;
+  description?: string;
+  note?: string;
+  metrics: GovernanceMetric[];
+}
+
+export interface GovernanceAppliedFilters {
+  environment: string;
+  domain: string;
+  owner: string;
+  window: string;
+  windowLabel: string;
+  requested: string[];
+  summary: string;
+}
+
+export interface GovernanceSnapshot {
+  generatedAt: string;
+  filters: GovernanceAppliedFilters;
+  groups: GovernanceGroup[];
+  notes: string[];
+  evidence: EvidenceMeta;
+}
+
+export interface GovernanceFilterOption {
+  value: string;
+  label: string;
+  count: number;
+  sources: string[];
+}
+
+export interface GovernanceFilterOptions {
+  environments: GovernanceFilterOption[];
+  domains: GovernanceFilterOption[];
+  owners: GovernanceFilterOption[];
+  windows: GovernanceFilterOption[];
+  defaultWindow: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** 前端治理筛选状态；空字符串表示「全部」。 */
+export interface GovernanceFilters {
+  environment: string;
+  domain: string;
+  owner: string;
+  window: GovernanceWindow;
+}

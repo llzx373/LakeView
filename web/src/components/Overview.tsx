@@ -3,6 +3,7 @@ import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, Box, ChevronRight, 
 import type { PageKey, Service, Snapshot } from '../types';
 import { AreaChart, RadialGauge, Sparkline } from './Charts';
 import { CapacitySplit, EvidenceBadge, EvidenceDetail } from './Evidence';
+import GovernancePanel from './GovernancePanel';
 const TopologyScene = lazy(() => import('./TopologyScene'));
 import { cx, formatNumber } from '../utils';
 
@@ -56,6 +57,8 @@ export default function Overview({ snapshot, onCreate, onService, onNavigate }: 
         </article>;
       })}
     </section>
+
+    <GovernancePanel variant="eclipse" />
 
     <section className="command-grid">
       <article className={cx('panel topology-panel', fullscreen && 'is-fullscreen')}>

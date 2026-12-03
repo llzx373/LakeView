@@ -59,14 +59,31 @@ export function buildPipelineTabs(options: PipelineTabsOptions = {}): readonly T
 }
 
 /**
- * 深链接行为：URL 只记录 `?pipeline=`，不新增页签参数。
- * 因此刷新、分享链接或从其他页面返回后回到默认的拓扑视图；
- * 页签选择本身在页面内跨链路切换时保持，直到用户主动切换或离开页面。
+ * 深链接行为（步骤 23 起）：URL 可以同时记录 `?pipeline=` 与 `?ptab=`，
+ * 用于从治理总览直接下钻到「运行历史 / 部署版本」等页签。
+ * 未知 ptab 回落到拓扑视图；不修改内置页签顺序。
  */
 export function resolvePipelineTab(id?: string | null, tabs: readonly TabItem[] = PIPELINE_TABS): string {
   const requested = id?.trim();
   if (requested && tabs.some((tab) => tab.id === requested)) return requested;
   return tabs[0]?.id ?? DEFAULT_PIPELINE_TAB;
+}
+
+/** 数据链路页签的 URL 参数名；与 `?page=pipelines` 组合使用。 */
+export const PIPELINE_TAB_PARAM = 'ptab';
+
+/** 从 URL 查询串读取页签参数（ptab）。 */
+export function getPipelineTabFromSearch(search: string): string | undefined {
+  const value = new URLSearchParams(search).get(PIPELINE_TAB_PARAM)?.trim();
+  return value || undefined;
+}
+
+/** 把页签写回 URL；拓扑视图为默认页签，不写入参数。 */
+export function withPipelineTabInUrl(tab: string, currentUrl: string): string {
+  const url = new URL(currentUrl);
+  if (tab && tab !== DEFAULT_PIPELINE_TAB) url.searchParams.set(PIPELINE_TAB_PARAM, tab);
+  else url.searchParams.delete(PIPELINE_TAB_PARAM);
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 /** 判断页签 id 是否已经实现（不判断当前链路是否有运行数据）。 */

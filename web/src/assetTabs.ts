@@ -281,3 +281,20 @@ export function isAssetTabId(id?: string | null, tabs: readonly TabItem[] = ASSE
   const requested = id?.trim();
   return Boolean(requested) && tabs.some((tab) => tab.id === requested);
 }
+
+/** 资产页签的 URL 参数名；与 `?page=assets&asset=...` 组合使用。 */
+export const ASSET_TAB_PARAM = 'atab';
+
+/** 从 URL 查询串读取资产页签参数（atab），供治理总览下钻到质量 / 血缘 / 权限等页签。 */
+export function getAssetTabFromSearch(search: string): string | undefined {
+  const value = new URLSearchParams(search).get(ASSET_TAB_PARAM)?.trim();
+  return value || undefined;
+}
+
+/** 把资产页签写回 URL；概览为默认页签，不写入参数。 */
+export function withAssetTabInUrl(tab: string, currentUrl: string): string {
+  const url = new URL(currentUrl);
+  if (tab && tab !== DEFAULT_ASSET_TAB) url.searchParams.set(ASSET_TAB_PARAM, tab);
+  else url.searchParams.delete(ASSET_TAB_PARAM);
+  return `${url.pathname}${url.search}${url.hash}`;
+}

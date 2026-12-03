@@ -12,8 +12,10 @@ import {
   SNAPSHOTS_ASSET_TAB,
   USAGE_ASSET_TAB,
   buildAssetTabs,
+  getAssetTabFromSearch,
   isAssetTabId,
   resolveAssetTab,
+  withAssetTabInUrl,
 } from './assetTabs.ts';
 import type { AssetProfile } from './types.ts';
 
@@ -248,4 +250,12 @@ test('页签判断只认已实现页签', () => {
   assert.equal(isAssetTabId('semantics', buildAssetTabs(null, null, null, null, null, null, null, { available: true })), true);
   assert.equal(isAssetTabId('ai', buildAssetTabs(null)), false);
   assert.equal(isAssetTabId('ai', buildAssetTabs(undefined, null, null, null, null, null, null, null, { available: true, consumerCount: 1 })), true);
+});
+
+test('步骤 23：atab 深链接可恢复质量 / 血缘 / 权限等资产页签', () => {
+  assert.equal(getAssetTabFromSearch('?page=assets&asset=orders&atab=quality'), 'quality');
+  assert.equal(getAssetTabFromSearch('?atab=%20access%20'), 'access');
+  assert.equal(getAssetTabFromSearch('?atab='), undefined);
+  assert.equal(withAssetTabInUrl('quality', 'http://localhost:5173/?page=assets&asset=orders#quality'), '/?page=assets&asset=orders&atab=quality#quality');
+  assert.equal(withAssetTabInUrl('overview', 'http://localhost:5173/?page=assets&asset=orders&atab=quality'), '/?page=assets&asset=orders');
 });

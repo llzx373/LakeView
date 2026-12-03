@@ -140,6 +140,12 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/ai/assets", handler.aiAssets)
 	handler.mux.HandleFunc("GET /api/v1/ai/assets/{id}", handler.aiAssetDetail)
 	handler.mux.HandleFunc("GET /api/v1/assets/{id}/ai", handler.assetAIContext)
+	// 步骤 23：全域总览升级与治理指标下钻（路线图 7、11、13）。两个按需 GET，
+	// 不进入 2 秒 SSE 快照；总览只组合各域已有函数与接口，不复制业务口径。
+	// environment / domain / owner 的未知取值由真实聚合的筛选项判定并返回 400，
+	// window 只接受 24h / 7d / 30d；没有数据的维度返回 value=null 而不是 0。
+	handler.mux.HandleFunc("GET /api/v1/governance", handler.governanceSnapshot)
+	handler.mux.HandleFunc("GET /api/v1/governance/filters", handler.governanceFilters)
 	handler.mux.Handle("GET /", spaHandler(uiDist))
 	return cors(handler.mux)
 }
@@ -1884,6 +1890,34 @@ func (h *Handler) assetAIContext(writer http.ResponseWriter, request *http.Reque
 		return
 	}
 	writeJSON(writer, http.StatusOK, record)
+}
+
+// governanceSnapshot 返回九组治理指标 Record[GovernanceSnapshot]。
+// environment / domain / owner 必须是 /governance/filters 真实聚合出的取值，
+// 否则返回 400；window 只接受 24h / 7d / 30d。
+func (h *Handler) governanceSnapshot(writer http.ResponseWriter, request *http.Request) {
+	query := request.URL.Query()
+	parsed, err := ParseGovernanceQuery(
+		query.Get("environment"),
+		query.Get("domain"),
+		query.Get("owner"),
+		query.Get("window"),
+	)
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := h.state.ValidateGovernanceQuery(parsed); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, h.state.GovernanceSnapshot(parsed))
+}
+
+// governanceFilters 返回由各域真实聚合出的筛选项 Record[GovernanceFilterOptions]。
+// 它不进入 2 秒 SSE 快照，也不存在「默认选项」：没有对象的维度不会出现在列表里。
+func (h *Handler) governanceFilters(writer http.ResponseWriter, request *http.Request) {
+	writeJSON(writer, http.StatusOK, h.state.GovernanceFilterOptions())
 }
 
 func decodeJSON(writer http.ResponseWriter, request *http.Request, target any) error {

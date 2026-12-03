@@ -27,6 +27,8 @@ interface AssetWorkspaceProps {
   onRefresh?: () => void;
   /** 从目录页“查看质量”等入口打开时指定的初始页签；无数据时仍按回落规则处理。 */
   initialTab?: string;
+  /** 页签变化时同步 URL（atab），便于刷新与治理总览下钻后保持一致。 */
+  onTabChange?: (tab: string) => void;
 }
 
 /**
@@ -36,7 +38,7 @@ interface AssetWorkspaceProps {
  * 步骤 22 的 AI 资产是资产的扩展类型：不新增主导航（路线图 7.2），
  * 只在有模型 / Agent 消费本资产时追加「AI 与模型」页签。
  */
-export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWorkspaceProps) {
+export function AssetWorkspace({ asset, onBack, onRefresh, initialTab, onTabChange }: AssetWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<string>(() => resolveAssetTab(initialTab));
   const [lineageQuery, setLineageQuery] = useState<LineageGraphQuery>({ direction: 'both', depth: DEFAULT_LINEAGE_DEPTH, column: '' });
   const [snapshotLimit, setSnapshotLimit] = useState(DEFAULT_SNAPSHOT_LIMIT);
@@ -211,7 +213,7 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
         </div>
       </header>
 
-      <Tabs items={tabs} activeId={active} onChange={setActiveTab} label="资产页签" idBase={idBase} className="asset-tabs" />
+      <Tabs items={tabs} activeId={active} onChange={(tab) => { setActiveTab(tab); onTabChange?.(tab); }} label="资产页签" idBase={idBase} className="asset-tabs" />
       <TabPanel idBase={idBase} id="overview" active={active === 'overview'} className="asset-tab-panel">
         <AssetOverview
           asset={asset}

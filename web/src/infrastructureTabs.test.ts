@@ -11,8 +11,10 @@ import {
   buildWarehouseCapacityTabs,
   describeCostsTabHint,
   describeWarehouseTabHint,
+  getInfrastructureTabFromSearch,
   isInfrastructureTabId,
   resolveInfrastructureTab,
+  withInfrastructureTabInUrl,
 } from './infrastructureTabs.ts';
 
 test('计算与存储默认包含集群视图与成本预算两个页签', () => {
@@ -85,4 +87,12 @@ test('Warehouse 页签提示固定标注演示与非实时', () => {
   assert.equal(describeWarehouseTabHint({ available: false }), undefined);
   assert.equal(describeWarehouseTabHint({ available: true, origin: 'demo' }), '演示 · 非实时');
   assert.equal(describeWarehouseTabHint({ available: true, origin: 'runtime' }), '非实时');
+});
+
+test('步骤 23：itab 深链接可恢复成本 / Warehouse 页签', () => {
+  assert.equal(getInfrastructureTabFromSearch('?page=infrastructure&itab=costs'), 'costs');
+  assert.equal(getInfrastructureTabFromSearch('?itab=%20warehouse%20'), 'warehouse');
+  assert.equal(getInfrastructureTabFromSearch('?itab='), undefined);
+  assert.equal(withInfrastructureTabInUrl('costs', 'http://localhost:5173/?page=infrastructure#costs'), '/?page=infrastructure&itab=costs#costs');
+  assert.equal(withInfrastructureTabInUrl('clusters', 'http://localhost:5173/?page=infrastructure&itab=costs'), '/?page=infrastructure');
 });

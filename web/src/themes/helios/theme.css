@@ -3168,3 +3168,100 @@
   [data-theme='helios'] .asset-ai-chain-figure-arrow { fill: CanvasText; }
   [data-theme='helios'] .asset-ai-chain-figure-edge { stroke: CanvasText; }
 }
+
+/* ---------------------------------------------------------------------------
+ * 步骤 23：Helios 主题的治理与风险区域
+ * 与 Eclipse 共用 GovernancePanel 组件与 governance.ts 纯函数；
+ * 这里只覆盖表面材质与语义令牌，保留同样的表格、状态与下钻结构。
+ * ------------------------------------------------------------------------- */
+
+[data-theme='helios'] .governance-heading,
+[data-theme='helios'] .governance-filters,
+[data-theme='helios'] .governance-group,
+[data-theme='helios'] .governance-notes {
+  background: var(--content-surface);
+  border-color: var(--content-border);
+}
+[data-theme='helios'] .governance-heading {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--helios-accent-strong, var(--mint)) 7%, var(--content-surface)), var(--content-surface) 60%);
+}
+[data-theme='helios'] .governance-heading h2,
+[data-theme='helios'] .governance-group-head h3,
+[data-theme='helios'] .governance-metric-label,
+[data-theme='helios'] .governance-value strong,
+[data-theme='helios'] .governance-display,
+[data-theme='helios'] .governance-notes h3 {
+  color: var(--content-text);
+}
+[data-theme='helios'] .governance-heading p,
+[data-theme='helios'] .governance-heading-meta,
+[data-theme='helios'] .governance-eyebrow,
+[data-theme='helios'] .governance-filter-field,
+[data-theme='helios'] .governance-filter-summary,
+[data-theme='helios'] .governance-group-description,
+[data-theme='helios'] .governance-table caption,
+[data-theme='helios'] .governance-table thead th,
+[data-theme='helios'] .governance-metric-description,
+[data-theme='helios'] .governance-metric-source small,
+[data-theme='helios'] .governance-coverage,
+[data-theme='helios'] .governance-reason,
+[data-theme='helios'] .governance-contributors,
+[data-theme='helios'] .governance-state-hint,
+[data-theme='helios'] .governance-notes {
+  color: var(--content-muted);
+}
+[data-theme='helios'] .governance-filter-field select,
+[data-theme='helios'] .governance-reset,
+[data-theme='helios'] .governance-refresh,
+[data-theme='helios'] .governance-retry {
+  background: var(--content-raised);
+  border-color: var(--content-border);
+  color: var(--content-text);
+}
+[data-theme='helios'] .governance-filter-field select:hover,
+[data-theme='helios'] .governance-reset:hover,
+[data-theme='helios'] .governance-refresh:hover,
+[data-theme='helios'] .governance-retry:hover {
+  border-color: var(--helios-accent-strong, var(--mint));
+  color: var(--helios-accent-strong, var(--mint));
+}
+[data-theme='helios'] .governance-table tbody th,
+[data-theme='helios'] .governance-table tbody td {
+  border-top-color: var(--content-border);
+  color: var(--content-text);
+}
+[data-theme='helios'] .governance-table thead th { border-bottom-color: var(--content-border); }
+[data-theme='helios'] .governance-state { border-color: var(--content-border); color: var(--content-muted); }
+[data-theme='helios'] .governance-state.tone-positive { border-color: color-mix(in srgb, var(--helios-success, var(--mint)) 45%, transparent); color: var(--helios-success, var(--mint)); }
+[data-theme='helios'] .governance-state.tone-sample { border-color: color-mix(in srgb, var(--helios-accent-strong, var(--violet)) 45%, transparent); color: var(--helios-accent-strong, var(--violet)); }
+[data-theme='helios'] .governance-state.tone-warning { border-color: color-mix(in srgb, var(--helios-warning, var(--amber)) 50%, transparent); color: var(--helios-warning, var(--amber)); }
+[data-theme='helios'] .governance-state.tone-error { border-color: color-mix(in srgb, var(--helios-danger, #c2410c) 50%, transparent); color: var(--helios-danger, #c2410c); }
+[data-theme='helios'] .governance-drilldown { color: var(--helios-accent-strong, var(--cyan)); }
+[data-theme='helios'] .governance-filter-issues { border-color: color-mix(in srgb, var(--helios-warning, var(--amber)) 42%, transparent); background: color-mix(in srgb, var(--helios-warning, var(--amber)) 9%, transparent); color: var(--helios-warning, var(--amber)); }
+[data-theme='helios'] .governance-filter-warning { color: var(--helios-warning, var(--amber)); }
+[data-theme='helios'] .governance-group-index { color: var(--content-muted); }
+
+@media (forced-colors: active) {
+  [data-theme='helios'] .governance-heading,
+  [data-theme='helios'] .governance-filters,
+  [data-theme='helios'] .governance-group,
+  [data-theme='helios'] .governance-notes,
+  [data-theme='helios'] .governance-state,
+  [data-theme='helios'] .governance-reset,
+  [data-theme='helios'] .governance-refresh,
+  [data-theme='helios'] .governance-retry,
+  [data-theme='helios'] .governance-filter-field select {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+  [data-theme='helios'] .governance-table thead th,
+  [data-theme='helios'] .governance-table tbody th,
+  [data-theme='helios'] .governance-table tbody td,
+  [data-theme='helios'] .governance-metric-label,
+  [data-theme='helios'] .governance-value strong,
+  [data-theme='helios'] .governance-drilldown,
+  [data-theme='helios'] .governance-state-hint,
+  [data-theme='helios'] .governance-reason { color: CanvasText; }
+}
+[data-theme='helios'] .governance-loading { border-color: var(--content-border); color: var(--content-muted); }

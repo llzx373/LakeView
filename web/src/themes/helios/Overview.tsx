@@ -11,6 +11,7 @@ import PlanetTelemetryChart from '../../components/PlanetTelemetryChart';
 import SolarSystemFallback from './SolarSystemFallback';
 import ClusterInspector from './ClusterInspector';
 import RuntimeInventory from '../../components/RuntimeInventory';
+import GovernancePanel from '../../components/GovernancePanel';
 import { cx, formatNumber } from '../../utils';
 
 const SolarSystemScene = lazy(() => import('./SolarSystemScene'));
@@ -196,6 +197,8 @@ export default function HeliosOverview({ snapshot, onCreate, onNavigate, onPipel
         <p><Activity size={11} />相同时间窗口与统一线性刻度 · 悬停或使用 ← → 查看采样 · 链路事件当量，非引擎字节 I/O</p>
       </div>}
     </section>
+
+    <GovernancePanel variant="helios" className="helios-governance" />
 
     <section className="helios-analytics-grid">
       <article className="panel helios-throughput">

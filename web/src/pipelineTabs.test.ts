@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DECLARATIVE_PIPELINE_TAB, DEPLOYMENTS_PIPELINE_TAB, PIPELINE_TABS, RUNS_PIPELINE_TAB, STREAMING_PIPELINE_TAB, TOPOLOGY_PIPELINE_TAB, buildPipelineTabs, describeRunsTabHint, isPipelineTabId, resolvePipelineTab } from './pipelineTabs.ts';
+import { DECLARATIVE_PIPELINE_TAB, DEPLOYMENTS_PIPELINE_TAB, PIPELINE_TABS, RUNS_PIPELINE_TAB, STREAMING_PIPELINE_TAB, TOPOLOGY_PIPELINE_TAB, buildPipelineTabs, describeRunsTabHint, getPipelineTabFromSearch, isPipelineTabId, resolvePipelineTab, withPipelineTabInUrl } from './pipelineTabs.ts';
 
 test('数据链路页签先保留拓扑视图，再追加运行历史、流处理正确性、声明式刷新与部署版本', () => {
   assert.deepEqual(PIPELINE_TABS.map((tab) => tab.id), [TOPOLOGY_PIPELINE_TAB, RUNS_PIPELINE_TAB, STREAMING_PIPELINE_TAB, DECLARATIVE_PIPELINE_TAB, DEPLOYMENTS_PIPELINE_TAB]);
@@ -68,4 +68,15 @@ test('运行历史页签提示区分未采集、运行中与已采集', () => {
   assert.equal(describeRunsTabHint({ totalRuns: 12, runningCount: 1 }), '12 次运行 · 1 运行中');
   assert.equal(describeRunsTabHint({ totalRuns: 12, runningCount: 0 }), '12 次运行');
   assert.equal(describeRunsTabHint({ totalRuns: Number.NaN }), undefined);
+});
+
+test('步骤 23：ptab 深链接可恢复运行历史 / 部署版本页签', () => {
+  assert.equal(getPipelineTabFromSearch('?page=pipelines&pipeline=pl-payment&ptab=runs'), 'runs');
+  assert.equal(getPipelineTabFromSearch('?ptab=%20deployments%20'), 'deployments');
+  assert.equal(getPipelineTabFromSearch('?ptab='), undefined);
+  assert.equal(getPipelineTabFromSearch(''), undefined);
+  assert.equal(withPipelineTabInUrl('runs', 'http://localhost:5173/?page=pipelines&pipeline=pl-payment#proof'), '/?page=pipelines&pipeline=pl-payment&ptab=runs#proof');
+  assert.equal(withPipelineTabInUrl('topology', 'http://localhost:5173/?page=pipelines&ptab=runs'), '/?page=pipelines');
+  assert.equal(resolvePipelineTab('runs'), 'runs');
+  assert.equal(resolvePipelineTab('nope'), 'topology');
 });

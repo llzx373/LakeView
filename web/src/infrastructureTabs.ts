@@ -77,6 +77,20 @@ export function isInfrastructureTabId(id?: string | null, tabs: readonly TabItem
   return Boolean(requested) && tabs.some((tab) => tab.id === requested);
 }
 
+/** 从 URL 查询串读取页签参数（itab），用于治理总览下钻到成本 / Warehouse 页签。 */
+export function getInfrastructureTabFromSearch(search: string): string | undefined {
+  const value = new URLSearchParams(search).get(INFRASTRUCTURE_TAB_PARAM)?.trim();
+  return value || undefined;
+}
+
+/** 把页签写回 URL；集群视图为默认页签，不写入参数。 */
+export function withInfrastructureTabInUrl(tab: string, currentUrl: string): string {
+  const url = new URL(currentUrl);
+  if (tab && tab !== DEFAULT_INFRASTRUCTURE_TAB) url.searchParams.set(INFRASTRUCTURE_TAB_PARAM, tab);
+  else url.searchParams.delete(INFRASTRUCTURE_TAB_PARAM);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
 /**
  * 成本页签提示：只描述数据是否可用与最大延迟，不推断金额或健康度。
  * 延迟未知时仍标注「非实时」，不能把成本页伪装成实时遥测。

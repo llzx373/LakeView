@@ -416,5 +416,5 @@ test('数据链路页默认进入拓扑视图并保留五个既有视图入口',
   assert.match(html, /id="pipelines-panel-streaming"[^>]*hidden=""/);
   assert.match(html, /id="pipelines-panel-declarative"[^>]*hidden=""/);
   assert.match(html, /id="pipelines-panel-deployments"[^>]*hidden=""/);
-  assert.match(html, /页签选择在本次页面会话内跨链路保持/);
+  assert.match(html, /页签选择会写入 URL（\?pipeline=&amp;ptab=）/);
 });

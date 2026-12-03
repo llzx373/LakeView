@@ -23,9 +23,10 @@ import { useResource } from '../useResource';
 import { getRuntimeClusters } from '../resources';
 import { resolveAssetSelection, summarizeFormatCoverage } from '../assetViews';
 import { getPipelineEvidence } from '../pipelineEvidence';
-import { buildPipelineTabs, resolvePipelineTab } from '../pipelineTabs';
+import { buildPipelineTabs, getPipelineTabFromSearch, resolvePipelineTab, withPipelineTabInUrl } from '../pipelineTabs';
 import { buildObservabilityTabs, recoveryObservabilityTabs, resolveObservabilityTab, resolveObservabilityTabFromSearch, withObservabilityTabInUrl } from '../observabilityTabs';
-import { buildWarehouseCapacityTabs, describeCostsTabHint, describeWarehouseTabHint, resolveInfrastructureTab } from '../infrastructureTabs';
+import { buildWarehouseCapacityTabs, describeCostsTabHint, describeWarehouseTabHint, getInfrastructureTabFromSearch, resolveInfrastructureTab, withInfrastructureTabInUrl } from '../infrastructureTabs';
+import { getAssetTabFromSearch, withAssetTabInUrl } from '../assetTabs';
 import { describeQualitySummary, summarizeAssetQuality } from '../qualityScore';
 import { useTheme } from '../theme/ThemeProvider';
 import { DataStatePanel, CapacitySplit, EvidenceBadge, EvidenceDetail, formatCapacityFigure } from './Evidence';
@@ -33,6 +34,11 @@ import { DataStatePanel, CapacitySplit, EvidenceBadge, EvidenceDetail, formatCap
 // 运维观测的完整页签集合：四个内置页签 + 步骤 19 追加的「恢复与容灾」。
 // 深链接 / 刷新恢复统一用这个集合解析 qtab，保证恢复页签可以被直接分享。
 const OBSERVABILITY_TABS_WITH_RECOVERY = buildObservabilityTabs({ extraTabs: recoveryObservabilityTabs() });
+
+/** SSR 与测试环境可能没有 window.location：读取 URL 参数前统一保护。 */
+function locationSearch(): string {
+  return typeof window === 'undefined' || !window.location ? '' : window.location.search;
+}
 
 export function WorkspaceHeading({ code, title, description, children }: { code: string; title: string; description: string; children?: React.ReactNode }) {
   return <section className="page-heading compact"><div><div className="eyebrow"><span>{code}</span><i /><span>LAKEVIEW CONTROL PLANE</span></div><h1>{title}<span className="title-dot">.</span></h1><p>{description}</p></div><div className="heading-actions">{children}</div></section>;
@@ -50,12 +56,16 @@ export function PipelinesPage({ snapshot, selectedPipelineId, onSelectPipeline, 
   const peakLatency = Math.max(0, ...runningPipelines.map((pipeline) => pipeline.latency));
   const runningParallelism = runningPipelines.reduce((sum, pipeline) => sum + pipeline.parallelism, 0);
   const totalParallelism = snapshot.pipelines.reduce((sum, pipeline) => sum + pipeline.parallelism, 0);
-  // 页签状态：拓扑视图为默认页签；选择在本次页面会话内跨链路保持，
-  // URL 只记录 ?pipeline=，刷新或深链接恢复后回到默认拓扑视图（见 pipelineTabs.ts）。
-  const [activeTab, setActiveTab] = useState<string>(() => resolvePipelineTab(undefined));
+  // 页签状态：拓扑视图为默认页签；选择会写回 ?ptab=，治理总览可直接下钻到
+  // 运行历史 / 部署版本；未知 ptab 回落到拓扑视图（见 pipelineTabs.ts）。
+  const [activeTab, setActiveTab] = useState<string>(() => resolvePipelineTab(getPipelineTabFromSearch(locationSearch())));
   const [runsHint, setRunsHint] = useState<string | undefined>(undefined);
   const tabs = useMemo(() => buildPipelineTabs({ runsHint }), [runsHint]);
   const resolvedTab = resolvePipelineTab(activeTab, tabs);
+  const changeTab = useCallback((id: string) => {
+    setActiveTab(id);
+    window.history.replaceState({ ...window.history.state, ptab: id }, '', withPipelineTabInUrl(id, window.location.href));
+  }, []);
   const selectedPipeline = snapshot.pipelines.find((pipeline) => pipeline.id === selectedPipelineId);
   const handleRunsHint = useCallback((hint?: string) => {
     setRunsHint((current) => (current === hint ? current : hint));
@@ -71,8 +81,8 @@ export function PipelinesPage({ snapshot, selectedPipelineId, onSelectPipeline, 
       <div className="pipeline-summary-item"><span className="pipeline-summary-icon"><Clock3 size={17} /></span><div><span>峰值 P95 延迟</span><strong>{formatNumber(peakLatency)}<small> ms</small></strong><p>运行链路中的最大值</p></div><Sparkline values={snapshot.latencySeries} color="#8b7ee8" /></div>
       <div className="pipeline-summary-item"><span className="pipeline-summary-icon"><Cpu size={17} /></span><div><span>运行并行度</span><strong>{runningParallelism}<small> / {totalParallelism} slots</small></strong><p>已运行 / 已配置并行度</p></div><div className="summary-slot-grid" aria-hidden="true">{snapshot.pipelines.slice(0, 24).map((pipeline) => <i key={pipeline.id} className={pipeline.status} style={{ flexGrow: pipeline.parallelism }} />)}</div></div>
     </section>
-    <Tabs items={tabs} activeId={resolvedTab} onChange={setActiveTab} label="数据链路页签" idBase="pipelines" className="pipeline-page-tabs" />
-    <p className="pipeline-tab-note">页签选择在本次页面会话内跨链路保持；刷新或分享深链接只恢复选中的链路，回到默认的「拓扑视图」。</p>
+    <Tabs items={tabs} activeId={resolvedTab} onChange={changeTab} label="数据链路页签" idBase="pipelines" className="pipeline-page-tabs" />
+    <p className="pipeline-tab-note">页签选择会写入 URL（?pipeline=&amp;ptab=），刷新或从治理总览下钻时可以恢复；未知页签回落到拓扑视图。</p>
     <TabPanel idBase="pipelines" id="topology" active={resolvedTab === 'topology'} className="pipeline-tab-panel">
       <PipelineExplorer snapshot={snapshot} selectedPipelineId={selectedPipelineId} onSelectPipeline={onSelectPipeline} onShowEvents={onShowEvents} onStatus={onStatus} />
     </TabPanel>
@@ -154,7 +164,11 @@ export function AssetsPage({ snapshot, selectedAssetId, onSelectAsset, onRefresh
       <AssetWorkspace
         key={selected.id}
         asset={selected}
-        initialTab={tabRequest?.assetId === selected.id ? tabRequest.tab : undefined}
+        initialTab={tabRequest?.assetId === selected.id ? tabRequest.tab : getAssetTabFromSearch(locationSearch())}
+        onTabChange={(tab) => {
+          setTabRequest({ assetId: selected.id, tab });
+          window.history.replaceState({ ...window.history.state, atab: tab }, '', withAssetTabInUrl(tab, window.location.href));
+        }}
         onBack={() => { setTabRequest(null); onSelectAsset(''); }}
         onRefresh={onRefresh}
       />
@@ -213,18 +227,22 @@ export function InfrastructurePage({ snapshot, onService, onRefresh }: { snapsho
   // 计算与存储页签：现有集群视图原样保留为「集群视图」；「成本与预算」是步骤 14 的
   // 成本治理视图（非实时）；「Warehouse 与容量」是步骤 15 的 Warehouse 容量视图（演示数据）。
   // 页签定义集中在 infrastructureTabs.ts，后续步骤继续通过 extraTabs 追加。
-  const [activeTab, setActiveTab] = useState<string>(() => resolveInfrastructureTab(undefined));
+  const [activeTab, setActiveTab] = useState<string>(() => resolveInfrastructureTab(getInfrastructureTabFromSearch(locationSearch())));
   const tabs = useMemo(() => buildWarehouseCapacityTabs({
     costsHint: describeCostsTabHint(),
     warehouseHint: describeWarehouseTabHint(),
   }), []);
   const resolvedTab = resolveInfrastructureTab(activeTab, tabs);
+  const changeTab = useCallback((id: string) => {
+    setActiveTab(id);
+    window.history.replaceState({ ...window.history.state, itab: id }, '', withInfrastructureTabInUrl(id, window.location.href));
+  }, []);
   return <div className="page">
     <WorkspaceHeading code="DISTRIBUTED RUNTIME" title="计算与存储" description="原生 Podman 容器编排 · 分布式节点与资源池实时透视">
       <div className="runtime-chip"><span className="live-dot" /><div><strong>PODMAN / LAKEVIEW</strong><small>{configuredCapacity ? `内存上限 ${configuredValue} · ${configuredCapacity.evidence.source || '配置来源未标注'}` : '容量配置未声明'}</small></div></div>
       <button className="secondary-action" onClick={onRefresh}><RefreshCw size={15} />同步节点状态</button>
     </WorkspaceHeading>
-    <Tabs items={tabs} activeId={resolvedTab} onChange={setActiveTab} label="计算与存储页签" idBase="infrastructure" className="infrastructure-page-tabs" />
+    <Tabs items={tabs} activeId={resolvedTab} onChange={changeTab} label="计算与存储页签" idBase="infrastructure" className="infrastructure-page-tabs" />
     <p className="infrastructure-tab-note">「集群视图」保留原有容器、资源清单与容量口径；「成本与预算」不是实时遥测，实际账单最长延迟 72 小时；「Warehouse 与容量」是内置演示数据，容量建议只建议不执行。</p>
     <TabPanel idBase="infrastructure" id="clusters" active={resolvedTab === 'clusters'} className="infrastructure-tab-panel">
       <section className="infrastructure-summary panel"><div className="infra-ring"><RadialGauge value={clusterHealth} label={clusterHealth.toFixed(1)} sublabel="CLUSTER HEALTH" /></div><div><span>CLUSTER FABRIC</span><h2>LakeView 本地分布式集群</h2><p>所有工作负载运行在独立 Podman 网络 <code>lakeview-net</code></p></div><div className="infra-summary-stat"><span>运行容器</span><strong>{healthyNodes}<small>/ {totalNodes}</small></strong></div><div className="infra-summary-stat"><span>配置容量</span><strong className="capacity-value">{configuredValue}</strong><small>{configuredCapacity?.evidence.source ?? '配置来源未标注'}</small></div><div className="infra-summary-stat"><span>观测容量</span><strong className="capacity-value">{observedCapacity ? formatCapacityFigure(observedCapacity) : '未采集'}</strong><small>{observedCapacity ? observedCapacity.evidence.source : 'PODMAN 采集器'}</small></div></section>
