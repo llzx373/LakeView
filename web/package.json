@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
-    "test": "node --test src/themes/helios/animationTiming.test.ts src/telemetryChart.test.ts src/pipelineViews.test.ts src/pipelineEvidence.test.ts src/anomalyLens.test.ts src/uiSemantics.test.ts src/designAccessibility.test.ts src/assetViews.test.ts src/chartAccessibility.test.ts src/toastAccessibility.test.ts src/navigationAccessibility.test.ts src/pageNavigation.test.ts src/pipelineValidation.test.ts src/solarStatus.test.ts",
+    "test": "node --test src/themes/helios/animationTiming.test.ts src/telemetryChart.test.ts src/pipelineViews.test.ts src/pipelineEvidence.test.ts src/anomalyLens.test.ts src/uiSemantics.test.ts src/designAccessibility.test.ts src/assetViews.test.ts src/chartAccessibility.test.ts src/toastAccessibility.test.ts src/navigationAccessibility.test.ts src/pageNavigation.test.ts src/pipelineValidation.test.ts src/solarStatus.test.ts src/federation.test.ts src/federationPlanner.test.ts src/federationSemantics.test.ts src/snapshotCompatibility.test.ts",
     "test:animation": "node --test src/themes/helios/animationTiming.test.ts",
     "test:telemetry": "node --test src/telemetryChart.test.ts",
     "test:pipelines": "node --test src/pipelineViews.test.ts",

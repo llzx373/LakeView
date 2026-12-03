@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GeneratorConfig, GeneratorFault, GeneratorScenario, PipelineDraft, Snapshot } from './types';
+import type { FederationPlan, FederationPlanDraft, GeneratorConfig, GeneratorFault, GeneratorScenario, PipelineDraft, Snapshot } from './types';
+import { normalizeSnapshot } from './snapshotCompatibility';
 
 export type ConnectionState = 'connecting' | 'connected' | 'offline';
 
@@ -27,11 +28,12 @@ export function useLakeview() {
   const lastSampleId = useRef(0);
 
   const acceptSnapshot = useCallback((next: Snapshot) => {
-    if (!mounted.current || next.sampleId < lastSampleId.current) return;
+    const current = normalizeSnapshot(next);
+    if (!mounted.current || current.sampleId < lastSampleId.current) return;
     setConnection('connected');
-    if (next.sampleId === lastSampleId.current) return;
-    lastSampleId.current = next.sampleId;
-    setSnapshot(next);
+    if (current.sampleId === lastSampleId.current) return;
+    lastSampleId.current = current.sampleId;
+    setSnapshot(current);
     setLastUpdated(new Date());
   }, []);
 
@@ -117,6 +119,29 @@ export function useLakeview() {
     await mutate('/api/v1/generator/faults', { method: 'DELETE' });
   }, [mutate]);
 
+  const previewFederationPlan = useCallback(async (draft: FederationPlanDraft) => {
+    const response = await fetch('/api/v1/federation/plans/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(draft),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new Error(await responseError(response));
+    return await response.json() as FederationPlan;
+  }, []);
+
+  const saveFederationPlan = useCallback(async (draft: FederationPlanDraft) => {
+    await mutate('/api/v1/federation/plans', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(draft),
+    });
+  }, [mutate]);
+
+  const deleteFederationPlan = useCallback(async (id: string) => {
+    await mutate(`/api/v1/federation/plans/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }, [mutate]);
+
   return {
     snapshot,
     connection,
@@ -128,5 +153,8 @@ export function useLakeview() {
     setGeneratorScenario,
     setGeneratorFault,
     clearGeneratorFaults,
+    previewFederationPlan,
+    saveFederationPlan,
+    deleteFederationPlan,
   };
 }

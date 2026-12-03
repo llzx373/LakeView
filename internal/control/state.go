@@ -61,6 +61,7 @@ func NewState() *State {
 			{ID: "e4", Time: now.Add(-15 * time.Second).Format("15:04:05"), Type: "schema", Title: "Schema 演进已应用", Detail: "customer_360 · ADD COLUMN membership_tier"},
 			{ID: "e5", Time: now.Add(-22 * time.Second).Format("15:04:05"), Type: "system", Title: "RustFS 分片校验通过", Detail: "4 / 4 节点 · 128 / 128 数据块"},
 		},
+		Federation: NewFederationWorkspace(),
 	}}
 	state.observedServices = make(map[string]Service, len(state.snapshot.Services))
 	for _, service := range state.snapshot.Services {
@@ -99,6 +100,7 @@ func cloneSnapshot(in Snapshot) Snapshot {
 	out.Assets = append([]Asset(nil), in.Assets...)
 	out.Events = append([]Event(nil), in.Events...)
 	out.Observability = cloneObservability(in.Observability)
+	out.Federation = cloneFederation(in.Federation)
 	return out
 }
 
@@ -161,6 +163,44 @@ func (s *State) SetPipelineStatus(id, action string) (Snapshot, error) {
 		return cloneSnapshot(s.snapshot), nil
 	}
 	return Snapshot{}, errors.New("未找到指定链路")
+}
+
+func (s *State) SaveFederationPlan(draft FederationPlanDraft) (Snapshot, error) {
+	now := time.Now()
+	plan, err := BuildFederationPlan(draft, now)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.snapshot.Federation.Plans = append([]FederationPlan{plan}, s.snapshot.Federation.Plans...)
+	s.snapshot.Events = append([]Event{{
+		ID: "event-" + plan.ID, Time: now.Format("15:04:05"), Type: "system", Level: "INFO", Source: "federation-planner",
+		Title: "接入方案已保存，等待人工执行", Detail: plan.Name + " · 本地规则规划器 · 未访问外部系统",
+	}}, s.snapshot.Events...)
+	s.snapshot.Timestamp = now
+	s.generator.Generate(&s.snapshot, now, s.manualStatuses)
+	return cloneSnapshot(s.snapshot), nil
+}
+
+func (s *State) DeleteFederationPlan(id string) (Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for index, plan := range s.snapshot.Federation.Plans {
+		if plan.ID != id {
+			continue
+		}
+		s.snapshot.Federation.Plans = append(s.snapshot.Federation.Plans[:index], s.snapshot.Federation.Plans[index+1:]...)
+		now := time.Now()
+		s.snapshot.Events = append([]Event{{
+			ID: fmt.Sprintf("event-delete-%d", now.UnixNano()), Time: now.Format("15:04:05"), Type: "system", Level: "INFO", Source: "federation-planner",
+			Title: "本地接入方案已删除", Detail: plan.Name + " · 未对外部系统执行任何操作",
+		}}, s.snapshot.Events...)
+		s.snapshot.Timestamp = now
+		s.generator.Generate(&s.snapshot, now, s.manualStatuses)
+		return cloneSnapshot(s.snapshot), nil
+	}
+	return Snapshot{}, errors.New("未找到指定接入方案")
 }
 
 func (s *State) GeneratorConfig() GeneratorConfig {

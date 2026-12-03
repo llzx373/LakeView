@@ -87,22 +87,23 @@ type Observability struct {
 }
 
 type Snapshot struct {
-	SampleID           uint64          `json:"sampleId"`
-	Timestamp          time.Time       `json:"timestamp"`
-	Mode               string          `json:"mode"`
-	Runtime            string          `json:"runtime"`
-	Generator          GeneratorConfig `json:"generator"`
-	Metrics            []Metric        `json:"metrics"`
-	ThroughputSeries   []float64       `json:"throughputSeries"`
-	ThroughputBaseline []float64       `json:"throughputBaseline"`
-	LatencySeries      []float64       `json:"latencySeries"`
-	StorageSeries      []float64       `json:"storageSeries"`
-	JobsSeries         []float64       `json:"jobsSeries"`
-	Services           []Service       `json:"services"`
-	Pipelines          []Pipeline      `json:"pipelines"`
-	Assets             []Asset         `json:"assets"`
-	Events             []Event         `json:"events"`
-	Observability      Observability   `json:"observability"`
+	SampleID           uint64              `json:"sampleId"`
+	Timestamp          time.Time           `json:"timestamp"`
+	Mode               string              `json:"mode"`
+	Runtime            string              `json:"runtime"`
+	Generator          GeneratorConfig     `json:"generator"`
+	Metrics            []Metric            `json:"metrics"`
+	ThroughputSeries   []float64           `json:"throughputSeries"`
+	ThroughputBaseline []float64           `json:"throughputBaseline"`
+	LatencySeries      []float64           `json:"latencySeries"`
+	StorageSeries      []float64           `json:"storageSeries"`
+	JobsSeries         []float64           `json:"jobsSeries"`
+	Services           []Service           `json:"services"`
+	Pipelines          []Pipeline          `json:"pipelines"`
+	Assets             []Asset             `json:"assets"`
+	Events             []Event             `json:"events"`
+	Observability      Observability       `json:"observability"`
+	Federation         FederationWorkspace `json:"federation"`
 }
 
 type PipelineDraft struct {

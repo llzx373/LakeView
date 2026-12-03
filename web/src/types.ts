@@ -1,4 +1,4 @@
-export type PageKey = 'overview' | 'pipelines' | 'assets' | 'infrastructure' | 'observability';
+export type PageKey = 'overview' | 'pipelines' | 'federation' | 'assets' | 'infrastructure' | 'observability';
 export type ServiceStatus = 'healthy' | 'degraded' | 'offline';
 export type ServiceKind = 'cluster' | 'definition';
 export type PipelineStatus = 'running' | 'paused' | 'failed';
@@ -103,6 +103,113 @@ export interface Observability {
   errorBudget: number;
 }
 
+export type FederationOrigin = 'demo' | 'configuration' | 'runtime' | 'local-planner';
+export type FederationStatus = 'healthy' | 'warning' | 'error' | 'unverified';
+export type FederationHealthStatus = FederationStatus | 'not-applicable';
+export type FederationMappingStatus = 'synced' | 'drifted' | 'error' | 'pending' | 'unverified';
+
+export interface FederationHealth {
+  id: string;
+  label: string;
+  status: FederationHealthStatus;
+  detail: string;
+  origin: FederationOrigin;
+}
+
+export interface FederationMapping {
+  id: string;
+  remoteName: string;
+  localName: string;
+  remoteType: string;
+  localType: string;
+  status: FederationMappingStatus;
+  detail: string;
+  remoteSnapshot?: string;
+  localSnapshot?: string;
+}
+
+export interface FederationQueryStage {
+  id: string;
+  label: string;
+  location: 'LOCAL' | 'FDW' | 'REMOTE' | 'NETWORK' | string;
+  latencyMs: number | null;
+  rows: number | null;
+  bytes: number | null;
+  status: FederationHealthStatus;
+  detail: string;
+}
+
+export interface FederationQueryEvidence {
+  id: string;
+  name: string;
+  sql: string;
+  origin: FederationOrigin;
+  totalLatencyMs: number | null;
+  rowsReturned: number | null;
+  bytesReturned: number | null;
+  stages: FederationQueryStage[];
+}
+
+export interface FederationConnection {
+  id: string;
+  name: string;
+  kind: 'catalog' | 'fdw';
+  provider: string;
+  description: string;
+  origin: FederationOrigin;
+  status: FederationStatus;
+  access: 'read-only' | 'read-write' | 'unverified';
+  endpoint: string;
+  localName: string;
+  owner: string;
+  syncScope: string;
+  capabilities: string[];
+  health: FederationHealth[];
+  mappings: FederationMapping[];
+  query?: FederationQueryEvidence;
+}
+
+export interface FederationPlanStep {
+  id: string;
+  title: string;
+  detail: string;
+  status: 'pending' | 'running' | 'done' | 'failed';
+}
+
+export interface FederationPlan {
+  id: string;
+  name: string;
+  kind: 'catalog' | 'fdw';
+  provider: 'iceberg-rest' | 'postgres' | 'oracle';
+  intent: string;
+  endpoint: string;
+  database: string;
+  access: 'read-only' | 'read-write';
+  excludeSensitive: boolean;
+  status: 'preview' | 'saved';
+  origin: 'local-planner';
+  sql: string;
+  steps: FederationPlanStep[];
+  warnings: string[];
+  createdAt: string;
+}
+
+export interface FederationWorkspace {
+  connections: FederationConnection[];
+  plans: FederationPlan[];
+}
+
+export interface FederationPlanDraft {
+  intent: string;
+  kind: 'catalog' | 'fdw';
+  provider: 'iceberg-rest' | 'postgres' | 'oracle';
+  name: string;
+  endpoint: string;
+  database: string;
+  access: 'read-only' | 'read-write';
+  excludeSensitive: boolean;
+}
+
 export interface Snapshot {
   sampleId: number;
   timestamp: string;
@@ -120,6 +227,7 @@ export interface Snapshot {
   assets: Asset[];
   events: EventItem[];
   observability: Observability;
+  federation: FederationWorkspace;
 }
 
 export interface PipelineDraft {

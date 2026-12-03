@@ -18,6 +18,7 @@ const heliosTheme = readFileSync(join(sourceDirectory, 'themes/helios/theme.css'
 const heliosTokens = readFileSync(join(sourceDirectory, 'themes/helios/tokens.css'), 'utf8');
 const pipelineExplorerStyles = readFileSync(join(sourceDirectory, 'components/PipelineExplorer.css'), 'utf8');
 const pipelineTopologyStyles = readFileSync(join(sourceDirectory, 'components/PipelineTopology.css'), 'utf8');
+const federationStyles = readFileSync(join(sourceDirectory, 'components/federation/Federation.css'), 'utf8');
 
 function token(css: string, name: string) {
   const match = css.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`));
@@ -83,6 +84,27 @@ test('审查中的关键文字统一使用可访问的语义令牌', () => {
 test('集群网格按实际卡片数量和可用宽度填充', () => {
   assert.match(styles, /\.service-card-grid \{[^}]*grid-template-columns: repeat\(auto-fit, minmax\(260px, 1fr\)\)/);
   assert.doesNotMatch(styles, /\.service-card-grid \{[^}]*grid-template-columns: repeat\(4, 1fr\)/);
+});
+
+test('联邦双界身份色在双主题内容表面满足小字对比度', () => {
+  assert.ok(contrastRatio(token(federationStyles, '--fed-remote'), '#0d171e') >= 4.5);
+  assert.ok(contrastRatio(token(federationStyles, '--fed-local'), '#0d171e') >= 4.5);
+  assert.ok(contrastRatio(token(federationStyles, '--fed-sync'), '#0d171e') >= 4.5);
+  const helios = federationStyles.match(/\[data-theme='helios'\] \.federation-page \{([^}]+)\}/);
+  assert.ok(helios);
+  assert.ok(contrastRatio(token(helios[1], '--fed-remote'), '#ffffff') >= 4.5);
+  assert.ok(contrastRatio(token(helios[1], '--fed-local'), '#ffffff') >= 4.5);
+  assert.ok(contrastRatio(token(helios[1], '--fed-sync'), '#ffffff') >= 4.5);
+});
+
+test('联邦内容使用标准材料并保留透明度、对比度和强制颜色降级', () => {
+  const panel = federationStyles.match(/\.federation-page \.panel \{([^}]+)\}/);
+  assert.ok(panel);
+  assert.match(panel[1], /background: var\(--content-surface\)/);
+  assert.doesNotMatch(panel[1], /backdrop-filter/);
+  assert.match(federationStyles, /@media \(prefers-reduced-transparency: reduce\)/);
+  assert.match(federationStyles, /@media \(prefers-contrast: more\)/);
+  assert.match(federationStyles, /@media \(forced-colors: active\)/);
 });
 
 test('双主题具备增强对比度、强制颜色和透明度降级路径', () => {

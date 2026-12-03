@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLakeview } from './api';
 import { useTheme } from './theme/ThemeProvider';
 import { isRuntimeCluster } from './resources';
-import { getPageFromSearch, getPipelineFromSearch, withPageInUrl, withPipelineInUrl } from './pageNavigation';
+import { getFederationFromSearch, getPageFromSearch, getPipelineFromSearch, withFederationInUrl, withPageInUrl, withPipelineInUrl } from './pageNavigation';
 import type { ToastTone } from './toastAccessibility';
 import type { PageKey, PipelineDraft, Service } from './types';
 import { Header, StatusBar } from './components/Shell';
@@ -10,6 +10,8 @@ import Overview from './components/Overview';
 import HeliosOverview from './themes/helios/Overview';
 import { AssetsPage, InfrastructurePage, ObservabilityPage, PipelinesPage } from './components/Pages';
 import PipelineBuilder from './components/PipelineBuilder';
+import FederationPage from './components/federation/FederationPage';
+import PageErrorBoundary from './components/PageErrorBoundary';
 import { CommandPalette, OfflineNotice, ServiceDrawer, Toast } from './components/Overlays';
 
 export default function App() {
@@ -24,6 +26,9 @@ export default function App() {
     setGeneratorScenario,
     setGeneratorFault,
     clearGeneratorFaults,
+    previewFederationPlan,
+    saveFederationPlan,
+    deleteFederationPlan,
   } = useLakeview();
   const { theme } = useTheme();
   const [page, setPage] = useState<PageKey>(() => getPageFromSearch(window.location.search));
@@ -31,6 +36,7 @@ export default function App() {
   const [builderOpen, setBuilderOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [selectedPipelineId, setSelectedPipelineId] = useState<string | undefined>(() => getPipelineFromSearch(window.location.search));
+  const [selectedFederationId, setSelectedFederationId] = useState<string | undefined>(() => getFederationFromSearch(window.location.search));
   const [toast, setToast] = useState<{ title: string; detail: string; tone: ToastTone } | null>(null);
   const dismissToast = useCallback(() => setToast(null), []);
 
@@ -50,6 +56,12 @@ export default function App() {
     if (next !== current) window.history.replaceState({ ...window.history.state, pipeline: id }, '', next);
   }, []);
 
+  const selectFederation = useCallback((id?: string) => {
+    setSelectedFederationId(id);
+    const next = withFederationInUrl(id, window.location.href);
+    window.history.replaceState({ ...window.history.state, federation: id }, '', next);
+  }, []);
+
   const openPipeline = useCallback((id: string, destination: PageKey = 'pipelines') => {
     setSelectedPipelineId(id);
     navigate(destination);
@@ -62,6 +74,7 @@ export default function App() {
     const handler = () => {
       setPage(getPageFromSearch(window.location.search));
       setSelectedPipelineId(getPipelineFromSearch(window.location.search));
+      setSelectedFederationId(getFederationFromSearch(window.location.search));
       setSelectedService(null);
       window.scrollTo({ top: 0, behavior: 'auto' });
     };
@@ -72,6 +85,10 @@ export default function App() {
   useEffect(() => {
     if (snapshot && selectedPipelineId && !snapshot.pipelines.some((pipeline) => pipeline.id === selectedPipelineId)) selectPipeline(undefined);
   }, [snapshot, selectedPipelineId, selectPipeline]);
+
+  useEffect(() => {
+    if (snapshot && selectedFederationId && !snapshot.federation.connections.some((connection) => connection.id === selectedFederationId)) selectFederation(undefined);
+  }, [snapshot, selectedFederationId, selectFederation]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -100,6 +117,21 @@ export default function App() {
     }
   };
 
+  const savePlan = async (draft: Parameters<typeof saveFederationPlan>[0]) => {
+    await saveFederationPlan(draft);
+    setToast({ title: '待执行方案已保存', detail: `${draft.name} · 未访问外部系统，可在方案清单中删除`, tone: 'success' });
+  };
+
+  const deletePlan = async (id: string) => {
+    try {
+      await deleteFederationPlan(id);
+      setToast({ title: '本地接入方案已删除', detail: '未对外部系统执行任何操作', tone: 'success' });
+    } catch (reason) {
+      setToast({ title: '方案未删除', detail: reason instanceof Error ? reason.message : '请检查控制面连接', tone: 'error' });
+      throw reason;
+    }
+  };
+
   return <div className={`app-shell theme-${theme}`}>
     <div className="ambient-field"><i /><i /><i /></div>
     <Header page={page} onNavigate={navigate} onCommand={() => setCommandOpen(true)} connection={connection} events={snapshot?.events ?? []} />
@@ -115,6 +147,7 @@ export default function App() {
         ? <HeliosOverview snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onNavigate={navigate} onPipeline={openPipeline} />
         : <Overview snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onService={setSelectedService} onNavigate={navigate} />)}
       {snapshot && page === 'pipelines' && <PipelinesPage snapshot={snapshot} selectedPipelineId={selectedPipelineId} onSelectPipeline={selectPipeline} onShowEvents={(id) => openPipeline(id, 'observability')} onCreate={() => setBuilderOpen(true)} onStatus={changeStatus} />}
+      {snapshot && page === 'federation' && <PageErrorBoundary><FederationPage workspace={snapshot.federation} selectedConnectionId={selectedFederationId} onSelectConnection={selectFederation} onPreviewPlan={previewFederationPlan} onSavePlan={savePlan} onDeletePlan={deletePlan} /></PageErrorBoundary>}
       {snapshot && page === 'assets' && <AssetsPage snapshot={snapshot} onRefresh={() => void refresh()} />}
       {snapshot && page === 'infrastructure' && <InfrastructurePage snapshot={snapshot} onService={setSelectedService} onRefresh={() => void refresh()} />}
       {snapshot && page === 'observability' && <ObservabilityPage snapshot={snapshot} selectedPipelineId={selectedPipelineId} onSelectPipeline={selectPipeline} onShowPipeline={(id) => openPipeline(id, 'pipelines')} onGeneratorConfig={setGeneratorConfig} onGeneratorScenario={setGeneratorScenario} onGeneratorFault={setGeneratorFault} onClearGeneratorFaults={clearGeneratorFaults} />}

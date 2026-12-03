@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, AlertCircle, ArrowRight, ArrowUpRight, Box, CheckCircle2, ChevronRight, Command, Cpu, Database, ExternalLink, Gauge, Layers3, MemoryStick, Network, Radio, Search, Server, Waves, X, Zap } from 'lucide-react';
+import { Activity, AlertCircle, ArrowRight, ArrowUpRight, Box, CheckCircle2, ChevronRight, Command, Cpu, Database, ExternalLink, Gauge, Layers3, MemoryStick, Network, Radio, Search, Server, Share2, Waves, X, Zap } from 'lucide-react';
 import type { PageKey, Service, Snapshot } from '../types';
 import type { ConnectionState } from '../api';
 import { cx } from '../utils';
@@ -11,6 +11,7 @@ import { getToastLiveMode, getToastRole, getToastTimeout, type ToastTone } from 
 const pages: Array<{ id: PageKey; title: string; subtitle: string; icon: typeof Gauge }> = [
   { id: 'overview', title: '全域总览', subtitle: '数据引力场与全局态势', icon: Gauge },
   { id: 'pipelines', title: '数据链路', subtitle: '编排实时同步任务', icon: Network },
+  { id: 'federation', title: '连接与联邦', subtitle: '外部 Catalog、FDW 与双界映射', icon: Share2 },
   { id: 'assets', title: '湖仓资产', subtitle: 'Iceberg 表、Schema 与快照', icon: Database },
   { id: 'infrastructure', title: '计算与存储', subtitle: '分布式服务与容器节点', icon: Server },
   { id: 'observability', title: '运维观测', subtitle: 'SLO、日志与实时事件', icon: Activity },

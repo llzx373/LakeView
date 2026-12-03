@@ -11,6 +11,7 @@ import { getPageHref } from '../pageNavigation';
 const navItems: Array<{ id: PageKey; label: string; code: string }> = [
   { id: 'overview', label: '全域总览', code: 'OVERVIEW' },
   { id: 'pipelines', label: '数据链路', code: 'PIPELINES' },
+  { id: 'federation', label: '连接与联邦', code: 'FEDERATION' },
   { id: 'assets', label: '湖仓资产', code: 'CATALOG' },
   { id: 'infrastructure', label: '计算与存储', code: 'RUNTIME' },
   { id: 'observability', label: '运维观测', code: 'OBSERVE' },

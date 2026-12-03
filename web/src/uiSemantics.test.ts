@@ -130,8 +130,9 @@ test('命令面板将输入框、活动选项和结果列表关联起来', async
     assert.match(html, /role="combobox"[^>]*aria-controls="command-results"[^>]*aria-autocomplete="list"[^>]*aria-activedescendant="command-option-0"/);
     assert.match(html, /id="command-results"[^>]*role="listbox"/);
     assert.match(html, /id="command-option-0"[^>]*role="option"[^>]*aria-selected="true"/);
-    assert.equal((html.match(/role="option"/g) ?? []).length, 6);
-    assert.match(html, /aria-live="polite"[^>]*aria-atomic="true">6 RESULTS/);
+    assert.equal((html.match(/role="option"/g) ?? []).length, 7);
+    assert.match(html, /aria-live="polite"[^>]*aria-atomic="true">7 RESULTS/);
+    assert.match(html, /连接与联邦/);
   } finally {
     if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
     else Reflect.deleteProperty(globalThis, 'window');

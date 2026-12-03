@@ -1,6 +1,6 @@
 import type { PageKey } from './types';
 
-const pageKeys: readonly PageKey[] = ['overview', 'pipelines', 'assets', 'infrastructure', 'observability'];
+const pageKeys: readonly PageKey[] = ['overview', 'pipelines', 'federation', 'assets', 'infrastructure', 'observability'];
 
 export function isPageKey(value: string | null): value is PageKey {
   return value !== null && pageKeys.includes(value as PageKey);
@@ -30,5 +30,17 @@ export function withPipelineInUrl(pipeline: string | undefined, currentUrl: stri
   const url = new URL(currentUrl);
   if (pipeline) url.searchParams.set('pipeline', pipeline);
   else url.searchParams.delete('pipeline');
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+export function getFederationFromSearch(search: string) {
+  const federation = new URLSearchParams(search).get('federation')?.trim();
+  return federation || undefined;
+}
+
+export function withFederationInUrl(federation: string | undefined, currentUrl: string) {
+  const url = new URL(currentUrl);
+  if (federation) url.searchParams.set('federation', federation);
+  else url.searchParams.delete('federation');
   return `${url.pathname}${url.search}${url.hash}`;
 }

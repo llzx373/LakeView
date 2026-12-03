@@ -38,6 +38,9 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("DELETE /api/v1/generator/faults", handler.clearFaults)
 	handler.mux.HandleFunc("POST /api/v1/pipelines", handler.createPipeline)
 	handler.mux.HandleFunc("PATCH /api/v1/pipelines/{id}", handler.updatePipeline)
+	handler.mux.HandleFunc("POST /api/v1/federation/plans", handler.saveFederationPlan)
+	handler.mux.HandleFunc("POST /api/v1/federation/plans/preview", handler.previewFederationPlan)
+	handler.mux.HandleFunc("DELETE /api/v1/federation/plans/{id}", handler.deleteFederationPlan)
 	handler.mux.Handle("GET /", spaHandler(uiDist))
 	return cors(handler.mux)
 }
@@ -182,6 +185,48 @@ func (h *Handler) updatePipeline(writer http.ResponseWriter, request *http.Reque
 		return
 	}
 	snapshot, err := h.state.SetPipelineStatus(request.PathValue("id"), action.Action)
+	if err != nil {
+		status := http.StatusBadRequest
+		if strings.Contains(err.Error(), "未找到") {
+			status = http.StatusNotFound
+		}
+		writeError(writer, status, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, h.hub.Publish(snapshot))
+}
+
+func (h *Handler) saveFederationPlan(writer http.ResponseWriter, request *http.Request) {
+	var draft FederationPlanDraft
+	if err := decodeJSON(writer, request, &draft); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	snapshot, err := h.state.SaveFederationPlan(draft)
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusCreated, h.hub.Publish(snapshot))
+}
+
+func (h *Handler) previewFederationPlan(writer http.ResponseWriter, request *http.Request) {
+	var draft FederationPlanDraft
+	if err := decodeJSON(writer, request, &draft); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	plan, err := BuildFederationPlan(draft, time.Now())
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	plan.Status = "preview"
+	writeJSON(writer, http.StatusOK, plan)
+}
+
+func (h *Handler) deleteFederationPlan(writer http.ResponseWriter, request *http.Request) {
+	snapshot, err := h.state.DeleteFederationPlan(request.PathValue("id"))
 	if err != nil {
 		status := http.StatusBadRequest
 		if strings.Contains(err.Error(), "未找到") {
