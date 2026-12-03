@@ -2155,3 +2155,134 @@
   [data-theme='helios'] .federation-access-value,
   [data-theme='helios'] .federation-access-summary { border-color: CanvasText; background: Canvas; color: CanvasText; }
 }
+
+/* ---------------------------------------------------------------------------
+   步骤 14：Helios 主题下的成本、预算与单位经济性
+   --------------------------------------------------------------------------- */
+[data-theme='helios'] .cost-basis-panel,
+[data-theme='helios'] .cost-total-panel,
+[data-theme='helios'] .cost-block,
+[data-theme='helios'] .cost-detail,
+[data-theme='helios'] .cost-budget-card,
+[data-theme='helios'] .cost-unit-card,
+[data-theme='helios'] .cost-anomaly-card,
+[data-theme='helios'] .cost-disclosure {
+  border-color: var(--content-border);
+  background: var(--content-surface);
+  color: var(--content-text);
+  box-shadow: 0 8px 24px rgba(52, 70, 112, .05);
+}
+[data-theme='helios'] .cost-basis-panel p,
+[data-theme='helios'] .cost-total-head p,
+[data-theme='helios'] .cost-block-head p,
+[data-theme='helios'] .cost-note,
+[data-theme='helios'] .cost-basis-note,
+[data-theme='helios'] .cost-total-foot {
+  color: var(--content-muted);
+}
+[data-theme='helios'] .cost-basis-switch button {
+  border-color: var(--content-border);
+  background: var(--content-raised);
+  color: var(--content-text);
+}
+[data-theme='helios'] .cost-basis-switch button:hover {
+  border-color: color-mix(in srgb, var(--helios-accent) 34%, transparent);
+}
+[data-theme='helios'] .cost-basis-switch button.active {
+  border-color: color-mix(in srgb, var(--helios-accent) 38%, transparent);
+  background: var(--helios-accent-soft);
+}
+[data-theme='helios'] .cost-basis-switch button[aria-pressed='true'] strong {
+  color: var(--helios-accent-strong);
+}
+[data-theme='helios'] .cost-total-card {
+  border-color: var(--content-border);
+  background: var(--content-raised);
+}
+[data-theme='helios'] .cost-total-card > strong,
+[data-theme='helios'] .cost-bar-values,
+[data-theme='helios'] .cost-table td strong,
+[data-theme='helios'] .cost-table tbody th,
+[data-theme='helios'] .cost-table tbody td,
+[data-theme='helios'] .cost-table tfoot th,
+[data-theme='helios'] .cost-table tfoot td,
+[data-theme='helios'] .cost-budget-facts dd,
+[data-theme='helios'] .cost-budget-progress > div > small,
+[data-theme='helios'] .cost-budget-forecast strong,
+[data-theme='helios'] .cost-unit-card > strong,
+[data-theme='helios'] .cost-unit-card dd,
+[data-theme='helios'] .cost-unit-card > p,
+[data-theme='helios'] .cost-anomaly-card > header h3 {
+  color: var(--content-text);
+}
+[data-theme='helios'] .cost-table thead th,
+[data-theme='helios'] .cost-table tfoot th,
+[data-theme='helios'] .cost-table tfoot td {
+  background: var(--content-raised);
+  border-color: var(--content-border);
+  color: var(--content-muted);
+}
+[data-theme='helios'] .cost-mixed-warning,
+[data-theme='helios'] .cost-anomaly-insufficient {
+  border-color: color-mix(in srgb, var(--helios-warning) 38%, transparent);
+  background: color-mix(in srgb, var(--helios-warning) 7%, var(--content-surface));
+  color: var(--content-text);
+}
+[data-theme='helios'] .cost-disclosure {
+  border-color: color-mix(in srgb, var(--helios-warning) 38%, var(--content-border));
+  background: color-mix(in srgb, var(--helios-warning) 6%, var(--content-surface));
+}
+[data-theme='helios'] .cost-progress {
+  border-color: var(--content-border);
+  background: var(--content-raised);
+}
+[data-theme='helios'] .cost-budget-card.danger {
+  border-color: color-mix(in srgb, var(--helios-danger) 42%, var(--content-border));
+}
+[data-theme='helios'] .cost-budget-card.warning,
+[data-theme='helios'] .cost-unit-card.not-applicable {
+  border-color: color-mix(in srgb, var(--helios-warning) 36%, var(--content-border));
+}
+[data-theme='helios'] .cost-status-pill.danger,
+[data-theme='helios'] .cost-budget-forecast strong.danger {
+  color: var(--helios-danger);
+  border-color: color-mix(in srgb, var(--helios-danger) 38%, transparent);
+}
+[data-theme='helios'] .cost-status-pill.healthy,
+[data-theme='helios'] .cost-budget-forecast strong.healthy {
+  color: var(--helios-success);
+}
+[data-theme='helios'] .cost-unit-card.not-applicable > strong {
+  color: var(--helios-warning);
+}
+[data-theme='helios'] .cost-drill-button:hover,
+[data-theme='helios'] .cost-drill-button[aria-expanded='true'] {
+  border-color: color-mix(in srgb, var(--helios-accent) 34%, transparent);
+  color: var(--helios-accent-strong);
+}
+[data-theme='helios'] .cost-rule-pill {
+  border-color: color-mix(in srgb, var(--helios-accent) 30%, transparent);
+  color: var(--helios-accent-strong);
+}
+
+@media (forced-colors: active) {
+  [data-theme='helios'] .cost-basis-panel,
+  [data-theme='helios'] .cost-total-panel,
+  [data-theme='helios'] .cost-block,
+  [data-theme='helios'] .cost-detail,
+  [data-theme='helios'] .cost-budget-card,
+  [data-theme='helios'] .cost-unit-card,
+  [data-theme='helios'] .cost-anomaly-card,
+  [data-theme='helios'] .cost-disclosure,
+  [data-theme='helios'] .cost-table-scroll,
+  [data-theme='helios'] .cost-mixed-warning,
+  [data-theme='helios'] .cost-anomaly-insufficient { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  [data-theme='helios'] .cost-basis-switch button,
+  [data-theme='helios'] .cost-status-pill,
+  [data-theme='helios'] .cost-rule-pill,
+  [data-theme='helios'] .cost-live-warning,
+  [data-theme='helios'] .cost-delay-chip,
+  [data-theme='helios'] .cost-drill-button,
+  [data-theme='helios'] .cost-progress { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  [data-theme='helios'] .cost-basis-switch button[aria-pressed='true'] { border-color: Highlight; color: Highlight; }
+}

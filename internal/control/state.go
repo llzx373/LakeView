@@ -67,6 +67,10 @@ type State struct {
 	// 不进入 2 秒一次的 SSE 快照；connectionAccess 承载连接访问意图与实际生效权限。
 	access           map[string]*assetAccessDomain
 	connectionAccess map[string]*ConnectionAccessSummary
+	// costs 是步骤 14 的成本、预算与单位经济性演示域：成本记录（三种口径严格分离）、
+	// 预算与预测超支、单位经济性与规则异常。四个 GET 接口都按需读取，
+	// 不进入 2 秒一次的 SSE 快照；单位经济性在请求时复用步骤 07 的成功运行分母。
+	costs *costDomain
 }
 
 func NewState() *State {
@@ -147,6 +151,9 @@ func NewState() *State {
 	// 连接访问摘要复用联邦连接定义，二者都不进入 SSE 快照，读取时深拷贝。
 	state.access = demoAccessDomains(assets, now)
 	state.connectionAccess = demoConnectionAccess(state.snapshot.Federation, now)
+	// 成本演示域只依赖启动时间：13 个成本类别、5 个项目 / 3 个环境 / 5 个 Owner，
+	// 以及 4 个预算。成本不是实时遥测，因此它既不进入 SSE 快照，也不由生成器推进。
+	state.costs = demoCosts(now)
 	state.generator.Generate(&state.snapshot, now, state.manualStatuses)
 	return state
 }

@@ -2958,3 +2958,235 @@ export interface MaintenanceRequest {
   note: string;
   evidence: EvidenceMeta;
 }
+
+// ---------------------------------------------------------------------------
+// 步骤 14：成本、预算与单位经济性（与 internal/control/costs.go 严格镜像）
+// ---------------------------------------------------------------------------
+
+export type CostCategory =
+  | 'stream-compute'
+  | 'batch-compute'
+  | 'sql-warehouse'
+  | 'serverless'
+  | 'storage'
+  | 'time-travel'
+  | 'reclaimable-storage'
+  | 'metadata'
+  | 'network-egress'
+  | 'maintenance'
+  | 'quality-checks'
+  | 'monitoring'
+  | 'model-inference';
+
+/** 三种成本口径；任何聚合都不得把不同口径相加成一个数。 */
+export type CostBasisKind = 'actual-billing' | 'estimate' | 'forecast';
+export type CostBasisFilter = 'all' | CostBasisKind;
+export type CostGroupBy = 'category' | 'project' | 'environment' | 'domain' | 'owner' | 'pipeline' | 'asset';
+export type CostWindow = '24h' | '7d' | '30d';
+
+export interface CostAttribution {
+  project: string;
+  environment: string;
+  domain: string;
+  owner: string;
+  pipelineId: string;
+  assetId: string;
+  warehouse: string;
+}
+
+export interface CostRecord {
+  id: string;
+  category: CostCategory;
+  categoryLabel: string;
+  attribution: CostAttribution;
+  from: string;
+  to: string;
+  windowLabel: string;
+  amount: number;
+  currency: string;
+  basis: CostBasisKind;
+  basisLabel: string;
+  billingStatus: string;
+  isEstimate: boolean;
+  dataDelayHours: number;
+  delayNote: string;
+  source: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface CostBasisSlice {
+  basis: CostBasisKind;
+  basisLabel: string;
+  amount: number;
+  currency: string;
+  recordCount: number;
+  isEstimate: boolean;
+  billingStatus: string;
+  dataDelayHours: number;
+}
+
+export interface CostGroup {
+  key: string;
+  label: string;
+  dimension: CostGroupBy;
+  amounts: CostBasisSlice[];
+  recordCount: number;
+  currency: string;
+  dataDelayHours: number;
+  detail: CostRecord[];
+  detailTruncated: boolean;
+  detailNote?: string;
+}
+
+export interface CostSummary {
+  groupBy: CostGroupBy;
+  groupByLabel: string;
+  basisFilter: CostBasisFilter;
+  basisFilterLabel: string;
+  from: string;
+  to: string;
+  windowLabel: string;
+  currency: string;
+  groups: CostGroup[];
+  totals: CostBasisSlice[];
+  mixedBasis: boolean;
+  mixedBasisNote: string;
+  recordCount: number;
+  dataDelayHours: number;
+  delayNote: string;
+  isRealTime: boolean;
+  telemetryNote: string;
+  source: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export type BudgetScope = 'global' | 'project' | 'environment' | 'domain' | 'owner' | 'pipeline';
+export type BudgetStatus = 'healthy' | 'near-limit' | 'over-budget';
+
+export interface Budget {
+  id: string;
+  name: string;
+  scope: BudgetScope;
+  scopeValue: string;
+  scopeLabel: string;
+  limitAmount: number;
+  currency: string;
+  period: string;
+  periodLabel: string;
+  periodStart: string;
+  periodEnd: string;
+  consumedActual: number;
+  consumedEstimate: number;
+  progressActual: number;
+  progressEstimate: number;
+  forecastBasis: CostBasisKind;
+  forecastBasisLabel: string;
+  forecastPeriodStart: string;
+  forecastPeriodEnd: string;
+  forecastPeriodEndAmount: number;
+  forecastProgress: number;
+  forecastOverageAt?: string | null;
+  forecastOverageNote: string;
+  forecastMethod: string;
+  status: BudgetStatus;
+  statusLabel: string;
+  statusReason: string;
+  alertThreshold: number;
+  hardLimit: boolean;
+  quotaEnforced: boolean;
+  dataDelayHours: number;
+  delayNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export type UnitMetricState = 'ok' | 'not-applicable';
+
+export interface UnitMetric {
+  id: string;
+  label: string;
+  numeratorAmount: number;
+  numeratorBasis: CostBasisKind;
+  numeratorBasisLabel: string;
+  numeratorCategories: CostCategory[];
+  numeratorCategoryLabels: string[];
+  currency: string;
+  denominator: number;
+  denominatorUnit: string;
+  denominatorLabel: string;
+  denominatorSource: string;
+  value: number | null;
+  state: UnitMetricState;
+  reason: string;
+  window: string;
+  note: string;
+  dataDelayHours: number;
+  evidence: EvidenceMeta;
+}
+
+export interface UnitEconomics {
+  window: CostWindow;
+  windowLabel: string;
+  from: string;
+  to: string;
+  currency: string;
+  numeratorBasis: CostBasisKind;
+  numeratorBasisLabel: string;
+  metrics: UnitMetric[];
+  dataDelayHours: number;
+  delayNote: string;
+  isRealTime: boolean;
+  telemetryNote: string;
+  source: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface CostAnomalyContributor {
+  dimension: CostGroupBy;
+  key: string;
+  label: string;
+  currentAmount: number;
+  baselineAmount: number;
+  delta: number;
+  share: number;
+  currency: string;
+}
+
+export interface CostAnomaly {
+  id: string;
+  category: CostCategory;
+  categoryLabel: string;
+  scope: string;
+  window: CostWindow;
+  windowLabel: string;
+  from: string;
+  to: string;
+  baselineFrom: string;
+  baselineTo: string;
+  basis: CostBasisKind;
+  basisLabel: string;
+  currentAmount: number;
+  baselineAmount: number;
+  delta: number;
+  changeRate: number | null;
+  currency: string;
+  rule: string;
+  ruleType: string;
+  thresholdPercent: number;
+  minimumDelta: number;
+  isMachineLearning: boolean;
+  method: string;
+  contributors: CostAnomalyContributor[];
+  contributorCount: number;
+  sampleSize: number;
+  minimumSample: number;
+  sampleSufficient: boolean;
+  conclusion: string;
+  dataDelayHours: number;
+  delayNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}

@@ -76,6 +76,12 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/assets/{id}/access/records", handler.assetAccessRecords)
 	handler.mux.HandleFunc("GET /api/v1/assets/{id}/access/changes", handler.assetPermissionChanges)
 	handler.mux.HandleFunc("GET /api/v1/federation/connections/{id}/access", handler.connectionAccess)
+	// 步骤 14：成本、预算与单位经济性。四个按需 GET，不进入 2 秒 SSE 快照；
+	// 三种口径严格分离，成本异常只做规则 / 阈值判定，所有区块披露数据延迟与来源。
+	handler.mux.HandleFunc("GET /api/v1/costs", handler.costSummary)
+	handler.mux.HandleFunc("GET /api/v1/costs/budgets", handler.costBudgets)
+	handler.mux.HandleFunc("GET /api/v1/costs/units", handler.costUnits)
+	handler.mux.HandleFunc("GET /api/v1/costs/anomalies", handler.costAnomalies)
 	handler.mux.Handle("GET /", spaHandler(uiDist))
 	return cors(handler.mux)
 }
@@ -1099,6 +1105,47 @@ func (h *Handler) connectionAccess(writer http.ResponseWriter, request *http.Req
 	}
 	summary := result.Summary
 	writeJSON(writer, http.StatusOK, NewRecord(&summary, summary.Evidence))
+}
+
+// costSummary 返回成本汇总 Record[CostSummary]。
+// groupBy / basis / from / to 非法或超出可用范围返回 400；三种口径分别列示，
+// basis=all 时 mixedBasis=true 并给出组成说明，不提供跨口径合计。
+func (h *Handler) costSummary(writer http.ResponseWriter, request *http.Request) {
+	query := request.URL.Query()
+	parsed, err := ParseCostQuery(query.Get("from"), query.Get("to"), query.Get("groupBy"), query.Get("basis"), time.Now())
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, h.state.CostSummary(parsed))
+}
+
+// costBudgets 返回预算集合 Collection[Budget]。
+// 已消耗按实际账单与估算分别给出；预测超支时间按线性外推规则计算，不是机器学习。
+func (h *Handler) costBudgets(writer http.ResponseWriter, request *http.Request) {
+	writeJSON(writer, http.StatusOK, h.state.CostBudgets())
+}
+
+// costUnits 返回单位经济性 Record[UnitEconomics]。
+// window 只接受 24h / 7d / 30d，非法返回 400；分母为 0 的指标返回 not-applicable。
+func (h *Handler) costUnits(writer http.ResponseWriter, request *http.Request) {
+	window, err := ParseCostWindow(request.URL.Query().Get("window"))
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, h.state.CostUnitEconomics(window))
+}
+
+// costAnomalies 返回规则判定的成本异常集合 Collection[CostAnomaly]。
+// window 只接受 24h / 7d / 30d；样本不足的记录会保留 sampleSufficient=false 与原因。
+func (h *Handler) costAnomalies(writer http.ResponseWriter, request *http.Request) {
+	window, err := ParseCostWindow(request.URL.Query().Get("window"))
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, h.state.CostAnomalies(window))
 }
 
 func decodeJSON(writer http.ResponseWriter, request *http.Request, target any) error {
