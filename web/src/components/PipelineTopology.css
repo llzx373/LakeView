@@ -21,8 +21,8 @@
   --topology-card: #101b23;
   --topology-border: #243640;
   --topology-text: #d5e1e3;
-  --topology-muted: #748892;
-  --topology-dim: #50656f;
+  --topology-muted: #8999a8;
+  --topology-dim: #8999a8;
   --topology-selected: #73f1d1;
   --edge-default: #4b6873;
   --edge-running: #58b8a4;
@@ -254,7 +254,7 @@
 .pipeline-topology-panel.is-fullscreen .pipeline-graph-scroll, .pipeline-topology-panel.is-fullscreen .topology-details { height: 100%; min-height: 0; }
 .workspace:has(.pipeline-topology-panel.is-fullscreen) { z-index: 130; }
 
-[data-theme='helios'] .pipeline-summary { background: rgba(255,255,255,.76); }
+[data-theme='helios'] .pipeline-summary { background: var(--content-surface); }
 [data-theme='helios'] .pipeline-summary-item { border-color: #e6ebf2; }
 [data-theme='helios'] .pipeline-summary-icon { color: #5b70cc; border-color: #e0e6f3; background: #f1f4fc; }
 [data-theme='helios'] .pipeline-summary-item > div:nth-child(2) > span { color: #748197; }
@@ -269,14 +269,14 @@
   --topology-card: #ffffff;
   --topology-border: #e0e6ee;
   --topology-text: #33415a;
-  --topology-muted: #6f7e94;
-  --topology-dim: #96a1b1;
-  --topology-selected: #596fd8;
+  --topology-muted: #5b687d;
+  --topology-dim: #64728a;
+  --topology-selected: #5267e8;
   --edge-default: #b1bdcc;
   --edge-running: #69a796;
   --edge-paused: #bc996a;
   --edge-failed: #cd737c;
-  background: rgba(255,255,255,.8);
+  background: var(--content-surface);
 }
 [data-theme='helios'] .pipeline-topology-panel .pipeline-hero-top { border-color: var(--topology-border); }
 [data-theme='helios'] .pipeline-topology-panel .stream-status { color: #4e8a76; }

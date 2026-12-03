@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownUp, GitBranch, Grid3X3, Layers3, List, ListFilter, Network, Search, Sparkles } from 'lucide-react';
 import type { Pipeline, PipelineStatus, Snapshot } from '../types';
-import { compareSources, filterAndSortPipelines, getTargetEngine, recommendPipelineView } from '../pipelineViews';
+import { compareSources, filterAndSortPipelines, getTargetEngine, reconcilePipelineSelection, recommendPipelineView } from '../pipelineViews';
 import type { PipelineFilters, PipelineSort, PipelineView, PipelineViewPreference } from '../pipelineViews';
 import PipelineTopology, { usePipelineHistory } from './PipelineTopology';
 import PipelineList from './PipelineList';
@@ -18,13 +18,12 @@ const viewOptions: Array<{ id: PipelineView; label: string; icon: typeof Network
 
 const viewLabels: Record<PipelineView, string> = { detailed: '详细拓扑', grouped: '聚合拓扑', focused: '局部血缘', list: '链路清单', matrix: '健康矩阵' };
 
-export default function PipelineExplorer({ snapshot, onStatus }: { snapshot: Snapshot; onStatus: (id: string, action: 'pause' | 'resume') => Promise<void> }) {
+export default function PipelineExplorer({ snapshot, selectedPipelineId: selected, onSelectPipeline, onShowEvents, onStatus }: { snapshot: Snapshot; selectedPipelineId?: string; onSelectPipeline: (id?: string) => void; onShowEvents: (id: string) => void; onStatus: (id: string, action: 'pause' | 'resume') => Promise<void> }) {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'all' | PipelineStatus>('all');
   const [source, setSource] = useState('all');
   const [target, setTarget] = useState('all');
   const [sort, setSort] = useState<PipelineSort>('updated');
-  const [selected, setSelected] = useState<string | undefined>(snapshot.pipelines[0]?.id);
   const [preference, setPreference] = useState<PipelineViewPreference>('auto');
   const [busy, setBusy] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -39,8 +38,9 @@ export default function PipelineExplorer({ snapshot, onStatus }: { snapshot: Sna
   const resetKey = `${query}|${status}|${source}|${target}|${sort}`;
 
   useEffect(() => {
-    if (selected && !filtered.some((pipeline) => pipeline.id === selected)) setSelected(filtered[0]?.id);
-  }, [filtered, selected]);
+    const nextSelected = reconcilePipelineSelection(filtered, selected, preference === 'focused');
+    if (nextSelected !== selected) onSelectPipeline(nextSelected);
+  }, [filtered, selected, preference, onSelectPipeline]);
 
   useEffect(() => {
     if (preference === 'detailed' && filtered.length > 50) setPreference('grouped');
@@ -62,8 +62,13 @@ export default function PipelineExplorer({ snapshot, onStatus }: { snapshot: Sna
     try { await onStatus(pipeline.id, pipeline.status === 'running' ? 'pause' : 'resume'); } finally { setBusy(null); }
   };
 
+  const selectPipeline = (id?: string) => {
+    onSelectPipeline(id);
+    if (!id && preference === 'focused') setPreference('detailed');
+  };
+
   const chooseView = (next: PipelineView) => {
-    if (next === 'focused' && !selected && filtered[0]) setSelected(filtered[0].id);
+    if (next === 'focused' && !selected && filtered[0]) onSelectPipeline(filtered[0].id);
     setPreference(next);
   };
 
@@ -76,7 +81,7 @@ export default function PipelineExplorer({ snapshot, onStatus }: { snapshot: Sna
   };
 
   const focusPipeline = (id: string) => {
-    setSelected(id);
+    onSelectPipeline(id);
     setPreference('focused');
   };
 
@@ -101,8 +106,8 @@ export default function PipelineExplorer({ snapshot, onStatus }: { snapshot: Sna
       <div className="pipeline-filter-meta"><span>当前结果 <strong>{filtered.length}</strong> / {snapshot.pipelines.length} 条</span><span>{view === 'grouped' ? (filtered.length > 50 ? '详细拓扑限 50 条；当前按来源与目标聚合，异常优先级最高' : '按来源与目标聚合连线，异常优先级最高') : view === 'focused' ? '仅绘制选中链路的直接上下游' : view === 'list' ? '仅渲染可见行，适合数百至数千条链路' : view === 'matrix' ? '从来源与目标组合快速定位异常和热点' : '展示每条独立链路与实时指标'}</span><button className="filter-meta-reset" onClick={resetFilters} title="重置筛选"><ListFilter size={12} />重置</button></div>
     </section>
     {!filtered.length && <section className="panel empty-state pipeline-explorer-empty"><Search size={28} /><strong>没有匹配的数据链路</strong><span>当前筛选会同步应用于所有视图，请调整条件后重试</span><button className="secondary-action" onClick={resetFilters}>清除全部筛选</button></section>}
-    {filtered.length > 0 && view === 'list' && <PipelineList snapshot={snapshot} pipelines={filtered} selectedPipelineId={active?.id} history={history} busyPipelineId={busy} resetKey={resetKey} onSelectPipeline={setSelected} onFocusPipeline={focusPipeline} onStatus={toggle} />}
+    {filtered.length > 0 && view === 'list' && <PipelineList snapshot={snapshot} pipelines={filtered} selectedPipelineId={active?.id} history={history} busyPipelineId={busy} resetKey={resetKey} onSelectPipeline={onSelectPipeline} onFocusPipeline={focusPipeline} onShowEvents={onShowEvents} onStatus={toggle} />}
     {filtered.length > 0 && view === 'matrix' && <PipelineHealthMatrix pipelines={filtered} onCell={(cellSource, cellTarget) => showGroupInList({ source: cellSource, target: cellTarget })} />}
-    {filtered.length > 0 && view !== 'list' && view !== 'matrix' && <PipelineTopology snapshot={snapshot} pipelines={view === 'focused' ? (active ? [active] : []) : filtered} mode={view} selectedPipelineId={active?.id} history={history} onSelectPipeline={setSelected} onFilterGroup={showGroupInList} onStatus={toggle} busyPipelineId={busy} />}
+    {filtered.length > 0 && view !== 'list' && view !== 'matrix' && <PipelineTopology snapshot={snapshot} pipelines={view === 'focused' ? (active ? [active] : []) : filtered} mode={view} selectedPipelineId={active?.id} history={history} onSelectPipeline={selectPipeline} onFilterGroup={showGroupInList} onShowEvents={onShowEvents} onStatus={toggle} busyPipelineId={busy} />}
   </div>;
 }

@@ -20,6 +20,14 @@
   --line: rgba(136, 181, 186, .12);
   --line-bright: rgba(131, 228, 211, .24);
   --mono: 'Space Grotesk', 'SFMono-Regular', Consolas, monospace;
+  --content-surface: #0d171e;
+  --content-raised: #101b23;
+  --content-border: #243640;
+  --content-text: #d5e1e3;
+  --content-muted: #8999a8;
+  --content-selection: #73f1d1;
+  --content-baseline: #8999a8;
+  --content-radius: 12px;
 }
 
 * { box-sizing: border-box; }

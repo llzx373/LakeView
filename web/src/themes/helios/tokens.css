@@ -33,4 +33,12 @@
   --chart-hover: #5267d4;
   --gauge-start: #58bfa4;
   --gauge-end: #687fe3;
+  --content-surface: #ffffff;
+  --content-raised: #fbfcfe;
+  --content-border: #e0e6ee;
+  --content-text: #33415a;
+  --content-muted: #5b687d;
+  --content-selection: #5267e8;
+  --content-baseline: #64728a;
+  --content-radius: 14px;
 }

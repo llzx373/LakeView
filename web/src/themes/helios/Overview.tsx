@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowRight, ArrowUpRight, CirclePause, CirclePlay, Expand, GitBranch, Minimize, Network, Orbit, Plus, Radio, RotateCcw, Sparkles, Sun, TriangleAlert, X } from 'lucide-react';
+import { Activity, ArrowRight, ArrowUpRight, CirclePause, CirclePlay, Expand, GitBranch, List, Minimize, Network, Orbit, Plus, Radio, RotateCcw, Sparkles, Sun, TriangleAlert, X } from 'lucide-react';
 import type { PageKey, Snapshot } from '../../types';
 import { getClusterNodes, getExternalTraffic, getRelatedPipelines, getRuntimeClusters, getSolarRoutes } from '../../resources';
 import { formatEventRate, getOperationalAlerts, getServiceLoad, getSharedTelemetryScale, getTelemetryWindow } from '../../telemetry';
@@ -10,6 +10,7 @@ import ServiceLogo from '../../components/ServiceLogo';
 import PlanetTelemetryChart from '../../components/PlanetTelemetryChart';
 import SolarSystemFallback from './SolarSystemFallback';
 import ClusterInspector from './ClusterInspector';
+import RuntimeInventory from '../../components/RuntimeInventory';
 import { cx, formatNumber } from '../../utils';
 
 const SolarSystemScene = lazy(() => import('./SolarSystemScene'));
@@ -29,7 +30,7 @@ function SectionTitle({ eyebrow, title, children }: { eyebrow: string; title: st
   return <div className="panel-title"><div><span>{eyebrow}</span><h2>{title}</h2></div>{children && <div className="panel-actions">{children}</div>}</div>;
 }
 
-export default function HeliosOverview({ snapshot, onCreate, onNavigate }: { snapshot: Snapshot; onCreate: () => void; onNavigate: (page: PageKey) => void }) {
+export default function HeliosOverview({ snapshot, onCreate, onNavigate, onPipeline }: { snapshot: Snapshot; onCreate: () => void; onNavigate: (page: PageKey) => void; onPipeline: (id: string) => void }) {
   const clusters = useMemo(() => getRuntimeClusters(snapshot.services), [snapshot.services]);
   const solarRoutes = useMemo(() => getSolarRoutes(snapshot.pipelines, clusters), [snapshot.pipelines, clusters]);
   const externalTraffic = useMemo(() => getExternalTraffic(snapshot.pipelines, clusters), [snapshot.pipelines, clusters]);
@@ -46,6 +47,7 @@ export default function HeliosOverview({ snapshot, onCreate, onNavigate }: { sna
   const [fullscreen, setFullscreen] = useState(false);
   const [presentation, setPresentation] = useState(false);
   const [performanceCompare, setPerformanceCompare] = useState(false);
+  const [viewMode, setViewMode] = useState<'solar' | 'operations'>(() => window.matchMedia('(max-width: 760px)').matches ? 'operations' : 'solar');
   const [chartMetric, setChartMetric] = useState<'throughput' | 'latency'>('throughput');
   const compact = useCompactSolar();
   const selected = clusters.find((service) => service.id === selectedId) ?? null;
@@ -120,10 +122,10 @@ export default function HeliosOverview({ snapshot, onCreate, onNavigate }: { sna
     } else if (event.key === '0') {
       event.preventDefault();
       resetView();
-    } else if (event.key.toLowerCase() === 'p') {
+    } else if (event.key.toLowerCase() === 'p' && viewMode === 'solar') {
       event.preventDefault();
       setPresentation((current) => !current);
-    } else if (event.key.toLowerCase() === 'c') {
+    } else if (event.key.toLowerCase() === 'c' && viewMode === 'solar') {
       event.preventDefault();
       setPerformanceCompare((current) => !current);
     } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -144,13 +146,14 @@ export default function HeliosOverview({ snapshot, onCreate, onNavigate }: { sna
       </div>
     </section>
 
-    <section className={cx('helios-solar-panel', fullscreen && 'is-fullscreen', selected && 'has-selection', presentation && 'is-presentation', generated && 'has-generator')}>
+    <section className={cx('helios-solar-panel', fullscreen && 'is-fullscreen', selected && 'has-selection', presentation && 'is-presentation', generated && 'has-generator', viewMode === 'operations' && 'is-operations')}>
       <header className="solar-header">
-        <div className="solar-title"><span className="solar-title-icon"><Orbit size={19} /></span><div><span>{selectedNode ? 'NODE DETAIL / 节点详情' : selected ? 'CLUSTER ORBIT / 集群聚焦' : 'SYSTEM ORBIT / 全域星图'}</span><h2>{selectedNode?.name ?? selected?.name ?? '全域运行星系'}</h2></div></div>
+        <div className="solar-title"><span className="solar-title-icon"><Orbit size={19} /></span><div><span>{selectedNode ? 'NODE DETAIL / 节点详情' : selected ? 'CLUSTER ORBIT / 集群聚焦' : viewMode === 'operations' ? 'RUNTIME INVENTORY / 运维清单' : 'SYSTEM ORBIT / 全域星图'}</span><h2>{selectedNode?.name ?? selected?.name ?? (viewMode === 'operations' ? '全域运行资源' : '全域运行星系')}</h2></div></div>
         <div className="solar-actions">
-          <button className={cx('solar-presentation-toggle', presentation && 'active')} onClick={() => setPresentation(!presentation)} title="切换展示模式 · P" aria-label={presentation ? '退出展示模式' : '进入展示模式'} aria-pressed={presentation}><Sparkles size={14} /><span>{presentation ? '退出展示' : '展示模式'}</span></button>
-          <button className={cx('solar-compare-toggle', performanceCompare && 'active')} onClick={() => setPerformanceCompare(!performanceCompare)} title="切换三集群性能对比 · C" aria-label={performanceCompare ? '收起性能对比' : '展开性能对比'} aria-expanded={performanceCompare} aria-controls="solar-performance-dock"><Activity size={14} /><span>性能对比</span></button>
-          <button className="panel-icon solar-motion-toggle" onClick={() => setPaused(!paused)} title={paused ? '恢复场景运动' : '暂停场景运动'} aria-label={paused ? '恢复场景运动' : '暂停场景运动'} aria-pressed={paused}>{paused ? <CirclePlay size={15} /> : <CirclePause size={15} />}</button>
+          <div className="solar-view-switch" role="group" aria-label="全域总览展示方式"><button className={viewMode === 'solar' ? 'active' : ''} aria-pressed={viewMode === 'solar'} onClick={() => setViewMode('solar')}><Orbit size={14} /><span>星图</span></button><button className={viewMode === 'operations' ? 'active' : ''} aria-pressed={viewMode === 'operations'} onClick={() => setViewMode('operations')}><List size={14} /><span>运维</span></button></div>
+          {viewMode === 'solar' && <button className={cx('solar-presentation-toggle', presentation && 'active')} onClick={() => setPresentation(!presentation)} title="切换展示模式 · P" aria-label={presentation ? '退出展示模式' : '进入展示模式'} aria-pressed={presentation}><Sparkles size={14} /><span>{presentation ? '退出展示' : '展示模式'}</span></button>}
+          {viewMode === 'solar' && <button className={cx('solar-compare-toggle', performanceCompare && 'active')} onClick={() => setPerformanceCompare(!performanceCompare)} title="切换三集群性能对比 · C" aria-label={performanceCompare ? '收起性能对比' : '展开性能对比'} aria-expanded={performanceCompare} aria-controls="solar-performance-dock"><Activity size={14} /><span>性能对比</span></button>}
+          {viewMode === 'solar' && <button className="panel-icon solar-motion-toggle" onClick={() => setPaused(!paused)} title={paused ? '恢复场景运动' : '暂停场景运动'} aria-label={paused ? '恢复场景运动' : '暂停场景运动'} aria-pressed={paused}>{paused ? <CirclePlay size={15} /> : <CirclePause size={15} />}</button>}
           <div className="solar-window-switch" aria-label="遥测时间窗口"><button className={windowSeconds === 60 ? 'active' : ''} aria-pressed={windowSeconds === 60} onClick={() => setWindowSeconds(60)}>60S</button><button className={windowSeconds === 300 ? 'active' : ''} aria-pressed={windowSeconds === 300} onClick={() => setWindowSeconds(300)}>5MIN</button></div>
           <button className="solar-route-link" onClick={() => onNavigate('pipelines')}><Network size={14} />数据链路</button>
           <button className="panel-icon" onClick={resetView} title="重置视角" aria-label="重置太阳系视角"><RotateCcw size={15} /></button>
@@ -169,15 +172,16 @@ export default function HeliosOverview({ snapshot, onCreate, onNavigate }: { sna
           <div className="solar-telemetry-primary"><span>LAKE CORE / DERIVED INGEST</span><strong>{formatEventRate(ingestThroughput, false)}<small>evt/s</small></strong><b>{activeRoutes.length} ACTIVE ROUTES<i>按运行链路求和</i></b></div>
           <div className="solar-telemetry-grid"><div><span>健康集群</span><strong>{healthy}<small>/ {clusters.length}</small></strong></div><div><span>在线节点</span><strong>{onlineNodes}<small>/ {totalNodes}</small></strong></div><div><span>活动异常</span><strong className={operationalAlerts.length ? 'has-alerts' : ''}>{operationalAlerts.length}<small>ACTIVE</small></strong></div></div>
         </div>
-        {!compact && <Suspense fallback={<div className="solar-loading"><Sparkles size={26} /><strong>正在校准星系轨道</strong><span>构建性能图与节点卫星…</span></div>}><SolarSystemScene services={clusters} ingestThroughput={ingestThroughput} routes={solarRoutes} presentation={presentation} telemetry={planetTelemetry} telemetryScale={telemetryScale} windowSeconds={windowSeconds} traffic={externalTraffic} alerts={operationalAlerts} selectedId={selected?.id ?? null} selectedNodeId={selectedNodeId} paused={paused} resetSignal={resetSignal} onSelect={selectCluster} onSelectNode={selectNode} onHome={resetView} /></Suspense>}
-        {compact && <SolarSystemFallback services={clusters} ingestThroughput={ingestThroughput} telemetry={planetTelemetry} telemetryScale={telemetryScale} windowSeconds={windowSeconds} traffic={externalTraffic} alerts={operationalAlerts} selectedId={selected?.id ?? null} paused={paused} onSelect={selectCluster} onHome={resetView} />}
+        {viewMode === 'solar' && !compact && <Suspense fallback={<div className="solar-loading"><Sparkles size={26} /><strong>正在校准星系轨道</strong><span>构建性能图与节点卫星…</span></div>}><SolarSystemScene services={clusters} ingestThroughput={ingestThroughput} routes={solarRoutes} presentation={presentation} telemetry={planetTelemetry} telemetryScale={telemetryScale} windowSeconds={windowSeconds} traffic={externalTraffic} alerts={operationalAlerts} selectedId={selected?.id ?? null} selectedNodeId={selectedNodeId} paused={paused} resetSignal={resetSignal} onSelect={selectCluster} onSelectNode={selectNode} onHome={resetView} /></Suspense>}
+        {viewMode === 'solar' && compact && <SolarSystemFallback services={clusters} ingestThroughput={ingestThroughput} telemetry={planetTelemetry} telemetryScale={telemetryScale} windowSeconds={windowSeconds} traffic={externalTraffic} alerts={operationalAlerts} selectedId={selected?.id ?? null} paused={paused} onSelect={selectCluster} onHome={resetView} />}
+        {viewMode === 'operations' && <RuntimeInventory services={clusters} pipelines={snapshot.pipelines} selectedServiceId={selectedId} selectedNodeId={selectedNodeId} onSelectService={(service) => selectCluster(service.id)} onSelectNode={selectNode} />}
         {selected && <div className="solar-focus-chip"><span><i />{selectedNode ? 'NODE LOCKED' : 'TARGET LOCKED'}</span><strong>{selectedNode?.name ?? selected.name}</strong><small>{selectedNode ? `${selectedNode.role} · ${selectedNode.online ? 'ONLINE' : 'OFFLINE'}` : `${getServiceLoad(selected).label} · 点击卫星查看节点`}</small></div>}
         {selected && selectedTelemetry && <ClusterInspector service={selected} pipelines={getRelatedPipelines(selected, snapshot.pipelines)} telemetry={selectedTelemetry} telemetryScale={telemetryScale} windowSeconds={windowSeconds} onWindowChange={setWindowSeconds} alerts={operationalAlerts.filter((alert) => alert.serviceIds.includes(selected.id))} selectedNodeId={selectedNodeId} onSelectNode={setSelectedNodeId} onClose={resetView} onNavigate={onNavigate} />}
         <div className="solar-flow-legend"><span><i />PIPELINE-DERIVED I/O</span><strong>{formatEventRate(telemetryScale, false)} <small>evt/s · SHARED MAX</small></strong><b><i className="read-dot" />读取 <i className="write-dot" />写入 · 统一线性刻度</b><small>{windowSeconds === 60 ? '60S' : '5MIN'} · 2S SSE · 非引擎字节 I/O · N/A = 未接入</small><small>负载 = max(CPU, MEM) · 飞船 = 外部吞吐动画抽样</small><small>湖仓双弧 = Catalog 逻辑/能力 · 写回未观察 · 不计吞吐</small></div>
         <div className="solar-legend"><button className={cx('core', !selectedId && 'active')} onClick={resetView} aria-label="返回太阳系全景"><Sun size={13} /><span>太阳</span><kbd>0</kbd></button>{clusters.map((service, index) => { const load = getServiceLoad(service); return <button key={service.id} className={cx(selectedId === service.id && 'active', service.id)} onClick={() => selectCluster(service.id)} style={{ '--load-color': load.color } as React.CSSProperties} aria-label={`聚焦 ${service.name}，${load.label}`}><ServiceLogo serviceId={service.id} size={15} /><span>{service.name.replace('Apache ', '')}<small>{service.status === 'offline' ? 'OFFLINE' : `${load.value}%`}</small></span><kbd>{index + 1}</kbd></button>; })}</div>
-        <div className="solar-hint">{compact ? '点击行星聚焦 · 点击节点列表查看节点详情' : selectedNode ? '节点详情已展开 · Escape 返回集群 · 0 返回全景' : selected ? '点击卫星或节点列表查看节点 · ← → 切换行星 · 0 返回全景' : '拖拽环绕 · 滚轮缩放 · 1–3 聚焦 · P 展示模式 · C 性能对比'}</div>
+        <div className="solar-hint">{viewMode === 'operations' ? '点击集群或节点聚焦 · ← → 切换集群 · 0 返回全景' : compact ? '点击行星聚焦 · 点击节点列表查看节点详情' : selectedNode ? '节点详情已展开 · Escape 返回集群 · 0 返回全景' : selected ? '点击卫星或节点列表查看节点 · ← → 切换行星 · 0 返回全景' : '拖拽环绕 · 滚轮缩放 · 1–3 聚焦 · P 展示模式 · C 性能对比'}</div>
       </div>
-      {performanceCompare && <div className="solar-performance-dock" id="solar-performance-dock">
+      {performanceCompare && viewMode === 'solar' && <div className="solar-performance-dock" id="solar-performance-dock">
         <div className="performance-dock-heading"><div><span>CLUSTER PERFORMANCE / SMALL MULTIPLES</span><h3>集群读写性能对比</h3></div><div><span>SHARED MAX</span><strong>{formatEventRate(telemetryScale, false)} <small>evt/s</small></strong></div><button onClick={() => setPerformanceCompare(false)} aria-label="关闭性能对比"><X size={16} /></button></div>
         <div className="performance-compare-grid">{clusters.map((service) => {
           const current = planetTelemetry.find((planet) => planet.id === service.id);
@@ -212,7 +216,7 @@ export default function HeliosOverview({ snapshot, onCreate, onNavigate }: { sna
     <section className="panel helios-pipelines">
       <SectionTitle eyebrow="ACTIVE ROUTES" title="关键数据链路"><button className="text-link" onClick={() => onNavigate('pipelines')}>管理全部 {snapshot.pipelines.length} 条链路<ArrowRight size={12} /></button></SectionTitle>
       <div className="helios-pipeline-head"><span>链路名称</span><span>数据通路</span><span>实时吞吐</span><span>P95 延迟</span><span>状态</span></div>
-      {snapshot.pipelines.slice(0, 3).map((pipeline) => <button className="helios-pipeline-row" key={pipeline.id} onClick={() => onNavigate('pipelines')}>
+      {snapshot.pipelines.slice(0, 3).map((pipeline) => <button className="helios-pipeline-row" key={pipeline.id} onClick={() => onPipeline(pipeline.id)}>
         <span><span className="helios-pipeline-icon"><GitBranch size={15} /></span><span><strong>{pipeline.name}</strong><small>{pipeline.id.toUpperCase()}</small></span></span>
         <span className="route-cell"><b>{pipeline.source}</b><i><ArrowRight size={12} /></i><b>{pipeline.target}</b></span>
         <span className="helios-pipeline-number">{formatNumber(pipeline.throughput)}<small> evt/s</small></span>

@@ -126,7 +126,7 @@ test('命令面板将输入框、活动选项和结果列表关联起来', async
     value: { localStorage: { getItem: () => null, setItem: () => {} } },
   });
   try {
-    const html = renderToStaticMarkup(createElement(ThemeProvider, null, createElement(CommandPalette, { snapshot, onClose: () => {}, onNavigate: () => {}, onService: () => {} })));
+    const html = renderToStaticMarkup(createElement(ThemeProvider, null, createElement(CommandPalette, { snapshot, onClose: () => {}, onNavigate: () => {}, onPipeline: () => {}, onService: () => {} })));
     assert.match(html, /role="combobox"[^>]*aria-controls="command-results"[^>]*aria-autocomplete="list"[^>]*aria-activedescendant="command-option-0"/);
     assert.match(html, /id="command-results"[^>]*role="listbox"/);
     assert.match(html, /id="command-option-0"[^>]*role="option"[^>]*aria-selected="true"/);
@@ -136,6 +136,27 @@ test('命令面板将输入框、活动选项和结果列表关联起来', async
     if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
     else Reflect.deleteProperty(globalThis, 'window');
   }
+});
+
+test('异常透镜提供窗口选择、前序基线和可复核数据表', async () => {
+  const { default: AnomalyLens } = await server.ssrLoadModule('/src/components/AnomalyLens.tsx');
+  const samples = [10, 20, 30, 40, 60, 80].map((value, index) => ({ throughput: value, latency: value * 2, timestamp: new Date(Date.UTC(2026, 11, 2, 0, 0, index * 2)).toISOString(), status: 'running' as const }));
+  const html = renderToStaticMarkup(createElement(AnomalyLens, { pipelineName: '订单实时入湖', samples }));
+  assert.match(html, /aria-label="订单实时入湖吞吐窗口选择图/);
+  assert.match(html, /aria-label="异常透镜选择起点"/);
+  assert.match(html, /aria-label="异常透镜选择终点"/);
+  assert.match(html, /前序基线均值/);
+  assert.match(html, /非机器学习异常检测/);
+  assert.match(html, /aria-label="订单实时入湖异常透镜样本表"/);
+});
+
+test('资源清单区分集群指标与未接入的节点资源', async () => {
+  const { default: RuntimeInventory } = await server.ssrLoadModule('/src/components/RuntimeInventory.tsx');
+  const html = renderToStaticMarkup(createElement(RuntimeInventory, { services: [service], pipelines: [], selectedServiceId: 'flink', selectedNodeId: 'flink-0', onSelectService: () => {}, onSelectNode: () => {} }));
+  assert.match(html, /<table class="runtime-inventory-table">/);
+  assert.match(html, /aria-label="flink-jobmanager，JobManager，在线，节点资源未接入"/);
+  assert.match(html, /节点级 CPU、内存和延迟未接入/);
+  assert.doesNotMatch(html, /flink-jobmanager[^<]*42%/);
 });
 
 test('状态栏只保留运行上下文、连接状态、同步时间和命令入口', async () => {

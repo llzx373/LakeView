@@ -6,6 +6,8 @@ import { getClusterNodes } from '../resources';
 import { compareSources, createPipelineGroup, getTargetEngine, groupPipelines } from '../pipelineViews';
 import type { PipelineGroup } from '../pipelineViews';
 import { cx, formatNumber } from '../utils';
+import { getPipelineEvidence } from '../pipelineEvidence';
+import AnomalyLens from './AnomalyLens';
 
 type NodeKind = 'source' | 'compute' | 'table' | 'olap' | 'storage';
 type InspectorView = 'node' | 'route' | 'group';
@@ -44,6 +46,8 @@ interface PortModel {
 export interface PipelineSample {
   throughput: number;
   latency: number;
+  timestamp: string;
+  status: Pipeline['status'];
 }
 
 interface GroupFilter {
@@ -177,16 +181,16 @@ function TrendChart({ label, values, unit, tone }: { label: string; values: numb
   return <div className={cx('route-trend', tone)}><div className="route-trend-heading"><span>{label}</span><strong>{formatDecimal(latest)}<small> {unit}</small></strong></div>{values.length > 1 ? <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={`${label}当前会话趋势`}><defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--trend-color)" stopOpacity=".24" /><stop offset="1" stopColor="var(--trend-color)" stopOpacity="0" /></linearGradient></defs><path d={`${line} L${points.at(-1)?.x ?? width - 5},${height} L5,${height} Z`} fill={`url(#${id})`} /><path d={line} fill="none" stroke="var(--trend-color)" strokeWidth="1.8" vectorEffect="non-scaling-stroke" />{points.length > 0 && <circle cx={points.at(-1)?.x} cy={points.at(-1)?.y} r="3" fill="var(--trend-color)" />}</svg> : <div className="trend-waiting"><Activity size={13} />正在积累实时样本</div>}<div className="route-trend-footer"><span>当前会话 · 2s 采样</span><span>{values.length} / {HISTORY_LIMIT} 点</span></div></div>;
 }
 
-export function PipelineDetails({ pipeline, samples, events, flink, busy, onStatus }: { pipeline: Pipeline; samples: PipelineSample[]; events: EventItem[]; flink?: Service; busy: boolean; onStatus: (pipeline: Pipeline) => Promise<void> }) {
-  const targetAsset = pipeline.target.split(' / ')[1];
-  const relatedEvents = events.filter((event) => `${event.title} ${event.detail}`.toLowerCase().includes(pipeline.name.toLowerCase()) || (targetAsset && `${event.title} ${event.detail}`.toLowerCase().includes(targetAsset.toLowerCase()))).slice(0, 3);
+export function PipelineDetails({ pipeline, samples, events, flink, busy, onStatus, onShowEvents }: { pipeline: Pipeline; samples: PipelineSample[]; events: EventItem[]; flink?: Service; busy: boolean; onStatus: (pipeline: Pipeline) => Promise<void>; onShowEvents: (id: string) => void }) {
+  const relatedEvents = getPipelineEvidence(events, pipeline);
   return <div className="pipeline-inspector">
     <div className="topology-details-heading"><div><span>STREAMING PIPELINE</span><h3>{pipeline.name}</h3><code>{pipeline.id}</code></div><StatusBadge status={pipeline.status} /></div>
     <div className="topology-detail-metrics pipeline-metrics"><div><span>实时吞吐</span><strong>{formatNumber(pipeline.throughput)}<small> evt/s</small></strong></div><div><span>P95 延迟</span><strong>{formatNumber(pipeline.latency)}<small> ms</small></strong></div><div><span>并行度</span><strong>{pipeline.parallelism}<small> slots</small></strong></div><div><span>最近 Checkpoint</span><strong className="detail-text-value">{pipeline.checkpoint}</strong></div></div>
     <div className="inspector-route-path" aria-label={`${pipeline.source} 经 Flink 写入 ${pipeline.target}`}><span><Database size={14} /><b>{pipeline.source}</b></span><ArrowRight size={13} /><span><Waves size={14} /><b>Flink</b></span><ArrowRight size={13} /><span><Layers3 size={14} /><b title={pipeline.target}>{pipeline.target}</b></span></div>
     <section className="inspector-section"><div className="inspector-section-title"><span>实时性能</span><small>SESSION METRICS</small></div><div className="route-trend-stack"><TrendChart label="吞吐" values={samples.map((sample) => sample.throughput)} unit="evt/s" tone="throughput" /><TrendChart label="P95 延迟" values={samples.map((sample) => sample.latency)} unit="ms" tone="latency" /></div></section>
+    <AnomalyLens pipelineName={pipeline.name} samples={samples} />
     <section className="inspector-section"><div className="inspector-section-title"><span>运行配置</span><small>CONFIGURATION</small></div><dl className="pipeline-definition-list"><div><dt>链路 ID</dt><dd>{pipeline.id}</dd></div><div><dt>数据源</dt><dd>{pipeline.source}</dd></div><div><dt>目标</dt><dd>{pipeline.target}</dd></div><div><dt>最近更新</dt><dd>{new Date(pipeline.updatedAt).toLocaleTimeString('zh-CN', { hour12: false })}</dd></div></dl></section>
-    <section className="inspector-section pipeline-event-section"><div className="inspector-section-title"><span>关联事件</span><small>{relatedEvents.length}</small></div>{relatedEvents.map((event) => <div className="pipeline-event" key={event.id}><i className={event.level.toLowerCase()} /><div><strong>{event.title}</strong><p>{event.detail}</p><small>{event.time} · {event.source}</small></div></div>)}{!relatedEvents.length && <div className="inspector-empty">当前事件流中没有该链路的关联事件</div>}</section>
+    <section className="inspector-section pipeline-event-section"><div className="inspector-section-title"><span>关联事件</span><small>{relatedEvents.length} 条确定性匹配</small></div>{relatedEvents.slice(0, 3).map((event) => <div className="pipeline-event" key={event.id}><i className={event.level.toLowerCase()} /><div><strong>{event.title}</strong><p>{event.detail}</p><small>{event.time} · {event.source} · {event.level}</small></div></div>)}{!relatedEvents.length && <div className="inspector-empty">当前事件流中没有该链路的关联事件</div>}<button className="topology-console-link pipeline-evidence-link" onClick={() => onShowEvents(pipeline.id)}>在事件时间线查看{relatedEvents.length ? ` ${relatedEvents.length} 条证据` : '当前上下文'}<ArrowRight size={13} /></button></section>
     <div className="pipeline-inspector-actions"><button className={cx('route-control', pipeline.status !== 'running' && 'resume')} disabled={busy} onClick={() => void onStatus(pipeline)}>{busy ? <RefreshCw size={14} className="spin" /> : pipeline.status === 'running' ? <CirclePause size={14} /> : <CirclePlay size={14} />}{pipeline.status === 'running' ? '暂停链路' : '恢复链路'}</button>{flink?.url && <a href={flink.url} target="_blank" rel="noreferrer">Flink 控制台<ExternalLink size={12} /></a>}</div>
   </div>;
 }
@@ -200,7 +204,7 @@ export function usePipelineHistory(snapshot: Snapshot) {
     setHistory((current) => {
       const next = { ...current };
       snapshot.pipelines.forEach((pipeline) => {
-        next[pipeline.id] = [...(current[pipeline.id] ?? []), { throughput: pipeline.throughput, latency: pipeline.latency }].slice(-HISTORY_LIMIT);
+        next[pipeline.id] = [...(current[pipeline.id] ?? []), { throughput: pipeline.throughput, latency: pipeline.latency, timestamp: snapshot.timestamp, status: pipeline.status }].slice(-HISTORY_LIMIT);
       });
       return next;
     });
@@ -208,7 +212,7 @@ export function usePipelineHistory(snapshot: Snapshot) {
   return history;
 }
 
-export default function PipelineTopology({ snapshot, pipelines, mode, selectedPipelineId, history, onSelectPipeline, onFilterGroup, onStatus, busyPipelineId }: { snapshot: Snapshot; pipelines: Pipeline[]; mode: TopologyMode; selectedPipelineId?: string; history: Record<string, PipelineSample[]>; onSelectPipeline: (id?: string) => void; onFilterGroup: (filter: GroupFilter) => void; onStatus: (pipeline: Pipeline) => Promise<void>; busyPipelineId: string | null }) {
+export default function PipelineTopology({ snapshot, pipelines, mode, selectedPipelineId, history, onSelectPipeline, onFilterGroup, onShowEvents, onStatus, busyPipelineId }: { snapshot: Snapshot; pipelines: Pipeline[]; mode: TopologyMode; selectedPipelineId?: string; history: Record<string, PipelineSample[]>; onSelectPipeline: (id?: string) => void; onFilterGroup: (filter: GroupFilter) => void; onShowEvents: (id: string) => void; onStatus: (pipeline: Pipeline) => Promise<void>; busyPipelineId: string | null }) {
   const [selectedNodeId, setSelectedNodeId] = useState('flink');
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [inspector, setInspector] = useState<InspectorView>(selectedPipelineId ? 'route' : 'node');
@@ -397,7 +401,7 @@ export default function PipelineTopology({ snapshot, pipelines, mode, selectedPi
       </div>
       <aside className="topology-details" aria-label="拓扑检查器">
         <div className={cx('inspector-tabs', mode === 'grouped' && 'three')}>{mode === 'grouped' && <button className={inspector === 'group' ? 'active' : ''} disabled={!selectedGroup} onClick={() => setInspector('group')} aria-pressed={inspector === 'group'}><Layers3 size={14} />分组</button>}<button className={inspector === 'route' ? 'active' : ''} disabled={!active} onClick={() => setInspector('route')} aria-pressed={inspector === 'route'}><GitBranch size={14} />链路</button><button className={inspector === 'node' ? 'active' : ''} onClick={() => { setSelectedGroupId(null); setInspector('node'); }} aria-pressed={inspector === 'node'}><Box size={14} />节点</button></div>
-        <div className="topology-details-scroll">{inspector === 'group' && selectedGroup ? <GroupDetails group={selectedGroup} selectedPipelineId={active?.id} onSelectPipeline={selectPipeline} onShowRoutes={() => showGroupRoutes(selectedGroup)} /> : inspector === 'route' && active ? <PipelineDetails pipeline={active} samples={history[active.id] ?? []} events={snapshot.events} flink={model.compute.service} busy={busyPipelineId === active.id} onStatus={onStatus} /> : <NodeDetails node={selectedNode} assets={snapshot.assets} selectedPipelineId={active?.id} onSelectPipeline={selectPipeline} onShowRoutes={() => showNodeRoutes(selectedNode)} />}</div>
+        <div className="topology-details-scroll">{inspector === 'group' && selectedGroup ? <GroupDetails group={selectedGroup} selectedPipelineId={active?.id} onSelectPipeline={selectPipeline} onShowRoutes={() => showGroupRoutes(selectedGroup)} /> : inspector === 'route' && active ? <PipelineDetails pipeline={active} samples={history[active.id] ?? []} events={snapshot.events} flink={model.compute.service} busy={busyPipelineId === active.id} onStatus={onStatus} onShowEvents={onShowEvents} /> : <NodeDetails node={selectedNode} assets={snapshot.assets} selectedPipelineId={active?.id} onSelectPipeline={selectPipeline} onShowRoutes={() => showNodeRoutes(selectedNode)} />}</div>
       </aside>
     </div>
     <div className={cx('selected-stream', !active && !selectedGroup && 'no-selection')}>{selectedGroup && inspector === 'group' ? <><Layers3 size={14} /><span>聚合连线</span><strong>{selectedGroup.label}</strong><StatusBadge status={selectedGroup.status} /><i /><span>{selectedGroup.pipelines.length} 条链路</span><b>{formatNumber(selectedGroup.throughput)}<small> evt/s</small></b><button className="clear-focus" onClick={() => { setSelectedGroupId(null); setInspector(active ? 'route' : 'node'); }} title="清除分组聚焦" aria-label="清除分组聚焦"><X size={14} /></button></> : active ? <><GitBranch size={14} /><span>{mode === 'focused' ? '局部血缘' : '聚焦链路'}</span><strong>{active.name}</strong><StatusBadge status={active.status} /><i /><span>{active.source}</span><ArrowRight size={12} /><span>{active.target}</span><b>{formatNumber(active.throughput)}<small> evt/s</small></b><span className="selected-stream-latency">P95 {formatNumber(active.latency)} ms</span><span className="selected-stream-note"><CheckCircle2 size={12} />Checkpoint {active.checkpoint}</span><button className="clear-focus" onClick={() => selectPipeline(undefined)} title="清除链路聚焦" aria-label="清除链路聚焦"><X size={14} /></button></> : <><GitBranch size={14} /><span>未聚焦链路</span><strong>{mode === 'grouped' ? '点击聚合连线查看组内链路，或选择节点检查运行状态' : '点击连线或链路行，查看实时性能与运行配置'}</strong><span className="selected-stream-note"><Clock3 size={12} />当前会话最多保留 30 个采样点</span></>}</div>

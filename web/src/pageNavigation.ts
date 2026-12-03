@@ -20,3 +20,15 @@ export function withPageInUrl(page: PageKey, currentUrl: string) {
   url.searchParams.set('page', page);
   return `${url.pathname}${url.search}${url.hash}`;
 }
+
+export function getPipelineFromSearch(search: string) {
+  const pipeline = new URLSearchParams(search).get('pipeline')?.trim();
+  return pipeline || undefined;
+}
+
+export function withPipelineInUrl(pipeline: string | undefined, currentUrl: string) {
+  const url = new URL(currentUrl);
+  if (pipeline) url.searchParams.set('pipeline', pipeline);
+  else url.searchParams.delete('pipeline');
+  return `${url.pathname}${url.search}${url.hash}`;
+}

@@ -8,7 +8,7 @@ import type { PipelineSample } from './PipelineTopology';
 
 const ROW_HEIGHT = 78;
 
-export default function PipelineList({ snapshot, pipelines, selectedPipelineId, history, busyPipelineId, resetKey, onSelectPipeline, onFocusPipeline, onStatus }: { snapshot: Snapshot; pipelines: Pipeline[]; selectedPipelineId?: string; history: Record<string, PipelineSample[]>; busyPipelineId: string | null; resetKey: string; onSelectPipeline: (id: string) => void; onFocusPipeline: (id: string) => void; onStatus: (pipeline: Pipeline) => Promise<void> }) {
+export default function PipelineList({ snapshot, pipelines, selectedPipelineId, history, busyPipelineId, resetKey, onSelectPipeline, onFocusPipeline, onShowEvents, onStatus }: { snapshot: Snapshot; pipelines: Pipeline[]; selectedPipelineId?: string; history: Record<string, PipelineSample[]>; busyPipelineId: string | null; resetKey: string; onSelectPipeline: (id: string) => void; onFocusPipeline: (id: string) => void; onShowEvents: (id: string) => void; onStatus: (pipeline: Pipeline) => Promise<void> }) {
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(560);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -55,6 +55,6 @@ export default function PipelineList({ snapshot, pipelines, selectedPipelineId, 
       </div>
       <div className="pipeline-table-footer"><span>显示 {pipelines.length} / {snapshot.pipelines.length} 条链路</span><span>虚拟滚动 · 当前渲染 {visible.length} 行 · 点击行查看指标</span></div>
     </section>
-    {active && <aside className="panel pipeline-list-inspector" aria-label={`${active.name} 链路详情`}><PipelineDetails pipeline={active} samples={history[active.id] ?? []} events={snapshot.events} flink={flink} busy={busyPipelineId === active.id} onStatus={onStatus} /></aside>}
+    {active && <aside className="panel pipeline-list-inspector" aria-label={`${active.name} 链路详情`}><PipelineDetails pipeline={active} samples={history[active.id] ?? []} events={snapshot.events} flink={flink} busy={busyPipelineId === active.id} onStatus={onStatus} onShowEvents={onShowEvents} /></aside>}
   </div>;
 }

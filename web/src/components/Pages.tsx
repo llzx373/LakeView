@@ -3,10 +3,12 @@ import { Activity, ArrowUpRight, Box, Braces, CheckCircle2, CirclePause, CircleP
 import type { Asset, GeneratorConfig, GeneratorFault, GeneratorScenario, Service, Snapshot } from '../types';
 import { AreaChart, RadialGauge, Sparkline } from './Charts';
 import GeneratorControl from './GeneratorControl';
+import RuntimeInventory from './RuntimeInventory';
 import PipelineExplorer from './PipelineExplorer';
 import { cx, formatNumber } from '../utils';
 import { getRuntimeClusters } from '../resources';
 import { getInitialAssetSelection } from '../assetViews';
+import { getPipelineEvidence } from '../pipelineEvidence';
 import { useTheme } from '../theme/ThemeProvider';
 
 export function WorkspaceHeading({ code, title, description, children }: { code: string; title: string; description: string; children?: React.ReactNode }) {
@@ -17,7 +19,7 @@ function StatePill({ status }: { status: string }) {
   return <span className={cx('status-pill', status)}><i />{status === 'running' || status === 'healthy' ? status === 'healthy' ? '健康' : '运行中' : status === 'paused' ? '已暂停' : status === 'failed' ? '异常' : status === 'degraded' ? '降级' : '离线'}</span>;
 }
 
-export function PipelinesPage({ snapshot, onCreate, onStatus }: { snapshot: Snapshot; onCreate: () => void; onStatus: (id: string, action: 'pause' | 'resume') => Promise<void> }) {
+export function PipelinesPage({ snapshot, selectedPipelineId, onSelectPipeline, onShowEvents, onCreate, onStatus }: { snapshot: Snapshot; selectedPipelineId?: string; onSelectPipeline: (id?: string) => void; onShowEvents: (id: string) => void; onCreate: () => void; onStatus: (id: string, action: 'pause' | 'resume') => Promise<void> }) {
   const runningPipelines = snapshot.pipelines.filter((pipeline) => pipeline.status === 'running');
   const pausedCount = snapshot.pipelines.filter((pipeline) => pipeline.status === 'paused').length;
   const failedCount = snapshot.pipelines.filter((pipeline) => pipeline.status === 'failed').length;
@@ -36,7 +38,7 @@ export function PipelinesPage({ snapshot, onCreate, onStatus }: { snapshot: Snap
       <div className="pipeline-summary-item"><span className="pipeline-summary-icon"><Clock3 size={17} /></span><div><span>峰值 P95 延迟</span><strong>{formatNumber(peakLatency)}<small> ms</small></strong><p>运行链路中的最大值</p></div><Sparkline values={snapshot.latencySeries} color="#8b7ee8" /></div>
       <div className="pipeline-summary-item"><span className="pipeline-summary-icon"><Cpu size={17} /></span><div><span>运行并行度</span><strong>{runningParallelism}<small> / {totalParallelism} slots</small></strong><p>已运行 / 已配置并行度</p></div><div className="summary-slot-grid" aria-hidden="true">{snapshot.pipelines.slice(0, 24).map((pipeline) => <i key={pipeline.id} className={pipeline.status} style={{ flexGrow: pipeline.parallelism }} />)}</div></div>
     </section>
-    <PipelineExplorer snapshot={snapshot} onStatus={onStatus} />
+    <PipelineExplorer snapshot={snapshot} selectedPipelineId={selectedPipelineId} onSelectPipeline={onSelectPipeline} onShowEvents={onShowEvents} onStatus={onStatus} />
   </div>;
 }
 
@@ -77,6 +79,7 @@ export function AssetInspector({ asset, onClose }: { asset: Asset; onClose: () =
 export function InfrastructurePage({ snapshot, onService, onRefresh }: { snapshot: Snapshot; onService: (service: Service) => void; onRefresh: () => void }) {
   const { theme } = useTheme();
   const [selected, setSelected] = useState('all');
+  const [view, setView] = useState<'cards' | 'inventory'>('cards');
   const visibleServices = theme === 'helios' ? getRuntimeClusters(snapshot.services) : snapshot.services;
   const services = selected === 'all' ? visibleServices : visibleServices.filter((service) => service.id === selected);
   const healthyNodes = visibleServices.reduce((sum, service) => sum + service.healthyNodes, 0);
@@ -89,20 +92,25 @@ export function InfrastructurePage({ snapshot, onService, onRefresh }: { snapsho
     </WorkspaceHeading>
     <section className="infrastructure-summary panel"><div className="infra-ring"><RadialGauge value={clusterHealth} label={clusterHealth.toFixed(1)} sublabel="CLUSTER HEALTH" /></div><div><span>CLUSTER FABRIC</span><h2>LakeView 本地分布式集群</h2><p>所有工作负载运行在独立 Podman 网络 <code>lakeview-net</code></p></div><div className="infra-summary-stat"><span>运行容器</span><strong>{healthyNodes}<small>/ {totalNodes}</small></strong></div><div className="infra-summary-stat"><span>可用算力</span><strong>128<small>vCPU</small></strong></div><div className="infra-summary-stat"><span>对象冗余</span><strong>EC 2+2<small>4 NODES</small></strong></div></section>
     <div className="filter-tabs infrastructure-tabs">{[['all', '全部服务'], ...visibleServices.map((s) => [s.id, s.name])].map(([id, label]) => <button key={id} className={selected === id ? 'active' : ''} aria-pressed={selected === id} onClick={() => setSelected(id)}>{label}</button>)}</div>
-    <section className="service-card-grid">{services.map((service) => <article className="panel service-card" key={service.id} onClick={() => onService(service)}><div className="service-card-top"><span className={cx('service-logo large', service.id)}>{service.id === 'flink' ? <Waves size={21} /> : service.id === 'rustfs' ? <Box size={21} /> : service.id === 'iceberg' ? <Layers3 size={21} /> : <Zap size={21} />}</span><StatePill status={service.status} /></div><span className="service-role">{service.role}</span><h2>{service.name}</h2><p>{service.description}</p><div className="service-version"><span>VERSION {service.version}</span><code>{service.endpoint}</code></div><div className="service-resource"><span><Cpu size={12} />CPU <b>{service.cpu}%</b></span><div><i style={{ width: `${service.cpu}%` }} /></div></div><div className="service-resource"><span><MemoryStick size={12} />MEMORY <b>{service.memory}%</b></span><div><i style={{ width: `${service.memory}%` }} /></div></div><div className="node-matrix"><div><span>分布式节点</span><strong>{service.healthyNodes} / {service.nodes}</strong></div><div>{Array.from({ length: service.nodes }, (_, index) => <span key={index} className={index < service.healthyNodes ? 'online' : 'offline'}><Server size={13} /><small>{index === 0 ? 'controller' : `worker-0${index}`}</small><i /></span>)}</div></div><button className="service-card-action">进入服务控制面<ArrowUpRight size={14} /></button></article>)}</section>
+    <div className="runtime-view-switch" role="group" aria-label="计算与存储展示方式"><button className={view === 'cards' ? 'active' : ''} aria-pressed={view === 'cards'} onClick={() => setView('cards')}><Layers3 size={14} />服务卡片</button><button className={view === 'inventory' ? 'active' : ''} aria-pressed={view === 'inventory'} onClick={() => setView('inventory')}><Server size={14} />资源清单</button></div>
+    {view === 'inventory' && <RuntimeInventory services={getRuntimeClusters(services)} pipelines={snapshot.pipelines} onSelectService={onService} />}
+    {view === 'cards' && <section className="service-card-grid">{services.map((service) => <article className="panel service-card" key={service.id} onClick={() => onService(service)}><div className="service-card-top"><span className={cx('service-logo large', service.id)}>{service.id === 'flink' ? <Waves size={21} /> : service.id === 'rustfs' ? <Box size={21} /> : service.id === 'iceberg' ? <Layers3 size={21} /> : <Zap size={21} />}</span><StatePill status={service.status} /></div><span className="service-role">{service.role}</span><h2>{service.name}</h2><p>{service.description}</p><div className="service-version"><span>VERSION {service.version}</span><code>{service.endpoint}</code></div><div className="service-resource"><span><Cpu size={12} />CPU <b>{service.cpu}%</b></span><div><i style={{ width: `${service.cpu}%` }} /></div></div><div className="service-resource"><span><MemoryStick size={12} />MEMORY <b>{service.memory}%</b></span><div><i style={{ width: `${service.memory}%` }} /></div></div><div className="node-matrix"><div><span>分布式节点</span><strong>{service.healthyNodes} / {service.nodes}</strong></div><div>{Array.from({ length: service.nodes }, (_, index) => <span key={index} className={index < service.healthyNodes ? 'online' : 'offline'}><Server size={13} /><small>{index === 0 ? 'controller' : `worker-0${index}`}</small><i /></span>)}</div></div><button className="service-card-action">进入服务控制面<ArrowUpRight size={14} /></button></article>)}</section>}
     <section className="panel container-terminal"><div><TerminalSquare size={16} /><span>PODMAN RUNTIME</span><i />NATIVE CONTAINER FABRIC</div><code><span>$</span> podman ps --filter name=lakeview --format json</code><span><CheckCircle2 size={13} />健康检查由 Go 控制面每 10 秒执行</span></section>
   </div>;
 }
 
 interface ObservabilityPageProps {
   snapshot: Snapshot;
+  selectedPipelineId?: string;
+  onSelectPipeline: (id?: string) => void;
+  onShowPipeline: (id: string) => void;
   onGeneratorConfig: (config: GeneratorConfig) => Promise<void>;
   onGeneratorScenario: (scenario: Exclude<GeneratorScenario, 'custom'>) => Promise<void>;
   onGeneratorFault: (fault: GeneratorFault, active: boolean) => Promise<void>;
   onClearGeneratorFaults: () => Promise<void>;
 }
 
-export function ObservabilityPage({ snapshot, onGeneratorConfig, onGeneratorScenario, onGeneratorFault, onClearGeneratorFaults }: ObservabilityPageProps) {
+export function ObservabilityPage({ snapshot, selectedPipelineId, onSelectPipeline, onShowPipeline, onGeneratorConfig, onGeneratorScenario, onGeneratorFault, onClearGeneratorFaults }: ObservabilityPageProps) {
   const [range, setRange] = useState(60);
   const [level, setLevel] = useState('all');
   const [paused, setPaused] = useState(false);
@@ -123,14 +131,18 @@ export function ObservabilityPage({ snapshot, onGeneratorConfig, onGeneratorScen
     if (!paused) setVisibleEvents(snapshot.events);
   }, [paused, snapshot.events]);
 
-  const logs = visibleEvents.map((event) => ({ ...event, message: `${event.title} — ${event.detail}` }));
+  const contextPipeline = snapshot.pipelines.find((pipeline) => pipeline.id === selectedPipelineId);
+  const contextualEvents = contextPipeline ? getPipelineEvidence(visibleEvents, contextPipeline) : visibleEvents;
+  const logs = contextualEvents.map((event) => ({ ...event, message: `${event.title} — ${event.detail}` }));
+  const filteredLogs = logs.filter((log) => level === 'all' || log.level === level);
   return <div className="page">
     <WorkspaceHeading code="OBSERVABILITY HORIZON" title="运维观测" description="从一次业务写入到一次分析查询，追踪完整的数据生命轨迹">
       <div className="time-selector">{[30, 60, 90].map((item) => <button className={range === item ? 'active' : ''} aria-pressed={range === item} key={item} onClick={() => setRange(item)}>{item}S</button>)}</div><button className="secondary-action" onClick={() => setPaused(!paused)}>{paused ? <CirclePlay size={15} /> : <CirclePause size={15} />}{paused ? '继续日志' : '暂停日志'}</button>
     </WorkspaceHeading>
     <GeneratorControl config={snapshot.generator} pipelines={snapshot.pipelines} onConfig={onGeneratorConfig} onScenario={onGeneratorScenario} onFault={onGeneratorFault} onClearFaults={onClearGeneratorFaults} />
+    {contextPipeline && <section className="pipeline-context-banner" aria-label={`${contextPipeline.name} 事件上下文`}><span className="pipeline-context-icon"><GitBranch size={16} /></span><div><span>PIPELINE EVIDENCE / 链路证据</span><strong>{contextPipeline.name}</strong><small>{contextPipeline.source} → {contextPipeline.target} · 当前级别显示 {filteredLogs.length} 条 · 基于字段匹配，不代表因果 Trace</small></div><button className="secondary-action" onClick={() => onShowPipeline(contextPipeline.id)}>返回链路检查器<ArrowUpRight size={14} /></button><button className="pipeline-context-clear" onClick={() => onSelectPipeline(undefined)} aria-label="清除链路事件筛选"><X size={15} /></button></section>}
     <section className="observability-grid"><article className="panel observability-chart"><div className="panel-title"><div><span>END-TO-END PERFORMANCE</span><h2>全链路性能矩阵</h2></div><div className="chart-legend"><span><i />吞吐 evt/s</span><span><i />正常流量基线</span></div></div><div className="observability-value"><strong>{throughputMetric?.value}K</strong><span className={cx('metric-delta', throughputMetric?.trend)}>{throughputMetric?.delta}</span><small>采样窗口 {range}S · 2s 分辨率</small></div><AreaChart values={values} secondary={baseline} labels={trendLabels} unit="K evt/s" /><div className="performance-breakdown">{snapshot.observability.stages.map((stage) => <div key={stage.id}><span>{stage.name}</span><div><i style={{ width: `${stage.share}%` }} /></div><strong>{stage.latency.toFixed(1)} ms</strong></div>)}</div></article>
       <aside className="panel slo-panel"><div className="panel-title"><div><span>SLO GUARDIAN</span><h2>服务质量目标</h2></div><ShieldCheck size={18} /></div>{snapshot.observability.slos.map((slo) => <div className="slo-row" key={slo.id}><div><span>{slo.name}</span><strong>{slo.value.toFixed(3)}%</strong></div><div><i style={{ width: `${slo.value}%` }} /></div><small>目标 {slo.target.toFixed(2)}% · {slo.window}</small></div>)}<div className="error-budget"><Sparkles size={20} /><div><span>剩余错误预算</span><strong>{snapshot.observability.errorBudget.toFixed(1)}%</strong><small>{snapshot.observability.errorBudget <= 0 ? '已耗尽 · 建议停止加压' : snapshot.observability.errorBudget < 25 ? '预算紧张 · 建议清除故障' : '预算充足 · 当前场景可控'}</small></div></div></aside></section>
-    <section className="panel logs-panel"><div className="logs-toolbar"><div><TerminalSquare size={16} /><strong>实时日志流</strong><span className={cx('log-stream-state', paused && 'paused')}><i />{paused ? 'PAUSED' : 'TAILING'}</span></div><div className="filter-tabs">{['all', 'INFO', 'WARN', 'ERROR', 'DEBUG'].map((item) => <button key={item} className={level === item ? 'active' : ''} aria-pressed={level === item} onClick={() => setLevel(item)}>{item === 'all' ? '全部' : item}</button>)}</div><button className="filter-button" onClick={() => setLevel('all')}><X size={13} />清除筛选</button></div><div className="terminal-window"><div className="terminal-gutter">LV / STREAM<br />UTF-8<br />2s REFRESH</div><div className="terminal-lines">{logs.filter((log) => level === 'all' || log.level === level).map((log) => <div key={log.id}><time>{log.time}</time><span className={cx('log-level', log.level.toLowerCase())}>{log.level}</span><b>[{log.source}]</b><code>{log.message}</code></div>)}</div></div></section>
+    <section className="panel logs-panel"><div className="logs-toolbar"><div><TerminalSquare size={16} /><strong>实时日志流</strong><span className={cx('log-stream-state', paused && 'paused')}><i />{paused ? 'PAUSED' : 'TAILING'}</span></div><div className="filter-tabs">{['all', 'INFO', 'WARN', 'ERROR', 'DEBUG'].map((item) => <button key={item} className={level === item ? 'active' : ''} aria-pressed={level === item} onClick={() => setLevel(item)}>{item === 'all' ? '全部' : item}</button>)}</div><button className="filter-button" onClick={() => setLevel('all')}><X size={13} />清除筛选</button></div><div className="terminal-window"><div className="terminal-gutter">LV / STREAM<br />UTF-8<br />2s REFRESH</div><div className="terminal-lines">{filteredLogs.map((log) => <div key={log.id}><time>{log.time}</time><span className={cx('log-level', log.level.toLowerCase())}>{log.level}</span><b>[{log.source}]</b><code>{log.message}</code></div>)}</div></div></section>
   </div>;
 }

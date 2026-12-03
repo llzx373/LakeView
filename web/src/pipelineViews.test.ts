@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Pipeline } from './types';
-import { buildHealthMatrix, createPipelineGroup, filterAndSortPipelines, getTargetEngine, getVirtualRange, groupPipelines, healthCellKey, recommendPipelineView } from './pipelineViews.ts';
+import { buildHealthMatrix, createPipelineGroup, filterAndSortPipelines, getTargetEngine, getVirtualRange, groupPipelines, healthCellKey, reconcilePipelineSelection, recommendPipelineView } from './pipelineViews.ts';
 
 function makePipeline(id: string, overrides: Partial<Pipeline> = {}): Pipeline {
   return {
@@ -41,6 +41,15 @@ test('共享筛选同时作用于关键词、状态、来源和目标引擎', ()
   assert.deepEqual(filterAndSortPipelines(pipelines, { ...defaultFilters, query: 'ORDERS' }).map((pipeline) => pipeline.id), ['orders']);
   assert.deepEqual(filterAndSortPipelines(pipelines, { ...defaultFilters, sort: 'throughput' }).map((pipeline) => pipeline.id), ['events', 'orders', 'payment']);
   assert.equal(getTargetEngine(pipelines[2]), 'StarRocks');
+});
+
+test('局部血缘在筛选变化后始终保留有效选中链路', () => {
+  const pipelines = [makePipeline('orders'), makePipeline('events')];
+  assert.equal(reconcilePipelineSelection(pipelines, 'events', true), 'events');
+  assert.equal(reconcilePipelineSelection(pipelines, 'removed', true), 'orders');
+  assert.equal(reconcilePipelineSelection(pipelines, undefined, true), 'orders');
+  assert.equal(reconcilePipelineSelection([], undefined, true), undefined);
+  assert.equal(reconcilePipelineSelection(pipelines, undefined, false), undefined);
 });
 
 test('聚合连线只计算运行吞吐，保留异常优先级和完整链路成员', () => {

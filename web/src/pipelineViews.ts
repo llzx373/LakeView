@@ -82,6 +82,12 @@ export function filterAndSortPipelines(pipelines: Pipeline[], filters: PipelineF
     });
 }
 
+export function reconcilePipelineSelection(pipelines: Pipeline[], selected: string | undefined, selectionRequired: boolean) {
+  if (selected && pipelines.some((pipeline) => pipeline.id === selected)) return selected;
+  if (selected || selectionRequired) return pipelines[0]?.id;
+  return selected;
+}
+
 export function createPipelineGroup(id: string, label: string, pipelines: Pipeline[]): PipelineGroup {
   const running = pipelines.filter((pipeline) => pipeline.status === 'running');
   const status: PipelineStatus = pipelines.some((pipeline) => pipeline.status === 'failed')
