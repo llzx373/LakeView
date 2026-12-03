@@ -42,6 +42,10 @@ type State struct {
 	streaming        map[string]*StreamingCorrectness
 	replayRequests   []ReplayRequest
 	replayRequestSeq int
+	// queries 是步骤 09 的演示通用 SQL 查询历史（查询、IO、资源、阶段、算子树、
+	// 成本估算、指纹统计与排行榜）。查询明细与排行榜都通过独立 GET 返回，
+	// 不进入 2 秒一次的 SSE 快照；成本只给单查询粒度的估算，成本域属于步骤 14。
+	queries *queryIndex
 }
 
 func NewState() *State {
@@ -108,6 +112,9 @@ func NewState() *State {
 	// 因此必须在二者构造完成后初始化。
 	state.streaming = demoStreaming(now, state.lineage, state.runs)
 	state.replayRequests = []ReplayRequest{}
+	// 查询历史演示数据同样在血缘图之后构造：查询详情会用查询 ID 反查血缘 producerId，
+	// 形成从查询工作负载到资产 / 血缘页的跨页证据链。
+	state.queries = demoQueryIndex(now)
 	state.generator.Generate(&state.snapshot, now, state.manualStatuses)
 	return state
 }

@@ -1606,3 +1606,95 @@
   [data-theme='helios'] .streaming-chart-dot,
   [data-theme='helios'] .streaming-chart-axis { stroke: CanvasText; fill: Canvas; }
 }
+
+/* ============================================================
+   步骤 09 · helios 主题下的查询工作负载 / Query Profile
+   与 styles.css 的 query-* 区块一一对应，仅替换颜色与阴影。
+   ============================================================ */
+
+[data-theme='helios'] .query-workload-note { border-color: var(--content-border); background: var(--content-raised); color: var(--content-text); }
+[data-theme='helios'] .query-workload-note svg { color: var(--helios-accent-strong); }
+[data-theme='helios'] .query-filter-field select,
+[data-theme='helios'] .query-filter-field input { border-color: var(--content-border); background: var(--content-raised); color: var(--content-text); color-scheme: light; }
+[data-theme='helios'] .query-filter-field select:focus-visible,
+[data-theme='helios'] .query-filter-field input:focus-visible { outline-color: var(--helios-accent); }
+[data-theme='helios'] .query-status-toggle { border-color: var(--content-border); color: var(--content-muted); }
+[data-theme='helios'] .query-status-toggle.active { border-color: color-mix(in srgb, var(--helios-accent) 45%, transparent); background: var(--helios-accent-soft); color: var(--content-text); }
+[data-theme='helios'] .query-status-toggle:focus-visible { outline-color: var(--helios-accent); }
+[data-theme='helios'] .query-filter-issues { border-color: color-mix(in srgb, var(--helios-warning) 42%, transparent); background: color-mix(in srgb, var(--helios-warning) 8%, transparent); color: var(--content-text); }
+[data-theme='helios'] .query-filter-issues strong { color: var(--helios-warning); }
+[data-theme='helios'] .query-leaderboard-card { border-color: var(--content-border); background: var(--content-surface); }
+[data-theme='helios'] .query-leaderboard-item { border-color: var(--content-border); background: var(--content-raised); }
+[data-theme='helios'] .query-leaderboard-insufficient { border-color: color-mix(in srgb, var(--helios-warning) 50%, transparent); color: var(--helios-warning); }
+[data-theme='helios'] .query-leaderboard-failure { color: var(--helios-danger); }
+[data-theme='helios'] .query-id-link { color: var(--helios-accent-strong); }
+[data-theme='helios'] .query-id-link:focus-visible { outline-color: var(--helios-accent); }
+[data-theme='helios'] .query-pill.positive { color: #1e7a54; border-color: rgba(30, 122, 84, .35); }
+[data-theme='helios'] .query-pill.info { color: var(--helios-accent-strong); border-color: color-mix(in srgb, var(--helios-accent) 34%, transparent); }
+[data-theme='helios'] .query-pill.warning { color: var(--helios-warning); border-color: color-mix(in srgb, var(--helios-warning) 34%, transparent); }
+[data-theme='helios'] .query-pill.danger { color: var(--helios-danger); border-color: color-mix(in srgb, var(--helios-danger) 34%, transparent); }
+[data-theme='helios'] .query-pill.pending { color: var(--helios-accent-strong); border-color: color-mix(in srgb, var(--helios-accent) 26%, transparent); }
+[data-theme='helios'] .query-table { color: var(--content-text); }
+[data-theme='helios'] .query-table th,
+[data-theme='helios'] .query-table td { border-color: var(--content-border); }
+[data-theme='helios'] .query-table thead th { background: var(--content-raised); color: var(--content-muted); }
+[data-theme='helios'] .query-table tbody tr.selected th,
+[data-theme='helios'] .query-table tbody tr.selected td { background: var(--helios-accent-soft); }
+[data-theme='helios'] .query-table tbody tr.is-slowest th,
+[data-theme='helios'] .query-table tbody tr.is-slowest td { background: color-mix(in srgb, var(--helios-warning) 8%, transparent); }
+[data-theme='helios'] .query-sort-button.active { color: var(--helios-accent-strong); }
+[data-theme='helios'] .query-sort-button:focus-visible { outline-color: var(--helios-accent); }
+[data-theme='helios'] .query-detail-error { border-color: color-mix(in srgb, var(--helios-danger) 40%, transparent); background: color-mix(in srgb, var(--helios-danger) 6%, transparent); color: var(--content-text); }
+[data-theme='helios'] .query-detail-error strong { color: var(--helios-danger); }
+[data-theme='helios'] .query-sql { border-color: var(--content-border); background: var(--content-raised); color: var(--content-muted); }
+[data-theme='helios'] .query-section { border-color: var(--content-border); background: var(--content-surface); }
+[data-theme='helios'] .query-duration-segment.queue { background: var(--helios-accent); }
+[data-theme='helios'] .query-duration-segment.compile { background: var(--helios-warning); }
+[data-theme='helios'] .query-duration-segment.execution { background: #3a8f7a; }
+[data-theme='helios'] .query-profile-tree { border-color: var(--content-border); background: var(--content-raised); }
+[data-theme='helios'] .query-profile-tree ul { border-left-color: var(--content-border); }
+[data-theme='helios'] .query-profile-node.is-slowest > .query-profile-node-row .query-profile-node-name { color: var(--helios-warning); }
+[data-theme='helios'] .query-profile-node-flag { border-color: color-mix(in srgb, var(--helios-warning) 45%, transparent); color: var(--helios-warning); }
+[data-theme='helios'] .query-profile-bar { background: var(--content-border); }
+[data-theme='helios'] .query-profile-bar i { background: var(--helios-accent); }
+[data-theme='helios'] .query-profile-node.is-slowest > .query-profile-bar i { background: var(--helios-warning); }
+[data-theme='helios'] .query-fingerprint-change { border-color: var(--content-border); background: var(--content-raised); color: var(--content-text); }
+[data-theme='helios'] .query-fingerprint-change.danger strong { color: var(--helios-danger); }
+[data-theme='helios'] .query-fingerprint-change.warning strong { color: var(--helios-warning); }
+[data-theme='helios'] .query-fingerprint-change.positive strong { color: #1e7a54; }
+[data-theme='helios'] .query-fingerprint-degrade { border-color: color-mix(in srgb, var(--helios-danger) 40%, transparent); color: var(--helios-danger); }
+[data-theme='helios'] .query-fingerprint-chart { border-color: var(--content-border); background: var(--content-raised); }
+[data-theme='helios'] .query-chart-axis { stroke: var(--content-border); }
+[data-theme='helios'] .query-chart-line { stroke: var(--helios-accent); }
+[data-theme='helios'] .query-chart-dot { fill: var(--content-surface); stroke: var(--helios-accent); }
+[data-theme='helios'] .query-cost-badge { border-color: color-mix(in srgb, var(--helios-warning) 46%, transparent); background: color-mix(in srgb, var(--helios-warning) 8%, transparent); color: var(--helios-warning); }
+[data-theme='helios'] .query-cost-amount { color: var(--text); }
+[data-theme='helios'] .query-cost-delay { color: var(--content-muted); }
+[data-theme='helios'] .query-crossref-list li { border-color: var(--content-border); background: var(--content-raised); }
+[data-theme='helios'] .query-block-head > div:first-child > span { color: var(--content-muted); }
+[data-theme='helios'] .query-block-head p { color: var(--content-muted); }
+[data-theme='helios'] .query-block-note { color: var(--content-muted); }
+
+@media (forced-colors: active) {
+  [data-theme='helios'] .query-workload-summary,
+  [data-theme='helios'] .query-filters,
+  [data-theme='helios'] .query-leaderboards,
+  [data-theme='helios'] .query-list,
+  [data-theme='helios'] .query-detail,
+  [data-theme='helios'] .query-section,
+  [data-theme='helios'] .query-leaderboard-card,
+  [data-theme='helios'] .query-leaderboard-item,
+  [data-theme='helios'] .query-detail-facts > div,
+  [data-theme='helios'] .query-profile-tree,
+  [data-theme='helios'] .query-fingerprint-chart,
+  [data-theme='helios'] .query-crossref-list li,
+  [data-theme='helios'] .query-table-scroll { border-color: CanvasText; color: CanvasText; background: Canvas; }
+  [data-theme='helios'] .query-table thead th { background: Canvas; color: CanvasText; }
+  [data-theme='helios'] .query-chart-axis,
+  [data-theme='helios'] .query-chart-line,
+  [data-theme='helios'] .query-chart-dot { stroke: CanvasText; fill: Canvas; }
+  [data-theme='helios'] .query-duration-bar,
+  [data-theme='helios'] .query-duration-segment,
+  [data-theme='helios'] .query-profile-bar,
+  [data-theme='helios'] .query-profile-bar i { background: CanvasText; border-color: CanvasText; }
+}

@@ -1599,3 +1599,331 @@ export interface ReplayRequest {
   note: string;
   evidence: EvidenceMeta;
 }
+
+/* ---------------------------------------------------------------------------
+ * 通用 SQL 查询历史与查询工作负载（路线图 5.2.2），
+ * 与 internal/control/queries.go 严格镜像。
+ * 查询列表 / 详情 / 排行榜 / 过滤器都通过独立 GET 返回，不进入 2 秒 SSE 快照。
+ * 通用查询历史不是联邦 X-Ray：X-Ray 是单次 FDW 查询的阶段透视，
+ * 这里的 federation 只是「来源应用」的一个取值。
+ * 成本一律是单查询粒度的估算（estimate-not-bill），最长可能有 72 小时延迟。
+ * ------------------------------------------------------------------------- */
+
+export type QueryStatus = 'queued' | 'compiling' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'timed-out';
+export type QuerySourceApp = 'bi' | 'sql-editor' | 'api' | 'federation';
+export type QuerySort = 'recent' | 'duration-desc' | 'scanned-desc';
+export type QueryLeaderboardWindow = '1h' | '24h' | '7d';
+export type QueryCostBasis = 'scanned-bytes' | 'runtime';
+export type QueryStageType = 'scan' | 'filter' | 'shuffle' | 'join' | 'aggregate' | 'window' | 'sort' | 'limit' | 'exchange' | 'write';
+
+export interface QueryRun {
+  queryId: string;
+  sqlText: string;
+  fingerprint: string;
+  status: QueryStatus;
+  submittedBy: string;
+  role: string;
+  sourceApp: QuerySourceApp;
+  sourceAppName: string;
+  database: string;
+  schema: string;
+  warehouse: string;
+  computeUnit: string;
+  queuedAt?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  queueMs: number;
+  compileMs: number;
+  executionMs: number;
+  durationMs: number;
+  returnedRows: number;
+  retryCount: number;
+  errorCode?: string;
+  errorMessage?: string;
+  cancelReason?: string;
+  timeoutReason?: string;
+  scannedBytes: number;
+  scannedTables: string[];
+  evidence: EvidenceMeta;
+}
+
+export interface QueryRunSummary {
+  queryId: string;
+  fingerprint: string;
+  status: QueryStatus;
+  submittedBy: string;
+  role: string;
+  sourceApp: QuerySourceApp;
+  sourceAppName: string;
+  database: string;
+  warehouse: string;
+  queuedAt?: string | null;
+  startedAt?: string | null;
+  durationMs: number;
+  scannedBytes: number;
+  returnedRows: number;
+  retryCount: number;
+  scannedTables: string[];
+  failureNote: string;
+}
+
+export interface QueryScannedTable {
+  tableName: string;
+  assetId?: string;
+  scannedPartitions: number;
+  totalPartitions: number;
+  scannedFiles: number;
+  totalFiles: number;
+  scannedBytes: number;
+}
+
+export interface QueryIO {
+  scannedTables: QueryScannedTable[];
+  scannedPartitions: number;
+  totalPartitions: number;
+  scannedFiles: number;
+  totalFiles: number;
+  scannedBytes: number;
+  returnedBytes: number;
+  partitionPruningRate: number;
+  filePruningRate: number;
+  cacheHitRate: number;
+  materializedViewHitRate: number;
+  materializedViews: string[];
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface QueryResources {
+  shuffleBytes: number;
+  spillBytes: number;
+  networkBytes: number;
+  peakMemoryMiB: number;
+  cpuTimeMs: number;
+  concurrency: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface QueryStage {
+  stageId: string;
+  name: string;
+  type: QueryStageType;
+  durationMs: number;
+  rows: number;
+  bytes: number;
+  slowest: boolean;
+  note?: string;
+}
+
+/** 算子耗时是自耗时（不含子节点），所以最耗时节点可能位于深层而不是根节点。 */
+export interface QueryOperatorProfile {
+  nodeId: string;
+  name: string;
+  type: QueryStageType;
+  durationMs: number;
+  rows: number;
+  outputBytes: number;
+  slowest: boolean;
+  children: QueryOperatorProfile[];
+}
+
+export interface QueryOperatorTree {
+  roots: QueryOperatorProfile[];
+  slowestNodeId?: string;
+  slowestNodeName?: string;
+  slowestNodeDurationMs: number;
+  slowestNodeDepth: number;
+  totalSelfDurationMs: number;
+  maxDepth: number;
+  nodeCount: number;
+  degraded: boolean;
+  note: string;
+  evidence?: EvidenceMeta;
+}
+
+export interface QueryCostEstimate {
+  available: boolean;
+  currency: string;
+  estimatedCost: number;
+  basis: QueryCostBasis;
+  basisLabel: string;
+  unitPrice: number;
+  unit: string;
+  quantity: number;
+  quantityUnit: string;
+  isEstimate: boolean;
+  /** 固定为 estimate-not-bill：估算不是账单。 */
+  billingStatus: string;
+  billingNote: string;
+  dataDelayHours: number;
+  delayNote: string;
+  costDomainNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface QueryFingerprintPoint {
+  queryId: string;
+  status: QueryStatus;
+  startedAt?: string | null;
+  durationMs: number;
+  scannedBytes: number;
+}
+
+export interface QueryFingerprintComparison {
+  available: boolean;
+  changeRate: number;
+  currentWindowLabel: string;
+  previousWindowLabel: string;
+  currentSampleCount: number;
+  previousSampleCount: number;
+  currentAverageMs: number;
+  previousAverageMs: number;
+  note: string;
+}
+
+export interface QueryFingerprintStats {
+  fingerprint: string;
+  normalizedSql: string;
+  executionCount: number;
+  completedCount: number;
+  averageDurationMs: number;
+  maxDurationMs: number;
+  latestDurationMs: number;
+  latestQueryId?: string;
+  latestStartedAt?: string | null;
+  trendWindow: string;
+  sampleIntervalSeconds: number;
+  trend: QueryFingerprintPoint[];
+  comparison: QueryFingerprintComparison;
+  degraded: boolean;
+  degradeNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** rank 为 0 表示样本不足、没有确定性排名。 */
+export interface QueryLeaderboardEntry {
+  rank: number;
+  queryId: string;
+  status: QueryStatus;
+  submittedBy: string;
+  role: string;
+  warehouse: string;
+  database: string;
+  sourceApp: QuerySourceApp;
+  startedAt?: string | null;
+  durationMs: number;
+  scannedBytes: number;
+  returnedRows: number;
+  failureNote?: string;
+}
+
+export interface QueryLeaderboardList {
+  kind: 'slow' | 'failed' | 'high-scan';
+  title: string;
+  window: QueryLeaderboardWindow;
+  windowLabel: string;
+  sampleSize: number;
+  minimumSample: number;
+  sortBasis: string;
+  insufficientSample: boolean;
+  reason?: string;
+  items: QueryLeaderboardEntry[];
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface QueryLeaderboard {
+  window: QueryLeaderboardWindow;
+  windowLabel: string;
+  minimumSample: number;
+  slow: QueryLeaderboardList;
+  failed: QueryLeaderboardList;
+  highScan: QueryLeaderboardList;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface QueryFilterOption {
+  value: string;
+  label: string;
+  count: number;
+}
+
+export interface QueryFilterTimeRange {
+  earliest?: string | null;
+  latest?: string | null;
+  note: string;
+}
+
+export interface QueryFilterOptions {
+  users: QueryFilterOption[];
+  roles: QueryFilterOption[];
+  warehouses: QueryFilterOption[];
+  databases: QueryFilterOption[];
+  statuses: QueryFilterOption[];
+  timeRange: QueryFilterTimeRange;
+  totalQueries: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface QueryErrorEntry {
+  code: string;
+  message: string;
+  category: string;
+  stageId?: string;
+  retryable: boolean;
+  occurredAt?: string | null;
+  evidence: EvidenceMeta;
+}
+
+export interface QueryRetry {
+  attempt: number;
+  status: QueryStatus;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  durationMs: number;
+  reason?: string;
+  errorCode?: string;
+  errorMessage?: string;
+  evidence: EvidenceMeta;
+}
+
+export interface QueryRelatedAsset {
+  assetId: string;
+  name: string;
+  namespace: string;
+  role: string;
+  scannedBytes: number;
+  scannedPartitions: number;
+}
+
+/** 查询 ID 在步骤 05 血缘中作为 producerId 出现时的跨页证据链。 */
+export interface QueryLineageLink {
+  producerId: string;
+  producerKind: LineageProducer;
+  fromNodeId: string;
+  toNodeId: string;
+  fromName: string;
+  toName: string;
+  evidence: EvidenceMeta;
+}
+
+export interface QueryRunDetail {
+  query: QueryRun;
+  io: QueryIO;
+  resources: QueryResources;
+  stages: QueryStage[];
+  operatorTree: QueryOperatorTree;
+  cost: QueryCostEstimate;
+  fingerprint: QueryFingerprintStats;
+  errors: QueryErrorEntry[];
+  retries: QueryRetry[];
+  relatedAssets: QueryRelatedAsset[];
+  lineageLinks: QueryLineageLink[];
+  note: string;
+  evidence: EvidenceMeta;
+}

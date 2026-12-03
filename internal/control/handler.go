@@ -44,6 +44,10 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/pipelines/{id}/streaming/replay", handler.pipelineReplayImpact)
 	handler.mux.HandleFunc("POST /api/v1/pipelines/{id}/streaming/replay-requests", handler.createReplayRequest)
 	handler.mux.HandleFunc("GET /api/v1/runs/{runId}", handler.pipelineRunDetail)
+	handler.mux.HandleFunc("GET /api/v1/queries", handler.queryRuns)
+	handler.mux.HandleFunc("GET /api/v1/queries/leaderboard", handler.queryLeaderboard)
+	handler.mux.HandleFunc("GET /api/v1/queries/filters", handler.queryFilters)
+	handler.mux.HandleFunc("GET /api/v1/queries/{id}", handler.queryRunDetail)
 	handler.mux.HandleFunc("GET /api/v1/generator", handler.generatorConfig)
 	handler.mux.HandleFunc("PUT /api/v1/generator", handler.updateGenerator)
 	handler.mux.HandleFunc("PUT /api/v1/generator/scenario", handler.updateScenario)
@@ -525,6 +529,67 @@ func (h *Handler) createReplayRequest(writer http.ResponseWriter, request *http.
 	record := NewRecord(&replayRequest, replayRequest.Evidence)
 	writer.Header().Set("X-LakeView-Execution", "not-executed")
 	writeJSON(writer, http.StatusCreated, record)
+}
+
+// queryRuns 返回通用 SQL 查询历史列表 Collection[QueryRunSummary]。
+// limit / status / user / role / warehouse / database / from / to / sort 非法返回 400 与可读原因；
+// 查询历史属于按需明细，不进入 2 秒一次 SSE 快照。
+func (h *Handler) queryRuns(writer http.ResponseWriter, request *http.Request) {
+	query := request.URL.Query()
+	parsed, err := ParseQueriesQuery(
+		query.Get("limit"), query.Get("status"),
+		query.Get("user"), query.Get("role"), query.Get("warehouse"), query.Get("database"),
+		query.Get("from"), query.Get("to"), query.Get("sort"),
+	)
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, h.state.QueryRuns(parsed))
+}
+
+// queryRunDetail 返回单条查询的完整明细 Record[QueryRunDetail]。
+// 包含 IO、资源、阶段、算子级 Query Profile、成本估算、指纹历史、错误与重试，
+// 并附带当前演示目录资产与步骤 05 血缘 producerId 的跨页引用。
+func (h *Handler) queryRunDetail(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	detail, err := h.state.QueryRunDetail(id)
+	if err != nil {
+		if errors.Is(err, ErrQueryUnknown) {
+			missing, missingErr := NewMissingRecord[QueryRunDetail](
+				DataStateNotConnected,
+				fmt.Sprintf("当前查询演示数据中不存在 queryId 为 %q 的查询", id),
+				demoQueriesEvidence("查询详情查找 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, NewRecord(&detail, detail.Evidence))
+}
+
+// queryLeaderboard 返回慢查询、失败查询与高扫描查询排行榜 Record[QueryLeaderboard]。
+// window 只接受 1h / 24h / 7d，非法返回 400；样本不足的榜单在载荷里显式标注，不伪造排名。
+func (h *Handler) queryLeaderboard(writer http.ResponseWriter, request *http.Request) {
+	window, err := ParseQueryLeaderboardWindow(request.URL.Query().Get("window"))
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	board := h.state.QueryLeaderboard(window)
+	writeJSON(writer, http.StatusOK, NewRecord(&board, board.Evidence))
+}
+
+// queryFilters 返回由演示查询数据真实聚合出的过滤器选项 Record[QueryFilterOptions]。
+func (h *Handler) queryFilters(writer http.ResponseWriter, request *http.Request) {
+	options := h.state.QueryFilterOptions()
+	writeJSON(writer, http.StatusOK, NewRecord(&options, options.Evidence))
 }
 
 func (h *Handler) generatorConfig(writer http.ResponseWriter, request *http.Request) {

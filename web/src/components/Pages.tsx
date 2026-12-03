@@ -7,6 +7,7 @@ import RuntimeInventory from './RuntimeInventory';
 import PipelineExplorer from './PipelineExplorer';
 import PipelineRuns from './runs/PipelineRuns';
 import StreamingCorrectness from './streaming/StreamingCorrectness';
+import QueryWorkload from './queries/QueryWorkload';
 import { AssetWorkspace } from './asset/AssetWorkspace';
 import { TabPanel, Tabs } from './Tabs';
 import { cx, formatNumber } from '../utils';
@@ -14,6 +15,7 @@ import { getRuntimeClusters } from '../resources';
 import { resolveAssetSelection, summarizeFormatCoverage } from '../assetViews';
 import { getPipelineEvidence } from '../pipelineEvidence';
 import { buildPipelineTabs, resolvePipelineTab } from '../pipelineTabs';
+import { buildObservabilityTabs, resolveObservabilityTab, resolveObservabilityTabFromSearch, withObservabilityTabInUrl } from '../observabilityTabs';
 import { describeQualitySummary, summarizeAssetQuality } from '../qualityScore';
 import { useTheme } from '../theme/ThemeProvider';
 import { DataStatePanel, CapacitySplit, EvidenceBadge, EvidenceDetail, formatCapacityFigure } from './Evidence';
@@ -201,6 +203,25 @@ export function ObservabilityPage({ snapshot, selectedPipelineId, onSelectPipeli
   const [level, setLevel] = useState('all');
   const [paused, setPaused] = useState(false);
   const [visibleEvents, setVisibleEvents] = useState(snapshot.events);
+  // 运维观测页签：实时观测保留原有内容；查询工作负载是步骤 09 新增的查询域证据。
+  // 页签选择通过 ?qtab= 恢复；URL 已带 queries/query 参数时也会回到查询工作负载（见 observabilityTabs.ts）。
+  const [activeTab, setActiveTab] = useState<string>(() => (typeof window === 'undefined' ? 'realtime' : resolveObservabilityTabFromSearch(window.location.search)));
+  const [queriesHint, setQueriesHint] = useState<string | undefined>(undefined);
+  const observabilityTabs = useMemo(() => buildObservabilityTabs({ queriesHint }), [queriesHint]);
+  const resolvedTab = resolveObservabilityTab(activeTab, observabilityTabs);
+  const changeTab = useCallback((id: string) => {
+    setActiveTab(id);
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({ ...window.history.state, qtab: id }, '', withObservabilityTabInUrl(id, window.location.href));
+    }
+  }, []);
+  const handleQueriesHint = useCallback((hint?: string) => setQueriesHint(hint), []);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handler = () => setActiveTab(resolveObservabilityTabFromSearch(window.location.search));
+    window.addEventListener('popstate', handler);
+    return () => window.removeEventListener('popstate', handler);
+  }, []);
   const sampleCount = Math.min(snapshot.throughputSeries.length, Math.ceil(range / 2) + 1);
   const values = snapshot.throughputSeries.slice(-sampleCount);
   const baseline = snapshot.throughputBaseline.slice(-sampleCount);
@@ -225,10 +246,16 @@ export function ObservabilityPage({ snapshot, selectedPipelineId, onSelectPipeli
     <WorkspaceHeading code="OBSERVABILITY HORIZON" title="运维观测" description="从一次业务写入到一次分析查询，追踪完整的数据生命轨迹">
       <div className="time-selector">{[30, 60, 90].map((item) => <button className={range === item ? 'active' : ''} aria-pressed={range === item} key={item} onClick={() => setRange(item)}>{item}S</button>)}</div><button className="secondary-action" onClick={() => setPaused(!paused)}>{paused ? <CirclePlay size={15} /> : <CirclePause size={15} />}{paused ? '继续日志' : '暂停日志'}</button>
     </WorkspaceHeading>
-    <GeneratorControl config={snapshot.generator} pipelines={snapshot.pipelines} onConfig={onGeneratorConfig} onScenario={onGeneratorScenario} onFault={onGeneratorFault} onClearFaults={onClearGeneratorFaults} />
-    {contextPipeline && <section className="pipeline-context-banner" aria-label={`${contextPipeline.name} 事件上下文`}><span className="pipeline-context-icon"><GitBranch size={16} /></span><div><span>PIPELINE EVIDENCE / 链路证据</span><strong>{contextPipeline.name}</strong><small>{contextPipeline.source} → {contextPipeline.target} · 当前级别显示 {filteredLogs.length} 条 · 基于字段匹配，不代表因果 Trace</small></div><button className="secondary-action" onClick={() => onShowPipeline(contextPipeline.id)}>返回链路检查器<ArrowUpRight size={14} /></button><button className="pipeline-context-clear" onClick={() => onSelectPipeline(undefined)} aria-label="清除链路事件筛选"><X size={15} /></button></section>}
-    <section className="observability-grid"><article className="panel observability-chart"><div className="panel-title"><div><span>END-TO-END PERFORMANCE</span><h2>全链路性能矩阵</h2></div><div className="chart-legend"><span><i />吞吐 evt/s</span><span><i />正常流量基线</span></div></div><div className="observability-value"><strong>{throughputMetric?.value}K</strong><span className={cx('metric-delta', throughputMetric?.trend)}>{throughputMetric?.delta}</span><small>采样窗口 {range}S · 2s 分辨率</small></div><AreaChart values={values} secondary={baseline} labels={trendLabels} unit="K evt/s" /><div className="performance-breakdown">{snapshot.observability.stages.map((stage) => <div key={stage.id}><span>{stage.name}</span><div><i style={{ width: `${stage.share}%` }} /></div><strong>{stage.latency.toFixed(1)} ms</strong></div>)}</div></article>
+    <Tabs items={observabilityTabs} activeId={resolvedTab} onChange={changeTab} label="运维观测页签" idBase="observability" className="observability-page-tabs" />
+    <TabPanel idBase="observability" id="realtime" active={resolvedTab === 'realtime'} className="observability-tab-panel">
+      <GeneratorControl config={snapshot.generator} pipelines={snapshot.pipelines} onConfig={onGeneratorConfig} onScenario={onGeneratorScenario} onFault={onGeneratorFault} onClearFaults={onClearGeneratorFaults} />
+      {contextPipeline && <section className="pipeline-context-banner" aria-label={`${contextPipeline.name} 事件上下文`}><span className="pipeline-context-icon"><GitBranch size={16} /></span><div><span>PIPELINE EVIDENCE / 链路证据</span><strong>{contextPipeline.name}</strong><small>{contextPipeline.source} → {contextPipeline.target} · 当前级别显示 {filteredLogs.length} 条 · 基于字段匹配，不代表因果 Trace</small></div><button className="secondary-action" onClick={() => onShowPipeline(contextPipeline.id)}>返回链路检查器<ArrowUpRight size={14} /></button><button className="pipeline-context-clear" onClick={() => onSelectPipeline(undefined)} aria-label="清除链路事件筛选"><X size={15} /></button></section>}
+      <section className="observability-grid"><article className="panel observability-chart"><div className="panel-title"><div><span>END-TO-END PERFORMANCE</span><h2>全链路性能矩阵</h2></div><div className="chart-legend"><span><i />吞吐 evt/s</span><span><i />正常流量基线</span></div></div><div className="observability-value"><strong>{throughputMetric?.value}K</strong><span className={cx('metric-delta', throughputMetric?.trend)}>{throughputMetric?.delta}</span><small>采样窗口 {range}S · 2s 分辨率</small></div><AreaChart values={values} secondary={baseline} labels={trendLabels} unit="K evt/s" /><div className="performance-breakdown">{snapshot.observability.stages.map((stage) => <div key={stage.id}><span>{stage.name}</span><div><i style={{ width: `${stage.share}%` }} /></div><strong>{stage.latency.toFixed(1)} ms</strong></div>)}</div></article>
       <aside className="panel slo-panel"><div className="panel-title"><div><span>SLO GUARDIAN</span><h2>服务质量目标</h2></div><ShieldCheck size={18} /></div>{snapshot.observability.slos.map((slo) => <div className="slo-row" key={slo.id}><div><span>{slo.name}</span><strong>{slo.value.toFixed(3)}%</strong></div><div><i style={{ width: `${slo.value}%` }} /></div><small>目标 {slo.target.toFixed(2)}% · {slo.window}</small></div>)}<div className="error-budget"><Sparkles size={20} /><div><span>剩余错误预算</span><strong>{snapshot.observability.errorBudget.toFixed(1)}%</strong><small>{snapshot.observability.errorBudget <= 0 ? '已耗尽 · 建议停止加压' : snapshot.observability.errorBudget < 25 ? '预算紧张 · 建议清除故障' : '预算充足 · 当前场景可控'}</small></div></div></aside></section>
-    <section className="panel logs-panel"><div className="logs-toolbar"><div><TerminalSquare size={16} /><strong>实时日志流</strong><span className={cx('log-stream-state', paused && 'paused')}><i />{paused ? 'PAUSED' : 'TAILING'}</span></div><div className="filter-tabs">{['all', 'INFO', 'WARN', 'ERROR', 'DEBUG'].map((item) => <button key={item} className={level === item ? 'active' : ''} aria-pressed={level === item} onClick={() => setLevel(item)}>{item === 'all' ? '全部' : item}</button>)}</div><button className="filter-button" onClick={() => setLevel('all')}><X size={13} />清除筛选</button></div><div className="terminal-window"><div className="terminal-gutter">LV / STREAM<br />UTF-8<br />2s REFRESH</div><div className="terminal-lines">{filteredLogs.map((log) => <div key={log.id}><time>{log.time}</time><span className={cx('log-level', log.level.toLowerCase())}>{log.level}</span><b>[{log.source}]</b><code>{log.message}</code></div>)}</div></div></section>
+      <section className="panel logs-panel"><div className="logs-toolbar"><div><TerminalSquare size={16} /><strong>实时日志流</strong><span className={cx('log-stream-state', paused && 'paused')}><i />{paused ? 'PAUSED' : 'TAILING'}</span></div><div className="filter-tabs">{['all', 'INFO', 'WARN', 'ERROR', 'DEBUG'].map((item) => <button key={item} className={level === item ? 'active' : ''} aria-pressed={level === item} onClick={() => setLevel(item)}>{item === 'all' ? '全部' : item}</button>)}</div><button className="filter-button" onClick={() => setLevel('all')}><X size={13} />清除筛选</button></div><div className="terminal-window"><div className="terminal-gutter">LV / STREAM<br />UTF-8<br />2s REFRESH</div><div className="terminal-lines">{filteredLogs.map((log) => <div key={log.id}><time>{log.time}</time><span className={cx('log-level', log.level.toLowerCase())}>{log.level}</span><b>[{log.source}]</b><code>{log.message}</code></div>)}</div></div></section>
+    </TabPanel>
+    <TabPanel idBase="observability" id="queries" active={resolvedTab === 'queries'} className="observability-tab-panel">
+      <QueryWorkload onHint={handleQueriesHint} />
+    </TabPanel>
   </div>;
 }
