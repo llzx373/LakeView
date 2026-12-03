@@ -48,6 +48,10 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/queries/leaderboard", handler.queryLeaderboard)
 	handler.mux.HandleFunc("GET /api/v1/queries/filters", handler.queryFilters)
 	handler.mux.HandleFunc("GET /api/v1/queries/{id}", handler.queryRunDetail)
+	// 步骤 10：长期历史与跨组件关联链。三者都是按需 GET，不进入 2 秒 SSE 快照。
+	handler.mux.HandleFunc("GET /api/v1/history", handler.historySeries)
+	handler.mux.HandleFunc("GET /api/v1/history/metrics", handler.historyMetrics)
+	handler.mux.HandleFunc("GET /api/v1/history/correlation", handler.historyCorrelation)
 	handler.mux.HandleFunc("GET /api/v1/generator", handler.generatorConfig)
 	handler.mux.HandleFunc("PUT /api/v1/generator", handler.updateGenerator)
 	handler.mux.HandleFunc("PUT /api/v1/generator/scenario", handler.updateScenario)
@@ -590,6 +594,103 @@ func (h *Handler) queryLeaderboard(writer http.ResponseWriter, request *http.Req
 func (h *Handler) queryFilters(writer http.ResponseWriter, request *http.Request) {
 	options := h.state.QueryFilterOptions()
 	writeJSON(writer, http.StatusOK, NewRecord(&options, options.Evidence))
+}
+
+// historySeries 返回单个指标 + 粒度的长期历史 Record[HistorySeries]。
+// 未知 metric / 粒度、from 晚于 to、超出保留期返回 400 与可读原因；
+// 窗口尚未积累历史返回 200 + state=not-collected，同时保留保留期、采样与降采样披露。
+func (h *Handler) historySeries(writer http.ResponseWriter, request *http.Request) {
+	query := request.URL.Query()
+	parsed, err := ParseHistoryRequest(query.Get("metric"), query.Get("granularity"), query.Get("from"), query.Get("to"), time.Now())
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	store := h.state.HistoryStore()
+	if store == nil {
+		record, missingErr := NewMissingRecord[HistorySeries](
+			DataStateNotConnected,
+			"长期历史存储尚未初始化：控制面没有挂载历史记录器，因此无法读取或积累分钟/小时/天级历史",
+			historyUnavailableEvidence(),
+		)
+		if missingErr != nil {
+			writeError(writer, http.StatusInternalServerError, missingErr.Error())
+			return
+		}
+		writeJSON(writer, http.StatusOK, record)
+		return
+	}
+	record, err := store.Query(parsed, time.Now())
+	if err != nil {
+		if isHistoryQueryError(err) {
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, record)
+}
+
+// historyMetrics 返回可查询指标目录 Collection[HistoryMetricInfo]：
+// 每个指标的粒度、保留期、采样间隔、降采样规则与已积累历史范围。
+func (h *Handler) historyMetrics(writer http.ResponseWriter, request *http.Request) {
+	store := h.state.HistoryStore()
+	if store == nil {
+		collection, err := NewMissingCollection[HistoryMetricInfo](
+			DataStateNotConnected,
+			"长期历史存储尚未初始化：控制面没有挂载历史记录器",
+			historyUnavailableEvidence(),
+		)
+		if err != nil {
+			writeError(writer, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(writer, http.StatusOK, collection)
+		return
+	}
+	writeJSON(writer, http.StatusOK, store.MetricInfo(time.Now()))
+}
+
+// historyCorrelation 返回跨组件关联链 Record[CorrelationChain]。
+// 至少需要一个标识（runId / queryId / snapshotId / assetId / pipelineId）；
+// 返回对象的 traceState 恒为 field-match：这是字段匹配关联，不是分布式 Trace。
+func (h *Handler) historyCorrelation(writer http.ResponseWriter, request *http.Request) {
+	query := request.URL.Query()
+	parsed, err := ParseCorrelationQuery(
+		query.Get("runId"), query.Get("queryId"), query.Get("snapshotId"), query.Get("assetId"), query.Get("pipelineId"),
+	)
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	record, err := h.state.CorrelationChain(parsed)
+	if err != nil {
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if record.State != DataStateCollected {
+		writeJSON(writer, http.StatusNotFound, record)
+		return
+	}
+	writeJSON(writer, http.StatusOK, record)
+}
+
+// isHistoryQueryError 判断是否为可由调用方修正的参数错误（HTTP 400）。
+func isHistoryQueryError(err error) bool {
+	return errors.Is(err, ErrHistoryMetricUnknown) ||
+		errors.Is(err, ErrHistoryGranularityInvalid) ||
+		errors.Is(err, ErrHistoryRangeInvalid) ||
+		errors.Is(err, ErrHistoryRangeExpired)
+}
+
+// historyUnavailableEvidence 说明历史存储未挂载时的证据口径。
+func historyUnavailableEvidence() EvidenceMeta {
+	return ConfigurationEvidence(
+		"control/history.go 长期历史存储",
+		"历史记录器未挂载 · 未采集任何分钟/小时/天级历史",
+		WithRetention("未启用"),
+	)
 }
 
 func (h *Handler) generatorConfig(writer http.ResponseWriter, request *http.Request) {

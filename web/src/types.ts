@@ -1927,3 +1927,225 @@ export interface QueryRunDetail {
   note: string;
   evidence: EvidenceMeta;
 }
+
+// =============================================================================
+// 步骤 10 · 长期历史、降采样、保留期、数据缺口与跨组件因果证据
+// 与 internal/control/history.go 的 JSON 结构严格镜像。
+// =============================================================================
+
+export type HistoryGranularity = 'minute' | 'hour' | 'day';
+
+/** 时间戳来源：本地时钟 / 生成器时间 / 演示种子。 */
+export type HistoryTimestampSource = 'local-clock' | 'generator-time' | 'demo-seed';
+
+/**
+ * 一个历史数据点。缺口点没有 value（gap=true），前端必须据此断开曲线，
+ * 不得插值或补 0。
+ */
+export interface HistoryPoint {
+  timestamp: string;
+  value?: number | null;
+  samples: number;
+  expectedSamples: number;
+  coverage?: number | null;
+  minValue?: number | null;
+  maxValue?: number | null;
+  gap: boolean;
+  gapReason?: string;
+  origin: EvidenceOrigin;
+}
+
+export interface HistoryGap {
+  from: string;
+  to: string;
+  reason: string;
+  missingBuckets: number;
+  origin: EvidenceOrigin;
+}
+
+export interface HistoryRangeInfo {
+  from?: string | null;
+  to?: string | null;
+  points: number;
+  gaps: number;
+  buckets: number;
+  origin: EvidenceOrigin;
+  demoPoints: number;
+}
+
+export interface HistoryRetentionInfo {
+  granularity: HistoryGranularity;
+  label: string;
+  hours: number;
+  note: string;
+}
+
+export interface HistorySamplingInfo {
+  rawIntervalSeconds: number;
+  recorderIntervalSeconds: number;
+  bucketSeconds: number;
+  expectedSamplesPerBucket: number;
+}
+
+export interface HistoryDownsampleRule {
+  input: string;
+  output: string;
+  value: string;
+  minMax: string;
+  samples: string;
+  gapPolicy: string;
+  idempotent: string;
+  summary: string;
+}
+
+export type HistoryComparisonState = 'sufficient' | 'insufficient-samples' | 'not-collected' | 'zero-baseline';
+
+export interface HistoryComparisonWindow {
+  from: string;
+  to: string;
+  points: number;
+  samples: number;
+  gaps: number;
+  mean?: number | null;
+  min?: number | null;
+  max?: number | null;
+  coverage?: number | null;
+}
+
+export interface HistoryChange {
+  absolute: number;
+  percent?: number | null;
+  direction: 'up' | 'down' | 'flat';
+}
+
+export interface HistoryComparisonEntry {
+  kind: string;
+  label: string;
+  state: HistoryComparisonState;
+  reason?: string;
+  current: HistoryComparisonWindow;
+  baseline: HistoryComparisonWindow;
+  change?: HistoryChange | null;
+}
+
+export interface HistoryComparison {
+  granularity: HistoryGranularity;
+  minimumSamples: number;
+  comparisons: HistoryComparisonEntry[];
+  note: string;
+}
+
+export interface HistorySeriesStats {
+  points: number;
+  gapMarkers: number;
+  samples: number;
+  expectedSamples: number;
+  coverage?: number | null;
+  demoPoints: number;
+  livePoints: number;
+  firstPoint?: string | null;
+  lastPoint?: string | null;
+}
+
+export interface HistoryRequestedRange {
+  from: string;
+  to: string;
+  requestedTo: string;
+  defaulted: boolean;
+  clamped: boolean;
+  note?: string;
+}
+
+export interface HistorySeries {
+  metric: string;
+  metricLabel: string;
+  granularity: HistoryGranularity;
+  unit: string;
+  points: HistoryPoint[];
+  gaps: HistoryGap[];
+  range: HistoryRequestedRange;
+  available: HistoryRangeInfo;
+  retention: HistoryRetentionInfo;
+  sampling: HistorySamplingInfo;
+  downsample: HistoryDownsampleRule;
+  comparison: HistoryComparison;
+  timestampSource: HistoryTimestampSource;
+  timestampSourceLabel: string;
+  stats: HistorySeriesStats;
+  demoSeed: boolean;
+  evidence: EvidenceMeta;
+}
+
+export interface HistoryMetricInfo {
+  id: string;
+  label: string;
+  unit: string;
+  description: string;
+  granularities: HistoryGranularity[];
+  retention: Record<HistoryGranularity, HistoryRetentionInfo>;
+  sampling: Record<HistoryGranularity, HistorySamplingInfo>;
+  downsample: Record<HistoryGranularity, HistoryDownsampleRule>;
+  available: Record<HistoryGranularity, HistoryRangeInfo>;
+  evidence: EvidenceMeta;
+}
+
+export type CorrelationNodeKind = 'run' | 'query' | 'lineage-edge' | 'asset-snapshot' | 'pipeline';
+
+export interface CorrelationNode {
+  id: string;
+  kind: CorrelationNodeKind;
+  at?: string | null;
+  title: string;
+  detail: string;
+  matchField: string;
+  runId?: string;
+  queryId?: string;
+  snapshotId?: string;
+  pipelineId?: string;
+  assetId?: string;
+  state?: string;
+  evidence: EvidenceMeta;
+}
+
+export interface CorrelationLink {
+  from: string;
+  to: string;
+  matchField: string;
+  detail: string;
+}
+
+export interface CorrelationIdentifier {
+  kind: string;
+  value: string;
+  resolved: boolean;
+  matches: number;
+  note?: string;
+}
+
+export interface CorrelationCoverage {
+  runs: number;
+  queries: number;
+  lineageEdges: number;
+  assetSnapshots: number;
+  pipelines: number;
+}
+
+/**
+ * 跨组件关联链。traceState 恒为 field-match：这是字段匹配关联，
+ * 不是分布式 Trace；载荷中不存在 traceId。
+ */
+export interface CorrelationChain {
+  query: Record<string, string | undefined>;
+  traceState: 'field-match';
+  traceStateLabel: string;
+  traceExplanation: string;
+  distributedTrace: boolean;
+  identifiers: CorrelationIdentifier[];
+  nodes: CorrelationNode[];
+  links: CorrelationLink[];
+  coverage: CorrelationCoverage;
+  truncated: boolean;
+  truncatedReason?: string;
+  missing: string[];
+  evidence: EvidenceMeta;
+}

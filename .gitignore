@@ -1,8 +1,11 @@
 web/node_modules/
 web/dist/
-lakeview
-lakeview.exe
+# 只忽略仓库根目录的编译产物，避免误伤 cmd/lakeview 源码目录
+/lakeview
+/lakeview.exe
 *.log
 *.tsbuildinfo
 .env
 .DS_Store
+# 步骤 10：长期历史默认落盘目录（LAKEVIEW_DATA_DIR 默认 data）
+data/

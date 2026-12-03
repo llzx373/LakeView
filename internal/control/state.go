@@ -46,6 +46,10 @@ type State struct {
 	// 成本估算、指纹统计与排行榜）。查询明细与排行榜都通过独立 GET 返回，
 	// 不进入 2 秒一次的 SSE 快照；成本只给单查询粒度的估算，成本域属于步骤 14。
 	queries *queryIndex
+	// history 是步骤 10 的长期历史存储（分钟/小时/天级落盘）。
+	// 它由 cmd/lakeview/main.go 在启动时加载历史并挂载；SSE 快照不包含历史数据，
+	// 历史写盘也在独立协程中进行，不阻塞 2 秒一次的推进。
+	history *HistoryStore
 }
 
 func NewState() *State {

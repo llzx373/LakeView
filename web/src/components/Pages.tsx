@@ -8,6 +8,7 @@ import PipelineExplorer from './PipelineExplorer';
 import PipelineRuns from './runs/PipelineRuns';
 import StreamingCorrectness from './streaming/StreamingCorrectness';
 import QueryWorkload from './queries/QueryWorkload';
+import HistoryExplorer from './history/HistoryExplorer';
 import { AssetWorkspace } from './asset/AssetWorkspace';
 import { TabPanel, Tabs } from './Tabs';
 import { cx, formatNumber } from '../utils';
@@ -203,11 +204,13 @@ export function ObservabilityPage({ snapshot, selectedPipelineId, onSelectPipeli
   const [level, setLevel] = useState('all');
   const [paused, setPaused] = useState(false);
   const [visibleEvents, setVisibleEvents] = useState(snapshot.events);
-  // 运维观测页签：实时观测保留原有内容；查询工作负载是步骤 09 新增的查询域证据。
-  // 页签选择通过 ?qtab= 恢复；URL 已带 queries/query 参数时也会回到查询工作负载（见 observabilityTabs.ts）。
+  // 运维观测页签：实时观测保留原有内容；查询工作负载是步骤 09 新增的查询域证据；
+  // 持久历史是步骤 10 新增的落盘长期历史（分钟/小时/天级）与跨组件字段匹配关联。
+  // 页签选择通过 ?qtab= 恢复；URL 已带 queries/query 或历史参数时也会回到对应页签（见 observabilityTabs.ts）。
   const [activeTab, setActiveTab] = useState<string>(() => (typeof window === 'undefined' ? 'realtime' : resolveObservabilityTabFromSearch(window.location.search)));
   const [queriesHint, setQueriesHint] = useState<string | undefined>(undefined);
-  const observabilityTabs = useMemo(() => buildObservabilityTabs({ queriesHint }), [queriesHint]);
+  const [historyHint, setHistoryHint] = useState<string | undefined>(undefined);
+  const observabilityTabs = useMemo(() => buildObservabilityTabs({ queriesHint, historyHint }), [queriesHint, historyHint]);
   const resolvedTab = resolveObservabilityTab(activeTab, observabilityTabs);
   const changeTab = useCallback((id: string) => {
     setActiveTab(id);
@@ -216,6 +219,7 @@ export function ObservabilityPage({ snapshot, selectedPipelineId, onSelectPipeli
     }
   }, []);
   const handleQueriesHint = useCallback((hint?: string) => setQueriesHint(hint), []);
+  const handleHistoryHint = useCallback((hint?: string) => setHistoryHint(hint), []);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handler = () => setActiveTab(resolveObservabilityTabFromSearch(window.location.search));
@@ -256,6 +260,9 @@ export function ObservabilityPage({ snapshot, selectedPipelineId, onSelectPipeli
     </TabPanel>
     <TabPanel idBase="observability" id="queries" active={resolvedTab === 'queries'} className="observability-tab-panel">
       <QueryWorkload onHint={handleQueriesHint} />
+    </TabPanel>
+    <TabPanel idBase="observability" id="history" active={resolvedTab === 'history'} className="observability-tab-panel">
+      <HistoryExplorer onHint={handleHistoryHint} />
     </TabPanel>
   </div>;
 }

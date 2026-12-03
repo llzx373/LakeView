@@ -878,12 +878,15 @@ func TestAssetsCarryDerivedQualitySummary(t *testing.T) {
 	if payment.Quality.FailedRuleCount != 1 || payment.Quality.OpenIncidentCount != 1 {
 		t.Errorf("payment 摘要必须解释失败规则与未处理事故：%+v", payment.Quality)
 	}
-	payload, err := json.Marshal(state.Snapshot())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(payload), "99.8") {
-		t.Errorf("SSE 快照不得再携带固定的 99.8 质量分：%s", string(payload))
+	// 只检查质量摘要本身：整份快照里其它时变数值（例如 99.8 ms 延迟）可以合法包含同样的字符串。
+	for _, asset := range state.Snapshot().Assets {
+		summary, err := json.Marshal(asset.Quality)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(summary), "99.8") {
+			t.Errorf("资产 %s 的质量摘要不得再携带固定的 99.8 质量分：%s", asset.ID, string(summary))
+		}
 	}
 }
 
