@@ -4422,3 +4422,316 @@ export interface IncidentAckInput {
   by: string;
   note?: string;
 }
+
+// ---------------------------------------------------------------------------
+// 步骤 19 · 备份、复制、容灾与恢复演练（路线图 5.3.6）
+//
+// 全部为内置恢复演示数据：origin=demo、source=内置恢复演示数据、
+// observedAt 为空、isEstimate=true。RPO / RTO 的 not-measured 不能被展示成达标；
+// 外部存储未界定的责任不能被默认归给平台；不可变备份未启用必须显示风险。
+// ---------------------------------------------------------------------------
+
+export type RecoveryScopeItem =
+  | 'data-files'
+  | 'catalog-metadata'
+  | 'permission-policy'
+  | 'pipeline-config'
+  | 'quality-rules'
+  | 'lineage'
+  | 'snapshot-manifest';
+export type RecoveryCoverageState = 'included' | 'excluded' | 'unknown';
+export type RecoveryStorageKind = 'managed' | 'external';
+export type ReplicationMode = 'sync' | 'async' | 'none';
+export type ReplicationStatus = 'healthy' | 'lagging' | 'failed' | 'not-configured' | 'not-collected';
+export type RecoveryVerdict = 'met' | 'at-risk' | 'breached' | 'not-measured';
+export type RecoveryMeasurementSource = 'drill' | 'incident' | 'not-measured';
+export type ImmutabilityRiskLevel = 'none' | 'low' | 'medium' | 'high';
+export type FailoverStatus = 'not-configured' | 'standby-ready' | 'failed-over' | 'failed-back';
+export type FailoverResult = 'succeeded' | 'partial' | 'failed' | 'not-run';
+export type RecoveryDrillResult = 'succeeded' | 'partial' | 'failed' | 'not-run';
+export type RecoveryDrillScope = 'full' | 'catalog-metadata' | 'data-files' | 'permission-policy' | 'failover-failback';
+export type RecoveryVerificationStatus = 'passed' | 'failed' | 'skipped' | 'not-run';
+export type RecoveryIssueSeverity = 'high' | 'medium' | 'low';
+export type RecoveryRequestState = 'pending';
+export type RecoveryResponsibilityArea = 'backup' | 'fail-safe' | 'recovery';
+export type RecoveryResponsibilityOwner = 'local-platform' | 'remote-catalog' | 'storage-provider' | 'data-owner' | 'undefined';
+
+/** 恢复概览中的单个区块：未采集时 value 必须为 null，reason 必须说明原因。 */
+export interface RecoveryBlock<T> {
+  collected: boolean;
+  reason?: string;
+  value: T | null;
+  evidence: EvidenceMeta;
+}
+
+export interface RecoveryScopeEntry {
+  item: RecoveryScopeItem;
+  label: string;
+  state: RecoveryCoverageState;
+  note: string;
+}
+
+export interface BackupPolicy {
+  id: string;
+  name: string;
+  storageKind: RecoveryStorageKind;
+  storageKindLabel: string;
+  storageLocation: string;
+  schedule: string;
+  intervalSeconds: number | null;
+  retentionDays: number | null;
+  retentionNote: string;
+  scope: RecoveryScopeEntry[];
+  includedCount: number;
+  excludedCount: number;
+  unknownCount: number;
+  lastSuccessAt: string | null;
+  lastSuccessSizeBytes: number | null;
+  lastSuccessObjectCount: number | null;
+  lastSuccessNote: string;
+  lastFailureAt: string | null;
+  lastFailureReason: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface BackupState {
+  policies: BackupPolicy[];
+  note: string;
+}
+
+export interface ReplicationLagSample {
+  at: string;
+  lagSeconds: number;
+}
+
+export interface ReplicationTarget {
+  id: string;
+  name: string;
+  storageKind: RecoveryStorageKind;
+  storageKindLabel: string;
+  scope: RecoveryScopeEntry[];
+  targetRegion: string;
+  targetCloud: string;
+  mode: ReplicationMode;
+  modeLabel: string;
+  status: ReplicationStatus;
+  statusLabel: string;
+  statusReason: string;
+  lagSeconds: number | null;
+  lagSamples: ReplicationLagSample[];
+  lastError: string;
+  lastErrorAt: string | null;
+  lastSyncAt: string | null;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface ReplicationState {
+  targets: ReplicationTarget[];
+  note: string;
+}
+
+/** RPO / RTO 目标与实测。not-measured 表示没有实测值，绝不能显示成达标。 */
+export interface RecoveryObjective {
+  id: string;
+  name: string;
+  scope: string;
+  storageKind: RecoveryStorageKind;
+  storageKindLabel: string;
+  rpoTargetSeconds: number | null;
+  rpoActualSeconds: number | null;
+  rpoVerdict: RecoveryVerdict;
+  rpoVerdictLabel: string;
+  rtoTargetSeconds: number | null;
+  rtoActualSeconds: number | null;
+  rtoVerdict: RecoveryVerdict;
+  rtoVerdictLabel: string;
+  measurementSource: RecoveryMeasurementSource;
+  measurementSourceLabel: string;
+  measurementRefId: string;
+  measurementNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface RecoveryObjectives {
+  objectives: RecoveryObjective[];
+  note: string;
+}
+
+export interface ImmutabilityState {
+  id: string;
+  policyId: string;
+  policyName: string;
+  storageKind: RecoveryStorageKind;
+  storageKindLabel: string;
+  enabled: boolean;
+  provider: string;
+  mode: string;
+  lockUntil: string | null;
+  verification: string;
+  verified: boolean;
+  riskLevel: ImmutabilityRiskLevel;
+  riskLevelLabel: string;
+  riskNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface ImmutabilityCoverage {
+  states: ImmutabilityState[];
+  enabledCount: number;
+  disabledCount: number;
+  note: string;
+}
+
+export interface FailoverState {
+  id: string;
+  name: string;
+  storageKind: RecoveryStorageKind;
+  storageKindLabel: string;
+  status: FailoverStatus;
+  statusLabel: string;
+  statusReason: string;
+  primaryRegion: string;
+  standbyRegion: string;
+  lastFailoverAt: string | null;
+  lastFailbackAt: string | null;
+  executedBy: string;
+  result: FailoverResult;
+  resultLabel: string;
+  resultNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface FailoverCoverage {
+  states: FailoverState[];
+  note: string;
+}
+
+export interface RecoveredObject {
+  kind: string;
+  name: string;
+  sizeBytes: number | null;
+}
+
+export interface RecoveryVerificationStep {
+  id: string;
+  order: number;
+  name: string;
+  status: RecoveryVerificationStatus;
+  statusLabel: string;
+  detail: string;
+  checkedBy: string;
+}
+
+export interface RecoveryDrillIssue {
+  id: string;
+  severity: RecoveryIssueSeverity;
+  severityLabel: string;
+  description: string;
+  owner: string;
+  followUp: string;
+}
+
+/** 一次恢复演练记录。演练不等于真实恢复：验证项与问题清单逐项保留。 */
+export interface RecoveryDrill {
+  id: string;
+  name: string;
+  scope: RecoveryDrillScope;
+  scopeLabel: string;
+  scopeNote: string;
+  plannedAt: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  durationSeconds: number | null;
+  result: RecoveryDrillResult;
+  resultLabel: string;
+  recoveryCompleted: boolean;
+  executedBy: string;
+  recoveredObjects: RecoveredObject[];
+  recoveredObjectCount: number;
+  recoveredDataBytes: number | null;
+  verification: RecoveryVerificationStep[];
+  verificationPassed: number;
+  verificationFailed: number;
+  issues: RecoveryDrillIssue[];
+  measuredRpoSeconds: number | null;
+  measuredRtoSeconds: number | null;
+  sideEffects: string[];
+  productionImpact: boolean;
+  sideEffectNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface StorageResponsibilityRow {
+  storageKind: RecoveryStorageKind;
+  storageKindLabel: string;
+  area: RecoveryResponsibilityArea;
+  areaLabel: string;
+  owner: RecoveryResponsibilityOwner;
+  ownerNote: string;
+  undefined: boolean;
+  detail: string;
+}
+
+export interface StorageResponsibility {
+  rows: StorageResponsibilityRow[];
+  definedCount: number;
+  undefinedCount: number;
+  managedSourceConnectionId: string;
+  externalSourceConnectionId: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** GET /api/v1/recovery 的单对象载荷：六个区块各自独立 collected + 证据。 */
+export interface RecoveryOverview {
+  backup: RecoveryBlock<BackupState>;
+  replication: RecoveryBlock<ReplicationState>;
+  objectives: RecoveryBlock<RecoveryObjectives>;
+  immutability: RecoveryBlock<ImmutabilityCoverage>;
+  failover: RecoveryBlock<FailoverCoverage>;
+  responsibility: RecoveryBlock<StorageResponsibility>;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** 演练申请：只有 scope 与可选 reason，状态与执行标记由服务端固定。 */
+export interface RecoveryDrillRequestInput {
+  scope: RecoveryDrillScope;
+  reason?: string;
+}
+
+export interface RecoveryDrillRequestImpact {
+  scope: RecoveryDrillScope;
+  scopeLabel: string;
+  includesManagedStorage: boolean;
+  includesExternalStorage: boolean;
+  affectedSystems: string[];
+  productionImpactRisk: string;
+  estimatedDurationNote: string;
+  executionBoundary: string;
+  impactNote: string;
+  evidence: EvidenceMeta;
+}
+
+/** 待审批的演练申请：固定 requiresApproval=true、executed=false、state=pending。 */
+export interface RecoveryDrillRequest {
+  requestId: string;
+  scope: RecoveryDrillScope;
+  scopeLabel: string;
+  reason: string;
+  requestedAt: string;
+  requiresApproval: boolean;
+  executed: boolean;
+  state: RecoveryRequestState;
+  impact: RecoveryDrillRequestImpact;
+  riskNotes: string[];
+  executionNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}

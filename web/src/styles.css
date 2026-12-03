@@ -4202,3 +4202,172 @@ code, kbd { font-family: var(--mono); }
   .incidents-list-row.is-selected { background: Canvas; outline: 2px solid Highlight; }
   .incidents-timeline-marker, .incidents-step-order { border-color: CanvasText; color: CanvasText; }
 }
+
+/* ==========================================================================
+   恢复与容灾（步骤 19 / 路线图 5.3.6）
+   双主题共用结构；深色主题（默认）在本文件，Helios 覆盖在 themes/helios/theme.css。
+   设计约束：文字不小于 12px、表格在紧凑屏横向滚动、图表提供等价数据表、
+   动画可被 prefers-reduced-motion 关闭、forced-colors 下退化为系统色。
+   ========================================================================== */
+
+.recovery { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+
+.recovery-intro { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; justify-content: space-between; padding: 20px 22px; }
+.recovery-intro-copy { max-width: 760px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.recovery-intro-copy > span { color: var(--muted); font-size: 12px; letter-spacing: .18em; text-transform: uppercase; }
+.recovery-intro-copy h2 { margin: 0; font-size: 20px; color: var(--text); }
+.recovery-intro-copy p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
+.recovery-note { display: flex; gap: 8px; align-items: flex-start; color: var(--amber); font-size: 12px; line-height: 1.7; }
+.recovery-intro-meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: flex-end; }
+.recovery-demo-chip { display: inline-flex; align-items: center; gap: 6px; color: var(--amber); font-size: 12px; }
+
+.recovery-block { display: flex; flex-direction: column; gap: 14px; padding: 20px 22px; min-width: 0; }
+.recovery-block-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.recovery-block-head > div:first-child > span { color: var(--muted); font-size: 12px; letter-spacing: .16em; }
+.recovery-block-head h2 { margin: 4px 0 0; font-size: 16px; color: var(--text); }
+.recovery-block-head p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.recovery-block-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.recovery-block-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+
+.recovery-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; line-height: 1.6; white-space: nowrap; }
+.recovery-chip.positive { color: var(--mint); border-color: color-mix(in srgb, var(--mint) 42%, transparent); }
+.recovery-chip.warning { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 42%, transparent); }
+.recovery-chip.critical { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 42%, transparent); }
+.recovery-chip.pending { color: var(--muted); border-style: dashed; }
+.recovery-chip.neutral { color: var(--content-muted); }
+
+.recovery-inline-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--content-muted); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.recovery-inline-note.is-critical, .recovery-inline-note.is-warning { color: var(--amber); }
+.recovery-risk-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--amber) 38%, transparent); border-radius: 9px; color: var(--amber); font-size: 12px; line-height: 1.7; }
+.recovery-flash { display: flex; gap: 8px; align-items: center; margin: 0; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--mint) 38%, transparent); border-radius: 10px; color: var(--mint); font-size: 12px; }
+
+.recovery-policy-grid, .recovery-target-grid, .recovery-immutability-grid, .recovery-failover-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+.recovery-policy-card, .recovery-target-card, .recovery-immutability-card, .recovery-failover-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--content-border); border-radius: var(--content-radius); background: var(--content-raised); min-width: 0; }
+.recovery-immutability-card.is-risk { border-color: color-mix(in srgb, var(--amber) 42%, transparent); }
+.recovery-policy-head, .recovery-target-head, .recovery-immutability-head, .recovery-failover-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.recovery-policy-head > div > span, .recovery-target-head > div > span, .recovery-immutability-head > div > span, .recovery-failover-head > div > span { color: var(--muted); font-size: 12px; letter-spacing: .1em; }
+.recovery-policy-head h3, .recovery-target-head h3, .recovery-immutability-head h3, .recovery-failover-head h3 { margin: 3px 0 0; font-size: 15px; color: var(--text); }
+.recovery-policy-head small, .recovery-target-head small, .recovery-immutability-head small, .recovery-failover-head small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+
+.recovery-facts { display: grid; gap: 8px; margin: 0; }
+.recovery-facts > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: start; }
+.recovery-facts dt { color: var(--muted); font-size: 12px; }
+.recovery-facts dd { margin: 0; color: var(--content-text); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.recovery-facts dd small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+
+.recovery-table-scroll { max-width: 100%; overflow-x: auto; }
+.recovery-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.recovery-coverage-table { min-width: 480px; }
+.recovery-objective-table { min-width: 1080px; }
+.recovery-responsibility-table { min-width: 760px; }
+.recovery-drills-table { min-width: 1680px; }
+.recovery-table caption { caption-side: top; text-align: left; color: var(--muted); font-size: 12px; padding-bottom: 8px; }
+.recovery-table thead th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.recovery-table tbody th, .recovery-table tbody td { text-align: left; vertical-align: top; padding: 10px; border-bottom: 1px solid var(--line); color: var(--content-text); font-weight: 400; }
+.recovery-table tbody th { color: var(--text); font-size: 13px; }
+.recovery-table small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.recovery-table tbody tr.is-undefined { background: color-mix(in srgb, var(--amber) 7%, transparent); }
+.recovery-table tbody tr.is-failed { background: color-mix(in srgb, var(--cyan) 7%, transparent); }
+.recovery-table tbody tr.is-partial { background: color-mix(in srgb, var(--amber) 5%, transparent); }
+.recovery-metric-cell { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.recovery-metric-cell strong { font-weight: 500; color: var(--content-text); line-height: 1.6; }
+
+.recovery-card-evidence { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.recovery-lag-figure { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 9px; }
+.recovery-lag-figure svg { width: 100%; height: 56px; color: var(--mint); }
+.recovery-lag-figure figcaption { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.recovery-chart-table summary { color: var(--muted); font-size: 12px; cursor: pointer; }
+.recovery-chart-table table { margin-top: 8px; width: 100%; border-collapse: collapse; font-size: 12px; }
+.recovery-chart-table th, .recovery-chart-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); color: var(--content-text); }
+.recovery-chart-table th { color: var(--muted); font-weight: 500; }
+
+.recovery-drill-details { margin-top: 8px; }
+.recovery-drill-details summary { color: var(--muted); font-size: 12px; cursor: pointer; }
+.recovery-verification-list, .recovery-issue-list { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.recovery-verification-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; align-items: start; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.recovery-verification-item > small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+.recovery-issue-list li { display: grid; gap: 3px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.recovery-issue-list strong { color: var(--amber); font-size: 12px; }
+.recovery-issue-list span { color: var(--content-text); font-size: 12px; line-height: 1.6; }
+.recovery-issue-list small { color: var(--muted); font-size: 12px; }
+
+.recovery-disclosure { display: flex; gap: 10px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--content-radius); color: var(--muted); }
+.recovery-disclosure strong { display: block; color: var(--content-text); font-size: 13px; }
+.recovery-disclosure p { margin: 4px 0; font-size: 12px; line-height: 1.7; }
+.recovery-disclosure small { color: var(--muted); font-size: 12px; line-height: 1.7; }
+
+.recovery-request-dialog { width: min(920px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 20px; border: 1px solid var(--content-border); border-radius: var(--content-radius); background: var(--panel-raised); }
+.recovery-request-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.recovery-request-head > div > span { color: var(--muted); font-size: 12px; letter-spacing: .16em; }
+.recovery-request-head h2 { margin: 4px 0; font-size: 18px; color: var(--text); }
+.recovery-request-head p { margin: 0; color: var(--muted); font-size: 12px; }
+.recovery-request-warning { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--amber) 38%, transparent); border-radius: 10px; color: var(--amber); font-size: 12px; line-height: 1.7; }
+.recovery-request-field { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 12px; }
+.recovery-request-field select, .recovery-request-field textarea { padding: 8px 10px; border: 1px solid var(--content-border); border-radius: 8px; background: var(--content-surface); color: var(--content-text); font-size: 13px; }
+.recovery-request-impact, .recovery-request-risks { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; }
+.recovery-request-impact h3, .recovery-request-risks h3 { margin: 0; font-size: 13px; color: var(--text); }
+.recovery-request-impact ul, .recovery-request-risks ul { display: grid; gap: 4px; margin: 0; padding-left: 18px; color: var(--content-text); font-size: 12px; line-height: 1.7; }
+.recovery-request-impact p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.recovery-request-error { margin: 0; color: var(--amber); font-size: 12px; }
+.recovery-request-foot { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+.recovery-request-result { display: flex; flex-direction: column; gap: 12px; }
+.recovery-request-result-banner { display: flex; gap: 8px; align-items: center; margin: 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--mint) 38%, transparent); border-radius: 10px; color: var(--mint); font-size: 13px; }
+.recovery-request-result-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 0; }
+.recovery-request-result-facts > div { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.recovery-request-result-facts dt { color: var(--muted); font-size: 12px; }
+.recovery-request-result-facts dd { margin: 4px 0 0; color: var(--content-text); font-size: 13px; overflow-wrap: anywhere; }
+.recovery-request-result-facts code { font-size: 12px; }
+.recovery-not-executed { color: var(--amber); }
+.recovery-request-result-reason, .recovery-request-result-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.recovery-request-result-evidence { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; }
+
+@media (max-width: 1020px) {
+  .recovery-facts > div { grid-template-columns: 82px minmax(0, 1fr); }
+  .recovery-policy-grid, .recovery-target-grid, .recovery-immutability-grid, .recovery-failover-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 760px) {
+  .recovery { gap: 12px; }
+  .recovery-intro, .recovery-block { padding: 14px; }
+  .recovery-intro, .recovery-block-head, .recovery-policy-head, .recovery-target-head, .recovery-immutability-head, .recovery-failover-head { flex-direction: column; }
+  .recovery-intro-meta { justify-content: flex-start; }
+  .recovery-request-dialog { width: calc(100vw - 16px); padding: 14px; }
+  .recovery-coverage-table { min-width: 420px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recovery,
+  .recovery *,
+  .recovery-request-dialog,
+  .recovery-request-dialog * { transition: none !important; animation: none !important; }
+}
+
+@media (forced-colors: active) {
+  .recovery-intro,
+  .recovery-block,
+  .recovery-policy-card,
+  .recovery-target-card,
+  .recovery-immutability-card,
+  .recovery-failover-card,
+  .recovery-lag-figure,
+  .recovery-risk-note,
+  .recovery-flash,
+  .recovery-disclosure,
+  .recovery-request-dialog,
+  .recovery-request-warning,
+  .recovery-request-impact,
+  .recovery-request-risks,
+  .recovery-request-result-banner,
+  .recovery-request-result-facts > div,
+  .recovery-verification-item,
+  .recovery-issue-list li,
+  .recovery-table-scroll { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .recovery-table thead th { background: Canvas; color: CanvasText; }
+  .recovery-table tbody th, .recovery-table tbody td { color: CanvasText; }
+  .recovery-chip, .recovery-demo-chip { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .recovery-lag-figure svg { color: CanvasText; }
+  .recovery-table tbody tr.is-undefined,
+  .recovery-table tbody tr.is-failed,
+  .recovery-table tbody tr.is-partial { background: Canvas; outline: 1px dashed CanvasText; }
+}

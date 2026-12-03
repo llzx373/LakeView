@@ -92,6 +92,12 @@ type State struct {
 	// 五个接口都按需读取，不进入 2 秒 SSE 快照；Ack 是唯一允许的本地状态变更，
 	// 只登记在内存，不写任何外部告警系统。
 	incidents *incidentDomain
+	// recovery 是步骤 19 的备份、复制、容灾与恢复演练演示域：备份策略与覆盖矩阵、
+	// 复制目标与延迟趋势、RPO / RTO 目标与实测、不可变备份、Failover / Failback、
+	// 逐项验证的恢复演练，以及沿用步骤 12 责任矩阵的存储责任边界。
+	// 三个接口都按需读取，不进入 2 秒 SSE 快照；演练申请只登记在内存，
+	// 绝不执行恢复、Failover、Failback 或数据回滚。
+	recovery *recoveryDomain
 }
 
 func NewState() *State {
@@ -189,6 +195,10 @@ func NewState() *State {
 	// （直接引用既有 QualityIncident，不重复定义）。它同样不进入 SSE 快照；
 	// Ack 只在内存里登记，重启后回到演示初始状态。
 	state.incidents = demoIncidents(assets, dataProducts, quality, now)
+	// 恢复与容灾演示域依赖步骤 12 的互操作责任矩阵：托管 / 外部存储的备份、Fail-safe
+	// 与恢复责任直接复用，避免两处责任归属漂移。它同样不进入 SSE 快照；
+	// 演练申请只在内存登记，绝不执行任何恢复或切换动作。
+	state.recovery = demoRecovery(state.interop, now)
 	state.generator.Generate(&state.snapshot, now, state.manualStatuses)
 	return state
 }

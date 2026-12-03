@@ -8,11 +8,14 @@ import {
   OBSERVABILITY_TAB_PARAM,
   QUERY_WORKLOAD_OBSERVABILITY_TAB,
   REALTIME_OBSERVABILITY_TAB,
+  RECOVERY_OBSERVABILITY_TAB,
+  RECOVERY_TAB_ITEM,
   buildObservabilityTabs,
   describeHistoryTabHint,
   describeQueriesTabHint,
   getObservabilityTabFromSearch,
   isObservabilityTabId,
+  recoveryObservabilityTabs,
   resolveObservabilityTab,
   resolveObservabilityTabFromSearch,
   withObservabilityTabInUrl,
@@ -144,4 +147,37 @@ test('页签写回 URL：默认页签移除参数并保留其它查询参数', (
   const defaultUrl = new URL(withObservabilityTabInUrl('realtime', incidentsUrl.toString()));
   assert.equal(defaultUrl.searchParams.get('qtab'), null);
   assert.equal(defaultUrl.searchParams.get('page'), 'observability');
+});
+
+test('步骤 19 增量注册恢复与容灾页签，不改变内置四个页签', () => {
+  assert.equal(RECOVERY_OBSERVABILITY_TAB, 'recovery');
+  assert.deepEqual(RECOVERY_TAB_ITEM, { id: 'recovery', label: '恢复与容灾' });
+  assert.deepEqual(recoveryObservabilityTabs().map((tab) => tab.id), ['recovery']);
+
+  // 内置定义保持不变：恢复页签只能通过 extraTabs 追加。
+  assert.deepEqual(OBSERVABILITY_TABS.map((tab) => tab.id), ['realtime', 'queries', 'history', 'incidents']);
+  const built = buildObservabilityTabs({ extraTabs: recoveryObservabilityTabs() });
+  assert.deepEqual(built.map((tab) => tab.id), ['realtime', 'queries', 'history', 'incidents', 'recovery']);
+  assert.equal(built[4].label, '恢复与容灾');
+  assert.equal(built[4].hint, undefined);
+
+  const withHints = buildObservabilityTabs({
+    queriesHint: '44 条查询',
+    historyHint: '168 点 · 小时',
+    incidentsHint: '3 起未解决',
+    extraTabs: recoveryObservabilityTabs(),
+  });
+  assert.equal(withHints[1].hint, '44 条查询');
+  assert.equal(withHints[2].hint, '168 点 · 小时');
+  assert.equal(withHints[3].hint, '3 起未解决');
+  assert.equal(withHints[4].hint, undefined);
+
+  // 深链接 qtab=recovery 在完整页签集合下可以恢复；默认集合下也不会误判为恢复。
+  assert.equal(resolveObservabilityTab('recovery', built), 'recovery');
+  assert.equal(isObservabilityTabId('recovery', built), true);
+  assert.equal(resolveObservabilityTabFromSearch('?page=observability&qtab=recovery', built), 'recovery');
+  assert.equal(resolveObservabilityTabFromSearch('?page=observability&qtab=recovery'), 'realtime');
+  const recoveryUrl = new URL(withObservabilityTabInUrl('recovery', 'http://lakeview.local/?page=observability'));
+  assert.equal(recoveryUrl.searchParams.get('qtab'), 'recovery');
+  assert.equal(recoveryUrl.searchParams.get('page'), 'observability');
 });

@@ -12,6 +12,7 @@ import { Deployments } from './deployments/Deployments';
 import QueryWorkload from './queries/QueryWorkload';
 import HistoryExplorer from './history/HistoryExplorer';
 import { IncidentCenter } from './incidents/IncidentCenter';
+import { RecoveryCenter } from './recovery/RecoveryCenter';
 import CostExplorer from './costs/CostExplorer';
 import WarehouseCapacity from './warehouse/WarehouseCapacity';
 import { AssetWorkspace } from './asset/AssetWorkspace';
@@ -21,11 +22,15 @@ import { getRuntimeClusters } from '../resources';
 import { resolveAssetSelection, summarizeFormatCoverage } from '../assetViews';
 import { getPipelineEvidence } from '../pipelineEvidence';
 import { buildPipelineTabs, resolvePipelineTab } from '../pipelineTabs';
-import { buildObservabilityTabs, resolveObservabilityTab, resolveObservabilityTabFromSearch, withObservabilityTabInUrl } from '../observabilityTabs';
+import { buildObservabilityTabs, recoveryObservabilityTabs, resolveObservabilityTab, resolveObservabilityTabFromSearch, withObservabilityTabInUrl } from '../observabilityTabs';
 import { buildWarehouseCapacityTabs, describeCostsTabHint, describeWarehouseTabHint, resolveInfrastructureTab } from '../infrastructureTabs';
 import { describeQualitySummary, summarizeAssetQuality } from '../qualityScore';
 import { useTheme } from '../theme/ThemeProvider';
 import { DataStatePanel, CapacitySplit, EvidenceBadge, EvidenceDetail, formatCapacityFigure } from './Evidence';
+
+// 运维观测的完整页签集合：四个内置页签 + 步骤 19 追加的「恢复与容灾」。
+// 深链接 / 刷新恢复统一用这个集合解析 qtab，保证恢复页签可以被直接分享。
+const OBSERVABILITY_TABS_WITH_RECOVERY = buildObservabilityTabs({ extraTabs: recoveryObservabilityTabs() });
 
 export function WorkspaceHeading({ code, title, description, children }: { code: string; title: string; description: string; children?: React.ReactNode }) {
   return <section className="page-heading compact"><div><div className="eyebrow"><span>{code}</span><i /><span>LAKEVIEW CONTROL PLANE</span></div><h1>{title}<span className="title-dot">.</span></h1><p>{description}</p></div><div className="heading-actions">{children}</div></section>;
@@ -239,13 +244,14 @@ export function ObservabilityPage({ snapshot, selectedPipelineId, onSelectPipeli
   const [visibleEvents, setVisibleEvents] = useState(snapshot.events);
   // 运维观测页签：实时观测保留原有内容（含 SLO GUARDIAN 面板）；查询工作负载是步骤 09 新增的
   // 查询域证据；持久历史是步骤 10 新增的落盘长期历史（分钟/小时/天级）与跨组件字段匹配关联；
-  // 事故与 SLO 是步骤 18 新增的告警 / 事故 / SLO 运营闭环（Ack 只在本地控制面登记）。
+  // 事故与 SLO 是步骤 18 新增的告警 / 事故 / SLO 运营闭环（Ack 只在本地控制面登记）；
+  // 恢复与容灾是步骤 19 新增的备份 / 复制 / RPO / RTO / Failover / 恢复演练页签（申请只登记不执行）。
   // 页签选择通过 ?qtab= 恢复；URL 已带 queries/query、历史参数或事故参数时也会回到对应页签（见 observabilityTabs.ts）。
-  const [activeTab, setActiveTab] = useState<string>(() => (typeof window === 'undefined' ? 'realtime' : resolveObservabilityTabFromSearch(window.location.search)));
+  const [activeTab, setActiveTab] = useState<string>(() => (typeof window === 'undefined' ? 'realtime' : resolveObservabilityTabFromSearch(window.location.search, OBSERVABILITY_TABS_WITH_RECOVERY)));
   const [queriesHint, setQueriesHint] = useState<string | undefined>(undefined);
   const [historyHint, setHistoryHint] = useState<string | undefined>(undefined);
   const [incidentsHint, setIncidentsHint] = useState<string | undefined>(undefined);
-  const observabilityTabs = useMemo(() => buildObservabilityTabs({ queriesHint, historyHint, incidentsHint }), [queriesHint, historyHint, incidentsHint]);
+  const observabilityTabs = useMemo(() => buildObservabilityTabs({ queriesHint, historyHint, incidentsHint, extraTabs: recoveryObservabilityTabs() }), [queriesHint, historyHint, incidentsHint]);
   const resolvedTab = resolveObservabilityTab(activeTab, observabilityTabs);
   const changeTab = useCallback((id: string) => {
     setActiveTab(id);
@@ -261,7 +267,7 @@ export function ObservabilityPage({ snapshot, selectedPipelineId, onSelectPipeli
   }, []);
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const handler = () => setActiveTab(resolveObservabilityTabFromSearch(window.location.search));
+    const handler = () => setActiveTab(resolveObservabilityTabFromSearch(window.location.search, OBSERVABILITY_TABS_WITH_RECOVERY));
     window.addEventListener('popstate', handler);
     return () => window.removeEventListener('popstate', handler);
   }, []);
@@ -305,6 +311,9 @@ export function ObservabilityPage({ snapshot, selectedPipelineId, onSelectPipeli
     </TabPanel>
     <TabPanel idBase="observability" id="incidents" active={resolvedTab === 'incidents'} className="observability-tab-panel">
       <IncidentCenter onHint={handleIncidentsHint} />
+    </TabPanel>
+    <TabPanel idBase="observability" id="recovery" active={resolvedTab === 'recovery'} className="observability-tab-panel">
+      <RecoveryCenter />
     </TabPanel>
   </div>;
 }

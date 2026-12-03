@@ -110,6 +110,13 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/incidents", handler.incidents)
 	handler.mux.HandleFunc("GET /api/v1/incidents/{id}", handler.incidentDetail)
 	handler.mux.HandleFunc("POST /api/v1/incidents/{id}/ack", handler.acknowledgeIncident)
+	// 步骤 19：备份、复制、容灾与恢复演练（路线图 5.3.6）。三个接口全部按需返回，
+	// 不进入 2 秒 SSE 快照；非法 limit / scope / reason 返回 400。
+	// 演练申请只登记（requiresApproval=true、executed=false、state=pending），响应头固定
+	// X-LakeView-Execution: not-executed；绝不执行恢复、Failover、Failback 或数据回滚。
+	handler.mux.HandleFunc("GET /api/v1/recovery", handler.recoveryOverview)
+	handler.mux.HandleFunc("GET /api/v1/recovery/drills", handler.recoveryDrills)
+	handler.mux.HandleFunc("POST /api/v1/recovery/drill-requests", handler.createRecoveryDrillRequest)
 	handler.mux.Handle("GET /", spaHandler(uiDist))
 	return cors(handler.mux)
 }
@@ -1562,6 +1569,57 @@ func (h *Handler) acknowledgeIncident(writer http.ResponseWriter, request *http.
 	record := NewRecord(&summary, summary.Evidence)
 	writer.Header().Set("X-LakeView-Execution", IncidentAckExecutionHeader)
 	writeJSON(writer, http.StatusOK, record)
+}
+
+// recoveryOverview 返回恢复与容灾概览 Record[RecoveryOverview]。
+// 聚合备份、复制、RPO / RTO、不可变备份、Failover / Failback 与存储责任边界，
+// 每块独立 collected + 证据；它是按需明细，不进入 2 秒一次的 SSE 快照。
+func (h *Handler) recoveryOverview(writer http.ResponseWriter, request *http.Request) {
+	writeJSON(writer, http.StatusOK, h.state.RecoveryOverview())
+}
+
+// recoveryDrills 返回恢复演练列表 Collection[RecoveryDrill]。
+// limit 必须是 1..50，非法返回 400 与可读原因；恢复域未初始化时返回 200 + not-connected。
+func (h *Handler) recoveryDrills(writer http.ResponseWriter, request *http.Request) {
+	limit, err := ParseRecoveryDrillLimit(request.URL.Query().Get("limit"))
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	collection, err := h.state.RecoveryDrills(limit)
+	if err != nil {
+		if errors.Is(err, ErrRecoveryQueryInvalid) {
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, collection)
+}
+
+// createRecoveryDrillRequest 登记一条待审批的恢复演练申请。
+// 安全边界：本接口只会返回 requiresApproval=true、executed=false、state=pending 的记录，
+// 不会执行恢复、Failover、Failback 或数据回滚，也不会把申请标记为已执行（路线图 12.3）。
+// 响应头固定声明 X-LakeView-Execution: not-executed。
+func (h *Handler) createRecoveryDrillRequest(writer http.ResponseWriter, request *http.Request) {
+	var input RecoveryDrillRequestInput
+	if err := decodeJSON(writer, request, &input); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	drillRequest, err := h.state.CreateRecoveryDrillRequest(input)
+	if err != nil {
+		if errors.Is(err, ErrRecoveryRequestInvalid) {
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	record := NewRecord(&drillRequest, drillRequest.Evidence)
+	writer.Header().Set("X-LakeView-Execution", RecoveryExecutionHeader)
+	writeJSON(writer, http.StatusCreated, record)
 }
 
 func decodeJSON(writer http.ResponseWriter, request *http.Request, target any) error {

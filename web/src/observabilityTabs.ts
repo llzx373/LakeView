@@ -2,9 +2,10 @@ import type { TabItem } from './components/Tabs';
 // 运行时导入必须带扩展名：`node --test` 直接加载 .ts 时不做无扩展名解析。
 import { HISTORY_PARAM_KEYS } from './historySeries.ts';
 import { INCIDENT_PARAM_KEYS, INCIDENTS_OBSERVABILITY_TAB as INCIDENTS_TAB_ID } from './incidentCenter.ts';
+import { RECOVERY_OBSERVABILITY_TAB as RECOVERY_TAB_ID, RECOVERY_TAB_LABEL } from './recoveryReadiness.ts';
 
 /**
- * 运维观测页签注册表（步骤 09 / 步骤 10 / 步骤 18）。
+ * 运维观测页签注册表（步骤 09 / 步骤 10 / 步骤 18 / 步骤 19）。
  *
  * - `realtime` 实时观测：保留原有 GeneratorControl、全链路性能矩阵、SLO GUARDIAN 面板、
  *   实时日志流等内容，组件与文案原样嵌入，不改动其行为；
@@ -15,10 +16,11 @@ import { INCIDENT_PARAM_KEYS, INCIDENTS_OBSERVABILITY_TAB as INCIDENTS_TAB_ID } 
  *   保留期与降采样披露、缺口断点、基线比较与跨组件「字段匹配关联」（非分布式 Trace）；
  * - `incidents` 事故与 SLO（步骤 18 / 路线图 5.3.5）：SLI 公式 / 来源 / 窗口 / 排除条件、
  *   错误预算 burn rate 与预计耗尽时间、告警规则与抑制、通知送达、事故时间线、影响面、
- *   关联证据、Runbook、根因、行动项、复发与 MTTR，以及只登记在本地的 Ack。
+ *   关联证据、Runbook、根因、行动项、复发与 MTTR，以及只登记在本地的 Ack；
+ * - `recovery` 恢复与容灾（步骤 19 / 路线图 5.3.6）：备份覆盖矩阵、复制状态与延迟趋势、
+ *   RPO / RTO 目标与实测、不可变备份、Failover / Failback、恢复演练与存储责任边界。
  *
- * 路线图第 7 节还要求「恢复演练」（步骤 19）。这些能力落地前不建立空页签（路线图 12.6）；
- * 后续步骤只需在 extraTabs 追加，页签顺序与键盘路径保持稳定。
+ * 四个内置页签保持顺序稳定；新增页签通过 extraTabs 追加，键盘路径与深链接行为保持不变。
  */
 export const OBSERVABILITY_TABS: readonly TabItem[] = [
   { id: 'realtime', label: '实时观测' },
@@ -32,6 +34,15 @@ export const REALTIME_OBSERVABILITY_TAB = 'realtime';
 export const QUERY_WORKLOAD_OBSERVABILITY_TAB = 'queries';
 export const HISTORY_OBSERVABILITY_TAB = 'history';
 export const INCIDENTS_OBSERVABILITY_TAB = INCIDENTS_TAB_ID;
+export const RECOVERY_OBSERVABILITY_TAB = RECOVERY_TAB_ID;
+
+/** 步骤 19 追加的「恢复与容灾」页签定义；既有四个页签保持不变。 */
+export const RECOVERY_TAB_ITEM: TabItem = { id: RECOVERY_OBSERVABILITY_TAB, label: RECOVERY_TAB_LABEL };
+
+/** 返回需要追加到内置页签之后的额外页签（步骤 19 起使用）。 */
+export function recoveryObservabilityTabs(): readonly TabItem[] {
+  return [RECOVERY_TAB_ITEM];
+}
 
 /** 运维观测页签的 URL 参数名；与 `?page=observability` 组合使用。 */
 export const OBSERVABILITY_TAB_PARAM = 'qtab';
