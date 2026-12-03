@@ -23,6 +23,9 @@ type State struct {
 	profiles     map[string]AssetProfile
 	dataProducts map[string]DataProduct
 	schemas      map[string]AssetSchema
+	// lineage 是步骤 05 的演示血缘索引，同样不进入 SSE 快照；
+	// 表级/列级展开与影响分析都通过独立 GET 返回 Record[T]。
+	lineage *lineageIndex
 }
 
 func NewState() *State {
@@ -32,7 +35,8 @@ func NewState() *State {
 	assets := demoAssets(now)
 	profiles, dataProducts := demoCatalog(assets, now)
 	schemas := demoSchemas(assets, now)
-	state := &State{manualStatuses: map[string]string{}, generator: NewMonitorGenerator(), profiles: profiles, dataProducts: dataProducts, schemas: schemas, snapshot: Snapshot{
+	lineage := demoLineage(assets, profiles, schemas, now)
+	state := &State{manualStatuses: map[string]string{}, generator: NewMonitorGenerator(), profiles: profiles, dataProducts: dataProducts, schemas: schemas, lineage: lineage, snapshot: Snapshot{
 		Timestamp: now, Mode: "simulation", Runtime: "SIMULATION · GO CONTROL PLANE ONLINE",
 		Metrics: []Metric{
 			{ID: "throughput", Label: "实时摄取吞吐", Value: "128.46", Unit: "K evt/s", Delta: "+12.8%", Trend: "up", Hint: "运行链路求和 · 2 秒采样", Evidence: initialMetricEvidence("K evt/s")},

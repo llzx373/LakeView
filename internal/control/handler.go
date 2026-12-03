@@ -33,6 +33,8 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/stream", handler.stream)
 	handler.mux.HandleFunc("GET /api/v1/assets/{id}/profile", handler.assetProfile)
 	handler.mux.HandleFunc("GET /api/v1/assets/{id}/schema", handler.assetSchema)
+	handler.mux.HandleFunc("GET /api/v1/assets/{id}/lineage", handler.assetLineage)
+	handler.mux.HandleFunc("GET /api/v1/assets/{id}/impact", handler.assetImpact)
 	handler.mux.HandleFunc("GET /api/v1/generator", handler.generatorConfig)
 	handler.mux.HandleFunc("PUT /api/v1/generator", handler.updateGenerator)
 	handler.mux.HandleFunc("PUT /api/v1/generator/scenario", handler.updateScenario)
@@ -152,6 +154,64 @@ func (h *Handler) assetSchema(writer http.ResponseWriter, request *http.Request)
 		return
 	}
 	writeJSON(writer, http.StatusOK, NewRecord(&schema, schema.Evidence))
+}
+
+// assetLineage 返回单对象血缘图 Record[LineageGraph]。
+// 支持 direction=upstream|downstream|both、depth=1..4 与可选 column；
+// 非法参数返回 400 与可读原因，不静默纠正；未知资产返回 404 且 state=not-connected。
+func (h *Handler) assetLineage(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	query := request.URL.Query()
+	lineageRequest, err := ParseLineageRequest(query.Get("direction"), query.Get("depth"), query.Get("column"))
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	graph, err := h.state.AssetLineageGraph(id, lineageRequest)
+	if err != nil {
+		if errors.Is(err, ErrLineageAssetUnknown) {
+			record, missingErr := NewMissingRecord[LineageGraph](
+				DataStateNotConnected,
+				fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法提供血缘图", id),
+				demoLineageEvidence("资产血缘查找 · 未命中当前演示目录"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, record)
+			return
+		}
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, NewRecord(&graph, graph.Evidence))
+}
+
+// assetImpact 返回单对象影响分析 Record[ImpactAnalysis]。
+// column 为空时按表级分析；未知资产 404 + not-connected，未知列 400 且说明原因。
+func (h *Handler) assetImpact(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	column := strings.TrimSpace(request.URL.Query().Get("column"))
+	analysis, err := h.state.AssetImpactAnalysis(id, column)
+	if err != nil {
+		if errors.Is(err, ErrLineageAssetUnknown) {
+			record, missingErr := NewMissingRecord[ImpactAnalysis](
+				DataStateNotConnected,
+				fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法提供影响分析", id),
+				demoLineageEvidence("资产影响分析查找 · 未命中当前演示目录"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, record)
+			return
+		}
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, NewRecord(&analysis, analysis.Evidence))
 }
 
 func (h *Handler) generatorConfig(writer http.ResponseWriter, request *http.Request) {

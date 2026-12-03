@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer, type ViteDevServer } from 'vite';
-import type { Asset, AssetSchema, GeneratorConfig, SchemaVersion, Service, Snapshot } from './types';
+import type { Asset, AssetSchema, GeneratorConfig, ImpactAnalysis, LineageGraph, SchemaVersion, Service, Snapshot } from './types';
 
 let server: ViteDevServer;
 
@@ -249,6 +249,63 @@ test('资产工作区只展示已实现且当前可用的页签，不留空导�
   for (const label of ['质量', '血缘', '快照与维护', '权限与访问', '使用与共享', '语义']) {
     assert.doesNotMatch(html, new RegExp(`>${label}<`), `${label} 不应作为空页签出现`);
   }
+});
+
+test('血缘页签提供 SVG 替代文本、等价清单与遮罩降级', async () => {
+  const { AssetLineage } = await server.ssrLoadModule('/src/components/asset/AssetLineage.tsx');
+  const evidence = { origin: 'demo', observedAt: null, source: '内置演示血缘图', window: '血缘页签 · 测试窗口', isEstimate: true, retention: '仅在演示环境有效' } as const;
+  const graph = {
+    root: { nodeId: 'orders', assetId: 'orders', level: 'table', direction: 'both', depth: 2 },
+    nodes: [
+      { id: 'orders', kind: 'table', name: 'fact_orders', namespace: 'lakeview.ods', assetId: 'orders', owner: '交易数据域', visibility: 'visible', hiddenChildren: 0, external: false, lastActivityAt: null, lastWriteTask: 'pl-orders', lastReadQuery: 'q-orders-daily', sensitiveTags: ['核心资产'], evidence },
+      { id: 'masked-model', kind: 'model', name: '真实模型名', namespace: '', assetId: '', owner: '', visibility: 'masked', maskReason: '无权限查看该数据域', hiddenChildren: 3, external: false, lastWriteTask: '', lastReadQuery: '', sensitiveTags: [], evidence },
+    ],
+    edges: [
+      { fromNodeId: 'orders', toNodeId: 'masked-model', level: 'table', fromColumns: [], toColumns: [], producedBy: 'query', producerId: 'q-restricted', sqlText: '', firstSeenAt: null, lastSeenAt: null, evidence },
+    ],
+    unsupported: [{ nodeId: 'masked-model', kind: 'permission-masked', reason: '无权限查看该数据域', hiddenChildren: 3 }],
+    evidence,
+  } as unknown as LineageGraph;
+  const impact = {
+    assetId: 'orders',
+    level: 'table',
+    consumers: [
+      { nodeId: 'masked-model', kind: 'model', name: '真实模型名', namespace: '', owner: '', distance: 1, masked: true, maskReason: '无权限查看该数据域', hiddenChildren: 3, external: false, requiresNotification: false },
+    ],
+    impactedCount: 1,
+    visibleCount: 0,
+    maskedCount: 1,
+    notifiableConsumerCount: 0,
+    maskedHiddenChildren: 3,
+    maxDistance: 1,
+    recommendations: [{ id: 'r1', title: '申请访问审批', detail: '取得授权后再评估完整影响。', requiresApproval: true, executed: false }],
+    note: '仅建议，未执行任何动作。',
+    evidence,
+  } as unknown as ImpactAnalysis;
+  const html = renderToStaticMarkup(createElement(AssetLineage, {
+    assetName: 'fact_orders',
+    assetId: 'orders',
+    columns: ['customer_id'],
+    query: { direction: 'both', depth: 2, column: '' },
+    onQueryChange: () => {},
+    graph,
+    graphState: 'collected',
+    graphReason: '',
+    graphEvidence: evidence,
+    impact,
+    impactState: 'collected',
+    impactReason: '',
+    impactEvidence: evidence,
+  }));
+  assert.match(html, /role="img"[^>]*aria-label="[^"]*血缘图/);
+  assert.match(html, /等价节点清单/);
+  assert.match(html, /等价边清单/);
+  assert.match(html, /权限受限节点/);
+  assert.match(html, /隐藏下游 3 个/);
+  assert.match(html, /仅建议，未执行/);
+  assert.match(html, /aria-label="血缘查询控件"/);
+  assert.match(html, /aria-pressed="true"[^>]*>双向/);
+  assert.doesNotMatch(html, /真实模型名/);
 });
 
 test('资产概览按 5.1.1 分组展示画像、查询示例与可访问样本表', async () => {

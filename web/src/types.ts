@@ -440,6 +440,134 @@ export interface AssetSchema {
   evidence: EvidenceMeta;
 }
 
+/* ---------------------------------------------------------------------------
+ * 血缘领域模型（路线图 5.1.2），与 internal/control/lineage.go 严格镜像。
+ * 表级/列级血缘图与影响分析都通过独立 GET 返回 Record[T]，不进入 SSE 快照。
+ * ------------------------------------------------------------------------- */
+
+export type LineageNodeKind =
+  | 'table'
+  | 'view'
+  | 'materialized-view'
+  | 'dynamic-table'
+  | 'dashboard'
+  | 'model'
+  | 'feature'
+  | 'agent'
+  | 'external-report';
+
+export type LineageVisibility = 'visible' | 'masked';
+export type LineageDirection = 'upstream' | 'downstream' | 'both';
+export type LineageLevel = 'table' | 'column';
+export type LineageProducer = 'sql' | 'pipeline' | 'query' | 'procedure';
+export type LineageUnsupportedKind = 'depth-limit' | 'permission-masked' | 'external-not-connected' | 'not-collected';
+
+export interface LineageNode {
+  id: string;
+  kind: LineageNodeKind;
+  name: string;
+  namespace: string;
+  assetId: string;
+  /** 列级节点的列名；表级节点为空。列级节点 id 固定为 `${assetId}::${column}`。 */
+  column?: string;
+  owner: string;
+  visibility: LineageVisibility;
+  maskReason?: string;
+  hiddenChildren: number;
+  /** 外部系统节点：只保留配置或演示元数据，不表示已接入采集。 */
+  external: boolean;
+  lastActivityAt?: string | null;
+  lastWriteTask: string;
+  lastReadQuery: string;
+  sensitiveTags: string[];
+  evidence: EvidenceMeta;
+}
+
+export interface LineageEdge {
+  fromNodeId: string;
+  toNodeId: string;
+  level: LineageLevel;
+  fromColumns: string[];
+  toColumns: string[];
+  producedBy: LineageProducer;
+  producerId: string;
+  sqlText: string;
+  firstSeenAt?: string | null;
+  lastSeenAt?: string | null;
+  evidence: EvidenceMeta;
+}
+
+export interface LineageRoot {
+  nodeId: string;
+  assetId: string;
+  column?: string;
+  level: LineageLevel;
+  direction: LineageDirection;
+  depth: number;
+}
+
+export interface LineageUnsupported {
+  nodeId: string;
+  kind: LineageUnsupportedKind;
+  reason: string;
+  hiddenChildren?: number;
+}
+
+export interface LineageGraph {
+  root: LineageRoot;
+  nodes: LineageNode[];
+  edges: LineageEdge[];
+  unsupported: LineageUnsupported[];
+  evidence: EvidenceMeta;
+}
+
+export interface ImpactConsumer {
+  nodeId: string;
+  kind: LineageNodeKind;
+  name: string;
+  namespace: string;
+  owner: string;
+  distance: number;
+  masked: boolean;
+  maskReason?: string;
+  hiddenChildren: number;
+  external: boolean;
+  requiresNotification: boolean;
+}
+
+export interface ImpactRecommendation {
+  id: string;
+  title: string;
+  detail: string;
+  requiresApproval: boolean;
+  /** 本步骤只给建议，不执行任何动作；该字段必须始终为 false。 */
+  executed: boolean;
+}
+
+export interface ImpactAnalysis {
+  assetId: string;
+  column?: string;
+  level: LineageLevel;
+  consumers: ImpactConsumer[];
+  impactedCount: number;
+  visibleCount: number;
+  maskedCount: number;
+  notifiableConsumerCount: number;
+  notificationOwnerCount: number;
+  maskedHiddenChildren: number;
+  maxDistance: number;
+  recommendations: ImpactRecommendation[];
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** 血缘页签控件状态；column 为空表示表级。 */
+export interface LineageGraphQuery {
+  direction: LineageDirection;
+  depth: number;
+  column: string;
+}
+
 export interface EventItem {
   id: string;
   time: string;
