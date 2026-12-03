@@ -133,6 +133,16 @@ test('资产页在 Helios 主题使用内容表面与语义令牌', () => {
   assert.match(heliosTheme, /\[data-theme='helios'\] \.asset-query pre \{[^}]*background: var\(--content-raised\)/);
 });
 
+test('Schema 页签在紧凑屏可横向滚动，并保留双主题与降级路径', () => {
+  assert.match(styles, /\.asset-schema-scroll \{[^}]*max-width: 100%[^}]*overflow-x: auto/);
+  assert.match(styles, /@media \(max-width: 1020px\) \{[\s\S]*?\.asset-schema-summary \{ grid-template-columns: 1fr; \}/);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.asset-schema-toggle/);
+  assert.match(styles, /@media \(forced-colors: active\) \{[\s\S]*?\.asset-schema-scroll/);
+  assert.match(heliosTheme, /\[data-theme='helios'\] \.asset-schema-request \{ border-color: var\(--content-border\); background: var\(--content-raised\); \}/);
+  assert.match(heliosTheme, /\[data-theme='helios'\] \.asset-schema-table caption/);
+  assert.match(heliosTheme, /\[data-theme='helios'\] \.asset-schema-entry/);
+});
+
 test('普通中性文字不再保留低于 AA 的硬编码颜色', () => {
   const isNeutral = (hex: string) => {
     const values = [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16));

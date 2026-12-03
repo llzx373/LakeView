@@ -32,6 +32,7 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/overview", handler.overview)
 	handler.mux.HandleFunc("GET /api/v1/stream", handler.stream)
 	handler.mux.HandleFunc("GET /api/v1/assets/{id}/profile", handler.assetProfile)
+	handler.mux.HandleFunc("GET /api/v1/assets/{id}/schema", handler.assetSchema)
 	handler.mux.HandleFunc("GET /api/v1/generator", handler.generatorConfig)
 	handler.mux.HandleFunc("PUT /api/v1/generator", handler.updateGenerator)
 	handler.mux.HandleFunc("PUT /api/v1/generator/scenario", handler.updateScenario)
@@ -129,6 +130,28 @@ func (h *Handler) assetProfile(writer http.ResponseWriter, request *http.Request
 		return
 	}
 	writeJSON(writer, http.StatusOK, NewRecord(&profile, profile.Evidence))
+}
+
+// assetSchema 返回单对象 Schema 明细 Record[AssetSchema]。
+// 完整字段、嵌套结构、约束、分区布局、版本差异、兼容性判定、数据契约与
+// 待审批变更都属于按需明细，不塞进 SSE 快照；未知资产返回 404 且 state=not-connected。
+func (h *Handler) assetSchema(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	schema, ok := h.state.AssetSchemaByID(id)
+	if !ok {
+		record, err := NewMissingRecord[AssetSchema](
+			DataStateNotConnected,
+			fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法提供 Schema", id),
+			demoCatalogEvidenceFor("Schema 查找 · 未命中当前演示目录"),
+		)
+		if err != nil {
+			writeError(writer, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(writer, http.StatusNotFound, record)
+		return
+	}
+	writeJSON(writer, http.StatusOK, NewRecord(&schema, schema.Evidence))
 }
 
 func (h *Handler) generatorConfig(writer http.ResponseWriter, request *http.Request) {

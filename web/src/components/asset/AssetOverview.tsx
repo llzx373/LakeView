@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Clock3, FileClock, GitBranch, RefreshCw } from 'lucide-react';
+import { Braces, Clock3, FileClock, GitBranch, RefreshCw } from 'lucide-react';
 import type { Asset, AssetProfile, DataState, EvidenceMeta } from '../../types';
 import { MISSING_ASSET_VALUE, assetValue, describeSnapshotActivity, describeSnapshotActivityLabel, formatSnapshotCommittedAt, schemaFieldColor } from '../../assetViews';
 import { alignSampleColumns, describeCertification, describeLifecycle, describeTableType, formatProfileDate, summarizeConsumers, summarizeTags } from '../../assetProfile';
@@ -65,6 +65,8 @@ interface AssetOverviewProps {
   reason: string;
   /** Record[AssetProfile] 外壳里的证据；画像缺失时仍可用于说明检索口径。 */
   recordEvidence?: EvidenceMeta | null;
+  /** 跳转到同页的 Schema 页签（复用 Tabs 状态，不新增 URL 参数）。缺失时说明无法进入。 */
+  onOpenSchema?: () => void;
   onRetry?: () => void;
 }
 
@@ -73,7 +75,7 @@ interface AssetOverviewProps {
  * 使用说明、字段摘要、数据样本与当前快照。缺少数据的区块一律显示未采集/空状态，
  * 不预先渲染未来页签，也不用静态标签承担验证结论。
  */
-export function AssetOverview({ asset, profile, state, reason, recordEvidence, onRetry }: AssetOverviewProps) {
+export function AssetOverview({ asset, profile, state, reason, recordEvidence, onOpenSchema, onRetry }: AssetOverviewProps) {
   const [showSnapshotInfo, setShowSnapshotInfo] = useState(false);
   const [showTimeTravel, setShowTimeTravel] = useState(false);
   const schemaFields = asset.schemaFields ?? [];
@@ -230,7 +232,9 @@ export function AssetOverview({ asset, profile, state, reason, recordEvidence, o
         {schemaFields.length
           ? <ul className="asset-field-summary" aria-label={`${asset.name} 字段名与类型`}>{schemaFields.map((field) => <li key={field.name}><i aria-hidden="true" style={{ background: schemaFieldColor(field.type) }} /><strong>{field.name}</strong><span>{field.type?.trim() || '类型未采集'}</span></li>)}</ul>
           : <DataStatePanel state="not-collected" title="字段说明摘要" reason="资产模型尚未提供字段定义，不能按默认 Schema 渲染" />}
-        <p className="asset-field-entry">字段说明入口：完整字段约束、分区与数据契约将在 Schema 治理步骤（04）提供。</p>
+        {onOpenSchema
+          ? <button type="button" className="asset-schema-entry" onClick={onOpenSchema}><Braces size={13} aria-hidden="true" />打开 Schema 页签，查看完整字段、约束、分区与数据契约</button>
+          : <p className="asset-field-entry">该资产尚未采集到可用的 Schema 明细，无法进入完整字段视图。</p>}
       </section>
 
       <section className="panel asset-block asset-snapshot" aria-labelledby="asset-snapshot-heading">

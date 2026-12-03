@@ -88,7 +88,7 @@ export interface Pipeline {
   updatedAt: string;
 }
 
-/** 目录字段定义；步骤 04（Schema 治理）会扩展嵌套字段、约束与数据契约。 */
+/** 目录字段定义；完整 Schema（嵌套、约束、分区、契约）由 AssetSchema 承载。 */
 export interface AssetField {
   name: string;
   type: string;
@@ -162,7 +162,7 @@ export interface AssetDeprecation {
   evidence: EvidenceMeta;
 }
 
-/** 字段说明入口：本步骤只提供摘要，完整 Schema 由步骤 04 承载。 */
+/** 字段说明入口：概览页只提供摘要，完整 Schema 由 AssetSchema 承载。 */
 export interface AssetFieldGuide {
   summary: string;
   fieldCount: number;
@@ -212,6 +212,232 @@ export interface RecordEnvelope<T> {
   evidence: EvidenceMeta;
   reason?: string;
   observedAt?: string | null;
+}
+
+/* ---------------------------------------------------------------------------
+ * Schema 领域模型（路线图 5.1.5），与 internal/control/schema.go 严格镜像。
+ * 全部类型都通过 GET /api/v1/assets/{id}/schema 按需返回，不进入 SSE 快照。
+ * ------------------------------------------------------------------------- */
+
+/** 字段定义，支持 STRUCT（children 子字段）/ ARRAY<T>（children=[element]）/ MAP<K,V>（children=[key,value]）。 */
+export interface SchemaColumn {
+  name: string;
+  type: string;
+  comment?: string;
+  nullable: boolean;
+  hasDefault: boolean;
+  defaultValue?: string;
+  partitionKey: boolean;
+  hasStatistics: boolean;
+  statisticsNote?: string;
+  children: SchemaColumn[];
+}
+
+/** 约束类型，与 Go 侧的 SchemaConstraintKind 镜像。 */
+export type SchemaConstraintKind = 'primary-key' | 'foreign-key' | 'unique' | 'check';
+
+/** 表级约束；enforced=false 必须展示为「已声明 · 未强制」，不能与已强制混淆。 */
+export interface SchemaConstraint {
+  id: string;
+  kind: SchemaConstraintKind | string;
+  columns: string[];
+  referencedTable?: string;
+  referencedColumns?: string[];
+  enforced: boolean;
+  enforcementNote?: string;
+  evidence: EvidenceMeta;
+}
+
+/** 约束区块；collected=false 表示未采集，空数组不代表「确认没有约束」。 */
+export interface SchemaConstraintBlock {
+  collected: boolean;
+  items: SchemaConstraint[];
+  note?: string;
+  evidence: EvidenceMeta;
+}
+
+/** 分区转换枚举，与 Go 侧的 PartitionTransform 镜像。 */
+export type PartitionTransform = 'identity' | 'bucket' | 'truncate' | 'year' | 'month' | 'day' | 'hour';
+export type PartitionFieldKind = 'partition' | 'cluster';
+
+export interface PartitionField {
+  sourceColumn: string;
+  transform: PartitionTransform | string;
+  /** bucket[N] / truncate[N] 的 N；其余转换为 0 或缺失。 */
+  transformParameter?: number;
+  kind: PartitionFieldKind | string;
+}
+
+export type SchemaSortDirection = 'asc' | 'desc';
+export type SchemaNullOrder = 'nulls-first' | 'nulls-last';
+
+export interface SchemaSortOrder {
+  column: string;
+  direction: SchemaSortDirection | string;
+  nullOrder: SchemaNullOrder | string;
+}
+
+/** 分区、聚簇与排序布局；collected=false 表示上游未返回布局定义。 */
+export interface SchemaLayout {
+  collected: boolean;
+  partitionFields: PartitionField[];
+  clusterKeys: string[];
+  sortOrders: SchemaSortOrder[];
+  note?: string;
+  evidence: EvidenceMeta;
+}
+
+/** 契约状态，与 Go 侧的 ContractStatus 镜像。 */
+export type ContractStatus = 'approved' | 'pending' | 'not-covered';
+
+/** 显式登记的列重命名；未登记的重命名会被判定为「删除 + 新增」。 */
+export interface SchemaRename {
+  from: string;
+  to: string;
+  aliased: boolean;
+}
+
+export interface SchemaVersion {
+  version: string;
+  effectiveAt?: string | null;
+  changeTask: string;
+  changedBy: string;
+  changeReason: string;
+  contractStatus: ContractStatus | string;
+  /** 默认值定义是否被采集；false 时默认值列显示「未采集」而不是「无默认值」。 */
+  defaultsCollected: boolean;
+  statisticsCollected: boolean;
+  columns: SchemaColumn[];
+  renames: SchemaRename[];
+  evidence: EvidenceMeta;
+}
+
+/** 变更类型，与 Go 侧的 SchemaChangeType 镜像。 */
+export type SchemaChangeType =
+  | 'add-column'
+  | 'drop-column'
+  | 'rename-column'
+  | 'widen-type'
+  | 'narrow-type'
+  | 'change-nullability'
+  | 'change-default';
+
+export interface SchemaChange {
+  type: SchemaChangeType | string;
+  column: string;
+  before: string;
+  after: string;
+  nullable: boolean;
+  beforeNullable: boolean;
+  hasDefault: boolean;
+  renameAlias: boolean;
+  /** 判定结果，由服务端回填；前端只做展示与分组。 */
+  destructive: boolean;
+}
+
+export interface SchemaVersionDiff {
+  fromVersion: string;
+  toVersion: string;
+  changes: SchemaChange[];
+  note?: string;
+  evidence: EvidenceMeta;
+}
+
+/** 兼容性结论；方向语义见 CompatibilityAssessment 注释。 */
+export type CompatibilityVerdict = 'full' | 'backward' | 'forward' | 'breaking';
+
+export interface CompatibilityAssessment {
+  verdict: CompatibilityVerdict | string;
+  /** 向后兼容：新 Schema 能读旧数据（old data vs new schema）。 */
+  backwardCompatible: boolean;
+  /** 向前兼容：旧 Schema 能读新数据（new data vs old schema）。 */
+  forwardCompatible: boolean;
+  requiresContractApproval: boolean;
+  reasons: string[];
+  changes: SchemaChange[];
+  evidence: EvidenceMeta;
+}
+
+/** 契约执行模式，与 Go 侧的 ContractEnforceMode 镜像。 */
+export type ContractEnforceMode = 'warn' | 'reject' | 'quarantine';
+
+export interface ContractPolicy {
+  enforceMode: ContractEnforceMode | string;
+  owner: string;
+  violationsLast7d: number;
+  rejectedRecords: number;
+  sampleViolation: string;
+  /** 样例违反的脱敏边界说明；样例本身不得包含真实 PII。 */
+  sampleRedaction: string;
+}
+
+export interface ContractViolation {
+  id: string;
+  rule: string;
+  column: string;
+  occurredAt?: string | null;
+  recordCount: number;
+  sample: string;
+  sampleRedacted: boolean;
+  /** 关联质量事故（步骤 06）的稳定 ID；未关联时为空字符串。 */
+  qualityIncidentId: string;
+  /** 关联链路失败（步骤 05/10）的稳定 ID；未关联时为空字符串。 */
+  pipelineFailureId: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DataContract {
+  collected: boolean;
+  policy: ContractPolicy;
+  violations: ContractViolation[];
+  note?: string;
+  evidence: EvidenceMeta;
+}
+
+/** 变更申请审批状态，与 Go 侧的 ChangeRequestStatus 镜像。 */
+export type ChangeRequestStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn';
+
+export interface DeprecationWindow {
+  start?: string | null;
+  end?: string | null;
+  note?: string;
+  evidence: EvidenceMeta;
+}
+
+export interface SchemaChangeRequest {
+  id: string;
+  title: string;
+  requester: string;
+  submittedAt?: string | null;
+  status: ChangeRequestStatus | string;
+  changes: SchemaChange[];
+  /** 下游确认数 / 总数；总数 0 表示下游清单未登记。 */
+  downstreamConfirmations: number;
+  downstreamTotal: number;
+  deprecation: DeprecationWindow | null;
+  evidence: EvidenceMeta;
+}
+
+export interface SchemaChangeRequestBlock {
+  collected: boolean;
+  items: SchemaChangeRequest[];
+  note?: string;
+  evidence: EvidenceMeta;
+}
+
+/** Schema 页签的完整明细，对应 GET /api/v1/assets/{id}/schema 的 Record[AssetSchema]。 */
+export interface AssetSchema {
+  assetId: string;
+  currentVersion: SchemaVersion;
+  history: SchemaVersion[];
+  diff: SchemaVersionDiff;
+  compatibility: CompatibilityAssessment;
+  constraints: SchemaConstraintBlock;
+  layout: SchemaLayout;
+  contract: DataContract;
+  pendingRequests: SchemaChangeRequestBlock;
+  note?: string;
+  evidence: EvidenceMeta;
 }
 
 export interface EventItem {

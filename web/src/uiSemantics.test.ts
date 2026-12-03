@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer, type ViteDevServer } from 'vite';
-import type { Asset, GeneratorConfig, Service, Snapshot } from './types';
+import type { Asset, AssetSchema, GeneratorConfig, SchemaVersion, Service, Snapshot } from './types';
 
 let server: ViteDevServer;
 
@@ -227,18 +227,26 @@ test('资产页按 URL 恢复选中资产，返回目录后回到列表', async 
   assert.doesNotMatch(render('missing'), /资产工作区/);
 });
 
-test('资产工作区只显示已实现页签，不留空导航', async () => {
+test('资产工作区只展示已实现且当前可用的页签，不留空导航', async () => {
   const { AssetWorkspace } = await server.ssrLoadModule('/src/components/asset/AssetWorkspace.tsx');
-  const asset = { id: 'orders', name: 'fact_orders', namespace: 'lakeview.ods', format: 'ICEBERG v2', rows: '18.42 亿', size: '428.6 TB', snapshots: 1284, freshness: '4 秒前', owner: 'ods', quality: 99.8 } as Asset;
-  const html = renderToStaticMarkup(createElement(AssetWorkspace, { asset, onBack: () => {}, onRefresh: () => {} }));
-  assert.equal((html.match(/role="tab"/g) ?? []).length, 1);
-  assert.match(html, /role="tablist" aria-label="资产页签"/);
-  assert.match(html, /id="asset-orders-tab-overview"[^>]*aria-controls="asset-orders-panel-overview"[^>]*aria-selected="true"/);
+  const baseAsset = { id: 'orders', name: 'fact_orders', namespace: 'lakeview.ods', format: 'ICEBERG v2', rows: '18.42 亿', size: '428.6 TB', snapshots: 1284, freshness: '4 秒前', owner: 'ods', quality: 99.8 } as Asset;
+  const withoutSchema = renderToStaticMarkup(createElement(AssetWorkspace, { asset: baseAsset, onBack: () => {}, onRefresh: () => {} }));
+  assert.equal((withoutSchema.match(/role="tab"/g) ?? []).length, 1, '没有 Schema 数据时不应出现 Schema 空页签');
+  assert.doesNotMatch(withoutSchema, />Schema</);
+  assert.match(withoutSchema, /role="tablist" aria-label="资产页签"/);
+  assert.match(withoutSchema, /id="asset-orders-tab-overview"[^>]*aria-controls="asset-orders-panel-overview"[^>]*aria-selected="true"/);
+
+  const withSchema = { ...baseAsset, schemaVersion: 'v18', schemaFields: [{ name: 'order_id', type: 'LONG', nullable: false }, { name: 'warehouse_id', type: 'LONG', nullable: true }] } as Asset;
+  const html = renderToStaticMarkup(createElement(AssetWorkspace, { asset: withSchema, onBack: () => {}, onRefresh: () => {} }));
+  assert.equal((html.match(/role="tab"/g) ?? []).length, 2);
+  assert.match(html, /id="asset-orders-tab-schema"[^>]*aria-controls="asset-orders-panel-schema"[^>]*aria-selected="false"/);
+  assert.match(html, />Schema</);
+  assert.match(html, /id="asset-orders-panel-schema"[^>]*hidden/);
   assert.match(html, /湖仓资产/);
   assert.match(html, /aria-label="返回湖仓资产目录"/);
   assert.match(html, /fact_orders/);
   assert.match(html, /aria-label="查看当前快照信息"/);
-  for (const label of ['Schema', '质量', '血缘', '快照与维护', '权限与访问', '使用与共享', '语义']) {
+  for (const label of ['质量', '血缘', '快照与维护', '权限与访问', '使用与共享', '语义']) {
     assert.doesNotMatch(html, new RegExp(`>${label}<`), `${label} 不应作为空页签出现`);
   }
 });
@@ -333,9 +341,13 @@ test('资产概览按 5.1.1 分组展示画像、查询示例与可访问样本�
   assert.match(html, /order_id<small>LONG<\/small>/);
   assert.match(html, /10004711/);
   assert.match(html, /aria-label="fact_orders 字段名与类型"/);
-  assert.match(html, /字段说明入口：完整字段约束、分区与数据契约将在 Schema 治理步骤（04）提供/);
+  assert.match(html, /该资产尚未采集到可用的 Schema 明细，无法进入完整字段视图/);
+  assert.doesNotMatch(html, /打开 Schema 页签/);
   assert.match(html, /DEMO · 演示数据/);
   assert.match(html, /aria-label="证据来源：DEMO · 演示数据"/);
+  const withSchemaEntry = renderToStaticMarkup(createElement(AssetOverview, { asset, profile, state: 'collected', reason: '', onOpenSchema: () => {} }));
+  assert.match(withSchemaEntry, /<button type="button" class="asset-schema-entry">.*打开 Schema 页签，查看完整字段、约束、分区与数据契约/);
+  assert.match(withSchemaEntry, /<button type="button" class="asset-schema-entry">/);
 });
 
 test('资产画像请求失败时显示对应空状态而不是假数据', async () => {
@@ -497,4 +509,161 @@ test('计算与存储页在缺少观测容量时显示未采集而不是零值',
     if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
     else Reflect.deleteProperty(globalThis, 'window');
   }
+});
+
+const schemaEvidence = {
+  origin: 'demo' as const,
+  observedAt: null,
+  source: '内置演示目录',
+  window: 'Schema 明细 · 测试窗口',
+  isEstimate: true,
+  retention: '仅在演示环境有效',
+};
+
+const schemaColumns = [
+  {
+    name: 'order_id', type: 'LONG', nullable: false, hasDefault: false, partitionKey: false,
+    hasStatistics: true, statisticsNote: 'null 比例 0', children: [],
+  },
+  {
+    name: 'payload', type: 'STRUCT<…>', nullable: true, hasDefault: false, partitionKey: false,
+    hasStatistics: false, children: [
+      {
+        name: 'channel', type: 'STRING', nullable: true, hasDefault: false, partitionKey: false,
+        hasStatistics: false, children: [],
+      },
+    ],
+  },
+];
+
+const schemaVersion = (version: string): SchemaVersion => ({
+  version,
+  effectiveAt: '2026-12-03T06:00:00Z',
+  changeTask: 'job-orders-schema-apply-20261203',
+  changedBy: '李明',
+  changeReason: '新增 warehouse_id',
+  contractStatus: 'pending',
+  defaultsCollected: true,
+  statisticsCollected: true,
+  columns: schemaColumns,
+  renames: [],
+  evidence: schemaEvidence,
+});
+
+const breakingChange = {
+  type: 'rename-column', column: 'membership_tier', before: 'tier', after: 'membership_tier',
+  nullable: true, beforeNullable: true, hasDefault: false, renameAlias: false, destructive: true,
+};
+
+const demoAssetSchema: AssetSchema = {
+  assetId: 'orders',
+  currentVersion: schemaVersion('v18'),
+  history: [schemaVersion('v18'), schemaVersion('v17')],
+  diff: {
+    fromVersion: 'v17',
+    toVersion: 'v18',
+    changes: [breakingChange],
+    evidence: schemaEvidence,
+  },
+  compatibility: {
+    verdict: 'breaking',
+    backwardCompatible: false,
+    forwardCompatible: false,
+    requiresContractApproval: true,
+    reasons: ['重命名列 tier → membership_tier 且未登记别名：旧读取器与旧数据都无法解析该列；属于破坏性变更，需要契约审批。'],
+    changes: [breakingChange],
+    evidence: schemaEvidence,
+  },
+  constraints: {
+    collected: true,
+    items: [
+      { id: 'pk-fact-orders', kind: 'primary-key', columns: ['order_id'], enforced: true, enforcementNote: '引擎拒绝重复主键', evidence: schemaEvidence },
+      { id: 'fk-fact-orders-customer', kind: 'foreign-key', columns: ['customer_id'], referencedTable: 'lakeview.ads.customer_360', referencedColumns: ['customer_id'], enforced: false, enforcementNote: '仅登记引用关系，Iceberg 不强制外键', evidence: schemaEvidence },
+    ],
+    evidence: schemaEvidence,
+  },
+  layout: {
+    collected: true,
+    partitionFields: [{ sourceColumn: 'customer_id', transform: 'bucket', transformParameter: 16, kind: 'partition' }],
+    clusterKeys: ['warehouse_id'],
+    sortOrders: [{ column: 'event_time', direction: 'desc', nullOrder: 'nulls-last' }],
+    evidence: schemaEvidence,
+  },
+  contract: {
+    collected: true,
+    policy: {
+      enforceMode: 'reject', owner: '林可', violationsLast7d: 128, rejectedRecords: 96,
+      sampleViolation: 'channel IS NULL 共 128 条', sampleRedaction: '支付单号中段脱敏，不含客户信息',
+    },
+    violations: [
+      {
+        id: 'cv-payment-channel-null', rule: 'not-null(channel)', column: 'channel', occurredAt: '2026-11-28T03:42:00Z',
+        recordCount: 128, sample: 'PAY-2026***-8841 · channel = NULL', sampleRedacted: true,
+        qualityIncidentId: 'qi-payment-channel-null', pipelineFailureId: 'pl-payment-failure', evidence: schemaEvidence,
+      },
+    ],
+    evidence: schemaEvidence,
+  },
+  pendingRequests: {
+    collected: true,
+    items: [
+      {
+        id: 'scr-customer-retire', title: '按迁移计划下线 customer_360', requester: '沈悦',
+        submittedAt: '2026-11-03T00:00:00Z', status: 'pending', changes: [breakingChange],
+        downstreamConfirmations: 2, downstreamTotal: 5,
+        deprecation: { start: '2026-11-03T00:00:00Z', end: '2027-02-01T00:00:00Z', note: '迁移窗口内保持只读', evidence: schemaEvidence },
+        evidence: schemaEvidence,
+      },
+    ],
+    evidence: schemaEvidence,
+  },
+  evidence: schemaEvidence,
+};
+
+test('Schema 页签按 5.1.5 分块展示字段、约束、布局、版本、兼容性、契约与审批', async () => {
+  const { AssetSchema } = await server.ssrLoadModule('/src/components/asset/AssetSchema.tsx');
+  const html = renderToStaticMarkup(createElement(AssetSchema, { assetName: 'fact_orders', schema: demoAssetSchema, state: 'collected', reason: '' }));
+  for (const heading of ['当前版本', '兼容性判定', '字段定义', '约束与强制执行', '分区、聚簇与排序', '版本历史', '版本差异', '数据契约', '变更审批与弃用周期']) {
+    assert.match(html, new RegExp(`<h2[^>]*>${heading}</h2>`), `缺少分组：${heading}`);
+  }
+  assert.match(html, /<table class="asset-schema-table">/);
+  assert.match(html, /<caption>字段定义：fact_orders · v18 · 共 3 个字段（含嵌套），1 个字段可展开<\/caption>/);
+  assert.match(html, /<th scope="col">字段<\/th>/);
+  assert.match(html, /<th scope="row">/);
+  assert.match(html, /aria-expanded="false"[^>]*aria-label="展开 payload 的子字段"/);
+  assert.match(html, /aria-label="字段定义表容器"[^>]*tabindex="0"/);
+  assert.match(html, /已强制执行/);
+  assert.match(html, /已声明 · 未强制/);
+  assert.match(html, /仅登记引用关系，Iceberg 不强制外键/);
+  assert.match(html, /bucket\[16\]/);
+  assert.match(html, />warehouse_id</);
+  assert.match(html, /event_time · 降序 · NULL 在后/);
+  assert.match(html, />v17</);
+  assert.match(html, /字段改名/);
+  assert.match(html, /破坏性变更/);
+  assert.match(html, /aria-label="兼容性判定理由"/);
+  assert.match(html, /重命名列 tier → membership_tier/);
+  assert.match(html, /契约已审批|契约待审批/);
+  assert.match(html, /拒绝写入/);
+  assert.match(html, /质量事故 qi-payment-channel-null · 链路失败 pl-payment-failure/);
+  assert.match(html, /支付单号中段脱敏/);
+  assert.match(html, /样例已脱敏/);
+  assert.match(html, /2 \/ 5 个下游已确认/);
+  assert.match(html, /迁移窗口内保持只读/);
+  assert.match(html, /aria-label="证据来源：DEMO · 演示数据"/);
+  assert.doesNotMatch(html, /字段说明入口：完整字段约束/);
+});
+
+test('Schema 页签在权限受限与未接入时给出对应空状态而不是演示数据', async () => {
+  const { AssetSchema } = await server.ssrLoadModule('/src/components/asset/AssetSchema.tsx');
+  const denied = renderToStaticMarkup(createElement(AssetSchema, { assetName: 'orders', schema: null, state: 'permission-denied', reason: '当前身份无权读取该数据（HTTP 403）' }));
+  assert.match(denied, /aria-label="Schema 明细：权限受限"/);
+  assert.match(denied, /当前身份无权读取该数据（HTTP 403）/);
+  assert.doesNotMatch(denied, /字段定义/);
+  const missing = renderToStaticMarkup(createElement(AssetSchema, { assetName: 'orders', schema: null, state: 'not-connected', reason: '当前目录中不存在该资产', onRetry: () => {} }));
+  assert.match(missing, /aria-label="Schema 明细：未接入"/);
+  assert.match(missing, /重新加载 Schema/);
+  const empty = renderToStaticMarkup(createElement(AssetSchema, { assetName: 'orders', schema: null, state: 'collected', reason: '' }));
+  assert.match(empty, /aria-label="Schema 明细：空集合"/);
+  assert.doesNotMatch(empty, /字段定义/);
 });

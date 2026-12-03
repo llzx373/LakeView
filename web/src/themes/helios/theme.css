@@ -1142,3 +1142,43 @@
 [data-theme='helios'] .asset-block .snapshot-info { border-color: var(--content-border); background: var(--content-surface); color: var(--content-muted); }
 [data-theme='helios'] .asset-block .snapshot-info strong { color: var(--content-text); }
 [data-theme='helios'] .asset-evidence-source { color: var(--muted); }
+
+/* ============================================================
+   完整资产页 · Schema 页签（步骤 04）的 Helios 主题覆盖
+   仅新增规则，不改动既有样式。
+   ============================================================ */
+
+[data-theme='helios'] .asset-schema-scroll { border-color: var(--content-border); }
+[data-theme='helios'] .asset-schema-table caption,
+[data-theme='helios'] .asset-schema-table thead th,
+[data-theme='helios'] .asset-schema-note,
+[data-theme='helios'] .asset-schema-version-facts dt,
+[data-theme='helios'] .asset-schema-version-time,
+[data-theme='helios'] .asset-schema-diff-summary span,
+[data-theme='helios'] .asset-schema-subcount,
+[data-theme='helios'] .asset-schema-toggle { color: var(--content-muted); }
+[data-theme='helios'] .asset-schema-table th,
+[data-theme='helios'] .asset-schema-table td { border-color: var(--content-border); }
+[data-theme='helios'] .asset-schema-table tbody th,
+[data-theme='helios'] .asset-schema-table td,
+[data-theme='helios'] .asset-schema-version-facts dd,
+[data-theme='helios'] .asset-schema-reasons,
+[data-theme='helios'] .asset-schema-list,
+[data-theme='helios'] .asset-schema-diff-summary strong,
+[data-theme='helios'] .asset-schema-request-changes strong,
+[data-theme='helios'] .asset-schema-verdict p { color: var(--content-text); }
+[data-theme='helios'] .asset-schema-version,
+[data-theme='helios'] .asset-schema-request { border-color: var(--content-border); background: var(--content-raised); }
+[data-theme='helios'] .asset-schema-version.current { border-color: color-mix(in srgb, var(--helios-accent) 28%, transparent); }
+[data-theme='helios'] .asset-schema-version-head strong,
+[data-theme='helios'] .asset-schema-request-head h3 { color: var(--text); }
+[data-theme='helios'] .asset-schema-global-note { border-color: var(--content-border); background: var(--content-raised); color: var(--content-text); }
+[data-theme='helios'] .asset-schema-toggle,
+[data-theme='helios'] .asset-schema-tag,
+[data-theme='helios'] .asset-schema-request-changes > li { border-color: var(--content-border); background: #fff; }
+[data-theme='helios'] .asset-schema-toggle:hover { border-color: color-mix(in srgb, var(--helios-accent) 34%, transparent); color: var(--helios-accent-strong); }
+[data-theme='helios'] .asset-schema-toggle:focus-visible,
+[data-theme='helios'] .asset-schema-entry:focus-visible,
+[data-theme='helios'] .asset-schema-scroll:focus-visible { outline-color: var(--helios-accent); }
+[data-theme='helios'] .asset-schema-entry { border-color: color-mix(in srgb, var(--helios-accent) 30%, transparent); background: var(--helios-glass); color: var(--helios-accent-strong); }
+[data-theme='helios'] .asset-schema-entry:hover { border-color: var(--helios-accent); }
