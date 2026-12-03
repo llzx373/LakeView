@@ -3,8 +3,8 @@ import type { TabItem } from './components/Tabs';
 
 /**
  * 资产页签注册表。已实现的页签：概览（步骤 03）、Schema（步骤 04）、
- * 质量（步骤 06）、血缘（步骤 05）与快照与维护（步骤 11）。
- * 其余能力（13 权限、20 使用热度、21 语义）尚未实现，
+ * 质量（步骤 06）、血缘（步骤 05）、快照与维护（步骤 11）与权限与访问（步骤 13）。
+ * 其余能力（20 使用热度、21 语义）尚未实现，
  * 路线图 7.2 / 12.6 禁止为它们建立空导航，必须等对应能力落地后再追加。
  */
 export const ASSET_TABS: readonly TabItem[] = [
@@ -13,6 +13,7 @@ export const ASSET_TABS: readonly TabItem[] = [
   { id: 'quality', label: '质量' },
   { id: 'lineage', label: '血缘' },
   { id: 'snapshots', label: '快照与维护' },
+  { id: 'access', label: '权限与访问' },
 ];
 
 export const DEFAULT_ASSET_TAB = 'overview';
@@ -20,6 +21,7 @@ export const SCHEMA_ASSET_TAB = 'schema';
 export const QUALITY_ASSET_TAB = 'quality';
 export const LINEAGE_ASSET_TAB = 'lineage';
 export const SNAPSHOTS_ASSET_TAB = 'snapshots';
+export const ACCESS_ASSET_TAB = 'access';
 
 /**
  * 血缘页签的可用性。血缘图来自独立 GET 接口，
@@ -76,12 +78,29 @@ export interface AssetSnapshotsTabAvailability {
 }
 
 /**
+ * 权限与访问页签的可用性。明细来自独立 GET 接口：
+ * - 记录不可用（未接入 / 采集失败）时不建立空页签；
+ * - 返回“没有有效权限”仍算可用数据，因为策略缺口本身就是结论；
+ * - denied 与低置信度优先作为提示，避免被「N 授权」淹没。
+ */
+export interface AssetAccessTabAvailability {
+  available: boolean;
+  /** 有效权限条目数；为 0 或未采集时不显示授权计数。 */
+  grantCount?: number;
+  /** 被拒绝的访问记录数；大于 0 时优先提示。 */
+  deniedRecordCount?: number;
+  /** 低置信度分类数；大于 0 时提示需要复核。 */
+  lowConfidenceCount?: number;
+}
+
+/**
  * 返回当前可用页签：
  * - 概览始终存在，用画像字段数作为提示；
  * - Schema 仅在 schema.available=true 时追加，并显示字段数提示；
  * - 质量仅在 quality.available=true 时追加；有规则显示规则数，无规则显示「无规则」；
  * - 血缘仅在 lineage.available=true 时追加，并显示节点数提示；
- * - 快照与维护仅在 snapshots.available=true 时追加；有物理布局显示快照数，否则显示「无物理布局」。
+ * - 快照与维护仅在 snapshots.available=true 时追加；有物理布局显示快照数，否则显示「无物理布局」；
+ * - 权限与访问仅在 access.available=true 时追加；拒绝与低置信度优先作为提示。
  */
 export function buildAssetTabs(
   profile?: AssetProfile | null,
@@ -89,12 +108,14 @@ export function buildAssetTabs(
   lineage?: AssetLineageTabAvailability | null,
   quality?: AssetQualityTabAvailability | null,
   snapshots?: AssetSnapshotsTabAvailability | null,
+  access?: AssetAccessTabAvailability | null,
 ): readonly TabItem[] {
   return ASSET_TABS
     .filter((tab) => tab.id !== SCHEMA_ASSET_TAB || schema?.available === true)
     .filter((tab) => tab.id !== LINEAGE_ASSET_TAB || lineage?.available === true)
     .filter((tab) => tab.id !== QUALITY_ASSET_TAB || quality?.available === true)
     .filter((tab) => tab.id !== SNAPSHOTS_ASSET_TAB || snapshots?.available === true)
+    .filter((tab) => tab.id !== ACCESS_ASSET_TAB || access?.available === true)
     .map((tab) => {
       if (tab.id === DEFAULT_ASSET_TAB) {
         const fieldCount = profile?.fieldGuide?.fieldCount;
@@ -133,6 +154,16 @@ export function buildAssetTabs(
         const snapshotCount = snapshots?.snapshotCount;
         if (typeof snapshotCount !== 'number' || !Number.isFinite(snapshotCount) || snapshotCount <= 0) return tab;
         return { ...tab, hint: `${snapshotCount} 快照` };
+      }
+      if (tab.id === ACCESS_ASSET_TAB) {
+        const denied = access?.deniedRecordCount;
+        const lowConfidence = access?.lowConfidenceCount;
+        const grantCount = access?.grantCount;
+        const hints: string[] = [];
+        if (typeof denied === 'number' && Number.isFinite(denied) && denied > 0) hints.push(`${denied} 拒绝`);
+        if (typeof lowConfidence === 'number' && Number.isFinite(lowConfidence) && lowConfidence > 0) hints.push(`${lowConfidence} 低置信度`);
+        if (hints.length === 0 && typeof grantCount === 'number' && Number.isFinite(grantCount) && grantCount > 0) hints.push(`${grantCount} 授权`);
+        return hints.length ? { ...tab, hint: hints.join(' · ') } : tab;
       }
       return tab;
     });

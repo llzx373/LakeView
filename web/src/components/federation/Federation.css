@@ -626,3 +626,32 @@
   .interop-state-pill, .interop-risk-pill, .interop-capability, .interop-owner.is-undefined, .interop-advisory-tag, .interop-approval, .interop-advisory { border-color: CanvasText; background: Canvas; color: CanvasText; }
   .interop-billing-note > svg, .interop-access-note > svg, .interop-fdw-note > svg, .interop-warning-line > svg, .interop-error-code { color: CanvasText; }
 }
+
+/* --- 步骤 13 · 连接检查器：实际有效权限 ------------------------------------ */
+.federation-access-block { margin-top: 14px; padding-top: 13px; border-top: 1px solid var(--content-border); display: flex; flex-direction: column; gap: 9px; }
+.federation-access-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 6px 10px; }
+.federation-access-head > div > span { color: var(--content-muted); font-family: var(--mono); font-size: 12px; letter-spacing: 1px; }
+.federation-access-head h3 { display: flex; align-items: center; gap: 5px; margin: 2px 0 0; color: var(--text); font-size: 13px; font-weight: 600; }
+.federation-access-evidence { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.federation-access-refresh { padding: 3px 8px; border: 1px solid var(--content-border); border-radius: 6px; background: transparent; color: var(--content-muted); font-size: 12px; cursor: pointer; }
+.federation-access-refresh:hover { color: var(--content-text); border-color: var(--line-bright, var(--content-border)); }
+.federation-access-compare { display: grid; grid-template-columns: 1fr; gap: 7px; margin: 0; }
+.federation-access-compare > div { min-width: 0; padding: 7px 9px; border: 1px solid var(--content-border); border-radius: 8px; background: var(--content-surface); }
+.federation-access-compare dt { color: var(--content-muted); font-size: 12px; }
+.federation-access-compare dd { margin: 2px 0 0; color: var(--content-text); font-size: 12px; line-height: 1.5; }
+.federation-access-compare small { display: block; margin-top: 3px; color: var(--content-muted); font-size: 12px; line-height: 1.5; }
+.federation-access-value.positive { color: var(--mint); }
+.federation-access-value.info { color: var(--fed-remote); }
+.federation-access-value.warning { color: var(--fed-warning); }
+.federation-access-value.danger { color: var(--fed-danger); }
+.federation-access-value.pending,
+.federation-access-value.neutral { color: var(--content-muted); }
+.federation-access-summary { margin: 0; color: var(--content-text); font-size: 12px; line-height: 1.55; }
+.federation-access-summary.danger { color: var(--fed-danger); }
+.federation-access-summary.warning { color: var(--fed-warning); }
+.federation-access-summary.positive { color: var(--mint); }
+.federation-access-grants { margin: 0; color: var(--content-text); font-size: 12px; line-height: 1.55; }
+.federation-access-grants small { color: var(--content-muted); font-size: 12px; }
+.federation-access-note { margin: 0; color: var(--content-text); font-size: 12px; line-height: 1.55; }
+.federation-access-note.muted { color: var(--content-muted); }
+.federation-access-boundary { margin: 0; padding: 7px 9px; border: 1px dashed color-mix(in srgb, var(--fed-warning) 40%, transparent); border-radius: 8px; color: var(--content-muted); font-size: 12px; line-height: 1.55; }

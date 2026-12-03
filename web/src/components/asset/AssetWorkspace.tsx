@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, Database, RefreshCw } from 'lucide-react';
-import type { Asset, AssetProfile, AssetQuality as AssetQualityModel, AssetSchema as AssetSchemaModel, ImpactAnalysis, LineageGraph, LineageGraphQuery, MaintenanceDetail, SnapshotDetail } from '../../types';
+import type { AccessPermissionChange, AccessRecord, Asset, AssetAccess as AssetAccessModel, AssetProfile, AssetQuality as AssetQualityModel, AssetSchema as AssetSchemaModel, ImpactAnalysis, LineageGraph, LineageGraphQuery, MaintenanceDetail, SnapshotDetail } from '../../types';
 import { assetValue } from '../../assetViews';
 import { buildAssetTabs, resolveAssetTab } from '../../assetTabs';
 import { describeTableType } from '../../assetProfile';
@@ -9,6 +9,7 @@ import { DEFAULT_SNAPSHOT_LIMIT } from '../../snapshotHealth';
 import { useResource } from '../../useResource';
 import { TabPanel, Tabs } from '../Tabs';
 import { EvidenceBadge, EvidenceDetail } from '../Evidence';
+import { AssetAccess } from './AssetAccess';
 import { AssetLineage } from './AssetLineage';
 import { AssetOverview } from './AssetOverview';
 import { AssetQuality } from './AssetQuality';
@@ -25,8 +26,8 @@ interface AssetWorkspaceProps {
 
 /**
  * 完整资产工作区：取代右侧 300px 窄栏，占满内容宽度。
- * 页签只注册已实现能力（概览、Schema、质量、血缘）；画像、Schema、质量与血缘明细
- * 各自走独立 GET + Record[T]，不进入 2 秒一次的 SSE 快照。
+ * 页签只注册已实现能力（概览、Schema、质量、血缘、快照与维护、权限与访问）；
+ * 各项明细各自走独立 GET + Record[T] / Collection[T]，不进入 2 秒一次的 SSE 快照。
  */
 export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<string>(() => resolveAssetTab(initialTab));
@@ -42,11 +43,21 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
     [asset.id, snapshotLimit],
   );
   const snapshotsResource = useResource<SnapshotDetail>(snapshotsUrl, { shape: 'record' });
+  const accessUrl = `/api/v1/assets/${encodeURIComponent(asset.id)}/access`;
+  const accessResource = useResource<AssetAccessModel>(accessUrl, { shape: 'record' });
+  const accessRecordsUrl = useMemo(
+    () => `/api/v1/assets/${encodeURIComponent(asset.id)}/access/records?limit=50`,
+    [asset.id],
+  );
+  const accessRecordsResource = useResource<AccessRecord>(accessRecordsUrl, { shape: 'collection' });
+  const accessChangesUrl = `/api/v1/assets/${encodeURIComponent(asset.id)}/access/changes`;
+  const accessChangesResource = useResource<AccessPermissionChange>(accessChangesUrl, { shape: 'collection' });
   const profile = resource.record;
   const schema = schemaResource.record;
   const quality = qualityResource.record;
   const lineage = lineageResource.record;
   const snapshots = snapshotsResource.record;
+  const access = accessResource.record;
   // Schema 页签只在确有字段数据时展示：资产模型已有字段，或 Schema 接口返回了可用明细。
   const schemaAvailable = Boolean(schema) || (asset.schemaFields?.length ?? 0) > 0;
   // 页签提示使用顶层字段数，与概览页的字段摘要保持一致；含嵌套的总数在 Schema 页签内展示。
@@ -64,6 +75,12 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
   const snapshotsAvailable = Boolean(snapshots);
   const snapshotCount = snapshots?.snapshots.value?.retainedSnapshotCount ?? 0;
   const snapshotsPhysical = snapshots?.hasPhysicalLayout;
+  // 权限与访问页签只在聚合可用时展示：策略未配置或全部未采集本身也是需要解释的结论。
+  // 被拒绝访问与低置信度分类优先出现在页签提示里，避免被「N 授权」淹没。
+  const accessAvailable = Boolean(access);
+  const accessGrantCount = access?.effectiveGrants.state === 'collected' ? access.effectiveGrants.items.length : 0;
+  const accessDeniedCount = access?.deniedRecordCount ?? 0;
+  const accessLowConfidenceCount = access?.sensitivity.lowConfidenceCount ?? 0;
   const columnOptions = useMemo(() => {
     const fromSchema = schema?.currentVersion?.columns?.map((column) => column.name).filter(Boolean) ?? [];
     const fromAsset = asset.schemaFields?.map((field) => field.name).filter(Boolean) ?? [];
@@ -76,8 +93,9 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
       { available: lineageAvailable, nodeCount: lineageNodeCount, maskedCount: lineageMaskedCount },
       { available: qualityAvailable, ruleCount: qualityRuleCount, failedRuleCount: qualityFailedCount, scoreState: quality?.score?.scoreState },
       { available: snapshotsAvailable, snapshotCount, hasPhysicalLayout: snapshotsPhysical },
+      { available: accessAvailable, grantCount: accessGrantCount, deniedRecordCount: accessDeniedCount, lowConfidenceCount: accessLowConfidenceCount },
     ),
-    [profile, schemaAvailable, schemaFieldCount, lineageAvailable, lineageNodeCount, lineageMaskedCount, qualityAvailable, qualityRuleCount, qualityFailedCount, quality?.score?.scoreState, snapshotsAvailable, snapshotCount, snapshotsPhysical],
+    [profile, schemaAvailable, schemaFieldCount, lineageAvailable, lineageNodeCount, lineageMaskedCount, qualityAvailable, qualityRuleCount, qualityFailedCount, quality?.score?.scoreState, snapshotsAvailable, snapshotCount, snapshotsPhysical, accessAvailable, accessGrantCount, accessDeniedCount, accessLowConfidenceCount],
   );
   const active = resolveAssetTab(activeTab, tabs);
   const impactUrl = useMemo(() => buildImpactRequestUrl(asset.id, lineageQuery.column), [asset.id, lineageQuery.column]);
@@ -197,6 +215,31 @@ export function AssetWorkspace({ asset, onBack, onRefresh, initialTab }: AssetWo
             onRetry={() => {
               void snapshotsResource.reload();
               void maintenanceResource.reload();
+            }}
+          />
+        </TabPanel>
+      )}
+      {accessAvailable && (
+        <TabPanel idBase={idBase} id="access" active={active === 'access'} className="asset-tab-panel">
+          <AssetAccess
+            assetId={asset.id}
+            assetName={asset.name}
+            access={access}
+            state={accessResource.state}
+            reason={accessResource.reason}
+            evidence={accessResource.evidence ?? null}
+            records={accessRecordsResource.data}
+            recordsState={accessRecordsResource.state}
+            recordsReason={accessRecordsResource.reason}
+            recordsEvidence={accessRecordsResource.evidence ?? null}
+            changes={accessChangesResource.data}
+            changesState={accessChangesResource.state}
+            changesReason={accessChangesResource.reason}
+            changesEvidence={accessChangesResource.evidence ?? null}
+            onRetry={() => {
+              void accessResource.reload();
+              void accessRecordsResource.reload();
+              void accessChangesResource.reload();
             }}
           />
         </TabPanel>

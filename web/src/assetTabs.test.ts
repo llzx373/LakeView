@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  ACCESS_ASSET_TAB,
   ASSET_TABS,
   DEFAULT_ASSET_TAB,
   LINEAGE_ASSET_TAB,
@@ -13,18 +14,20 @@ import {
 } from './assetTabs.ts';
 import type { AssetProfile } from './types.ts';
 
-test('已注册页签为概览、Schema、质量、血缘与快照与维护，未实现能力不建立空导航', () => {
-  assert.deepEqual(ASSET_TABS.map((tab) => tab.id), ['overview', 'schema', 'quality', 'lineage', 'snapshots']);
+test('已注册页签为概览、Schema、质量、血缘、快照与维护与权限与访问，未实现能力不建立空导航', () => {
+  assert.deepEqual(ASSET_TABS.map((tab) => tab.id), ['overview', 'schema', 'quality', 'lineage', 'snapshots', 'access']);
   assert.equal(ASSET_TABS[0].label, '概览');
   assert.equal(ASSET_TABS[1].label, 'Schema');
   assert.equal(ASSET_TABS[2].label, '质量');
   assert.equal(ASSET_TABS[3].label, '血缘');
   assert.equal(ASSET_TABS[4].label, '快照与维护');
+  assert.equal(ASSET_TABS[5].label, '权限与访问');
   assert.equal(DEFAULT_ASSET_TAB, 'overview');
   assert.equal(SCHEMA_ASSET_TAB, 'schema');
   assert.equal(QUALITY_ASSET_TAB, 'quality');
   assert.equal(LINEAGE_ASSET_TAB, 'lineage');
   assert.equal(SNAPSHOTS_ASSET_TAB, 'snapshots');
+  assert.equal(ACCESS_ASSET_TAB, 'access');
 });
 
 test('Schema 页签只在数据可用时展示', () => {
@@ -90,6 +93,25 @@ test('快照与维护页签只在快照明细可用时展示，视图资产保�
   assert.equal(resolveAssetTab('snapshots', buildAssetTabs(null, null, null, null, { available: true })), 'snapshots');
 });
 
+test('权限与访问页签只在聚合可用时展示，拒绝与低置信度优先作为提示', () => {
+  assert.deepEqual(buildAssetTabs(null, null, null, null, null, { available: false }).map((tab) => tab.id), ['overview']);
+  const basic = buildAssetTabs(null, null, null, null, null, { available: true, grantCount: 12 });
+  assert.deepEqual(basic.map((tab) => tab.id), ['overview', 'access']);
+  assert.equal(basic[1].hint, '12 授权');
+  const risk = buildAssetTabs(null, null, null, null, null, { available: true, grantCount: 12, deniedRecordCount: 2, lowConfidenceCount: 3 });
+  assert.equal(risk[1].hint, '2 拒绝 · 3 低置信度');
+  const lowConfidence = buildAssetTabs(null, null, null, null, null, { available: true, grantCount: 4, lowConfidenceCount: 4 });
+  assert.equal(lowConfidence[1].hint, '4 低置信度');
+  const noCount = buildAssetTabs(null, null, null, null, null, { available: true });
+  assert.equal(noCount[1].hint, undefined);
+  assert.deepEqual(
+    buildAssetTabs(null, { available: true }, { available: true }, { available: true, ruleCount: 2 }, { available: true, snapshotCount: 3 }, { available: true, grantCount: 5 }).map((tab) => tab.id),
+    ['overview', 'schema', 'quality', 'lineage', 'snapshots', 'access'],
+  );
+  assert.equal(resolveAssetTab('access', buildAssetTabs(null)), 'overview');
+  assert.equal(resolveAssetTab('access', buildAssetTabs(null, null, null, null, null, { available: true })), 'access');
+});
+
 test('概览页签继续显示画像字段数提示，未采集时不显示 0', () => {
   const withFields = buildAssetTabs({ fieldGuide: { fieldCount: 5 } } as unknown as AssetProfile);
   assert.equal(withFields.length, 1);
@@ -128,11 +150,13 @@ test('页签判断只认已实现页签', () => {
   assert.equal(isAssetTabId('quality'), true);
   assert.equal(isAssetTabId('lineage'), true);
   assert.equal(isAssetTabId('snapshots'), true);
+  assert.equal(isAssetTabId('access'), true);
   assert.equal(isAssetTabId(' schema '), true);
   assert.equal(isAssetTabId(' quality '), true);
   assert.equal(isAssetTabId(' lineage '), true);
   assert.equal(isAssetTabId(' snapshots '), true);
-  for (const id of ['access', 'usage', 'semantic', '', null, undefined]) {
+  assert.equal(isAssetTabId(' access '), true);
+  for (const id of ['usage', 'semantic', '', null, undefined]) {
     assert.equal(isAssetTabId(id), false, `${String(id)} 不应被当作已实现页签`);
   }
   assert.equal(isAssetTabId('schema', buildAssetTabs(null)), false);

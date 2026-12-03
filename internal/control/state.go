@@ -61,6 +61,12 @@ type State struct {
 	// 引擎读写矩阵、表类型责任、Catalog 同步、写冲突、成本口径 / Egress 风险与责任矩阵。
 	// 它通过独立 GET 返回 Record[InteropBoundary]，不进入 2 秒一次的 SSE 快照。
 	interop map[string]*InteropBoundary
+	// access 是步骤 13 的实际权限、敏感数据与访问审计演示域：有效权限、四类策略、
+	// 敏感分类、访问记录、权限变更、凭证与网络边界。它通过独立 GET 返回
+	// Record[AssetAccess] / Collection[AccessRecord] / Collection[PermissionChange]，
+	// 不进入 2 秒一次的 SSE 快照；connectionAccess 承载连接访问意图与实际生效权限。
+	access           map[string]*assetAccessDomain
+	connectionAccess map[string]*ConnectionAccessSummary
 }
 
 func NewState() *State {
@@ -137,6 +143,10 @@ func NewState() *State {
 	// 互操作演示域在联邦工作区之后构造：连接 ID、名称与访问模式直接取自快照，
 	// 避免两处枚举漂移；它同样不进入 SSE 快照，读取时深拷贝。
 	state.interop = demoInteropBoundaries(state.snapshot.Federation, now)
+	// 权限与访问演示域依赖资产目录（资产 ID / 名称）、继承链与四类策略；
+	// 连接访问摘要复用联邦连接定义，二者都不进入 SSE 快照，读取时深拷贝。
+	state.access = demoAccessDomains(assets, now)
+	state.connectionAccess = demoConnectionAccess(state.snapshot.Federation, now)
 	state.generator.Generate(&state.snapshot, now, state.manualStatuses)
 	return state
 }

@@ -1174,6 +1174,258 @@ export interface InteropBoundary {
   evidence: EvidenceMeta;
 }
 
+/* ---------------------------------------------------------------------------
+ * 权限与访问领域模型（路线图 5.1.4），与 internal/control/access.go 严格镜像。
+ * 全部通过独立 GET 返回，不进入 SSE 快照；未配置策略与未采集策略必须分开。
+ * ------------------------------------------------------------------------- */
+
+export type AccessObjectLevel = 'catalog' | 'schema' | 'table' | 'column';
+export type AccessPrivilege = 'select' | 'insert' | 'update' | 'delete' | 'create' | 'drop' | 'alter' | 'all';
+export type GranteeType = 'user' | 'group' | 'role' | 'service-account';
+
+export interface Grantee {
+  type: GranteeType | string;
+  name: string;
+}
+
+export type AccessGrantSource = 'direct' | 'group' | 'role' | 'tag-policy';
+
+export interface AccessGrantOrigin {
+  source: AccessGrantSource | string;
+  path: string[];
+  grantedBy: string;
+  grantedAt?: string | null;
+  deny: boolean;
+  tag?: string;
+  note?: string;
+}
+
+/** 一个主体在某个对象上实际生效的权限；deny 优先于 allow。 */
+export interface EffectiveGrant {
+  grantee: Grantee;
+  objectLevel: AccessObjectLevel | string;
+  object: string;
+  privilege: AccessPrivilege | string;
+  allowed: boolean;
+  explicitDeny: boolean;
+  source: AccessGrantSource | string;
+  sourcePath: string[];
+  sources: AccessGrantOrigin[];
+  grantedBy: string;
+  grantedAt?: string | null;
+  note?: string;
+}
+
+/** 策略配置状态：configured / not-configured / not-collected 三态不可混淆。 */
+export type AccessPolicyState = 'configured' | 'not-configured' | 'not-collected';
+/** 策略展示四态：已强制 / 已声明 / 未配置 / 未采集。 */
+export type AccessPolicyDisplayState = 'enforced' | 'declared' | 'not-configured' | 'not-collected';
+
+export interface AccessPolicyFamily<T> {
+  state: AccessPolicyState | string;
+  reason?: string;
+  /** 仅在 state=configured 时有效：该类策略是否全部真正强制执行。 */
+  enforced: boolean;
+  items: T[];
+  evidence: EvidenceMeta;
+}
+
+export interface AccessRowFilterPolicy {
+  name: string;
+  expression: string;
+  scope: string;
+  appliesTo: string[];
+  enabled: boolean;
+  enforced: boolean;
+  note?: string;
+}
+
+export type AccessColumnMasking = 'full' | 'partial' | 'hash' | 'null';
+
+export interface AccessColumnMaskPolicy {
+  name: string;
+  column: string;
+  masking: AccessColumnMasking | string;
+  appliesTo: string[];
+  enabled: boolean;
+  enforced: boolean;
+  note?: string;
+}
+
+export interface AccessTagPolicy {
+  name: string;
+  tag: string;
+  effect: string;
+  appliesTo: string;
+  privileges: AccessPrivilege[];
+  enabled: boolean;
+  enforced: boolean;
+  note?: string;
+}
+
+export interface AccessProjectionRestriction {
+  name: string;
+  restriction: string;
+  maxColumns?: number | null;
+  allowedAggregations: string[];
+  appliesTo: string[];
+  enabled: boolean;
+  enforced: boolean;
+  note?: string;
+}
+
+export interface AccessPolicies {
+  rowFilters: AccessPolicyFamily<AccessRowFilterPolicy>;
+  columnMasks: AccessPolicyFamily<AccessColumnMaskPolicy>;
+  tagPolicies: AccessPolicyFamily<AccessTagPolicy>;
+  projectionRestrictions: AccessPolicyFamily<AccessProjectionRestriction>;
+}
+
+export interface AccessPolicySummary {
+  families: number;
+  enforced: number;
+  declared: number;
+  notConfigured: number;
+  notCollected: number;
+  enforcedItems: number;
+  declaredItems: number;
+}
+
+export type AccessSensitiveTag = 'pii' | 'financial' | 'contact' | 'secret';
+export type AccessClassificationSource = 'manual' | 'automated-scanner' | 'inherited-from-lineage';
+
+export interface AccessSensitiveClassification {
+  column: string;
+  tag: AccessSensitiveTag | string;
+  source: AccessClassificationSource | string;
+  confidence: number;
+  lastScannedAt?: string | null;
+  note?: string;
+  /** 由阈值计算：true 时只能展示为「低置信度建议」，不能当作确定结论。 */
+  lowConfidence: boolean;
+}
+
+export interface AccessSensitivityScan {
+  state: DataState;
+  reason?: string;
+  threshold: number;
+  classifications: AccessSensitiveClassification[];
+  lowConfidenceCount: number;
+  note?: string;
+  evidence: EvidenceMeta;
+}
+
+/** 聚合中可独立缺失的分块：collected / empty / not-collected。 */
+export interface AccessSection<T> {
+  state: DataState;
+  reason?: string;
+  items: T[];
+  evidence: EvidenceMeta;
+}
+
+export type AccessPermissionChangeType = 'grant' | 'revoke' | 'deny' | 'revoke-deny' | 'modify';
+
+export interface AccessPermissionChange {
+  id: string;
+  changedAt?: string | null;
+  changedBy: string;
+  grantee: Grantee;
+  objectLevel: AccessObjectLevel | string;
+  object: string;
+  before: AccessPrivilege[];
+  after: AccessPrivilege[];
+  changeType: AccessPermissionChangeType | string;
+  reason: string;
+  evidence: EvidenceMeta;
+}
+
+export type AccessAction = 'select' | 'export';
+export type AccessOutcome = 'allowed' | 'denied';
+
+export interface AccessRecord {
+  id: string;
+  actor: string;
+  actorRole: string;
+  object: string;
+  columns: string[];
+  accessedAt?: string | null;
+  sourceApp: string;
+  /** null 表示结果规模未采集，不能当作 0 行。 */
+  resultRows?: number | null;
+  action: AccessAction | string;
+  outcome: AccessOutcome | string;
+  denialReason?: string;
+  evidence: EvidenceMeta;
+}
+
+export type AccessCredentialType = 'vended' | 'static-secret-ref' | 'workload-identity';
+
+export interface AccessCredentialInfo {
+  type: AccessCredentialType | string;
+  /** 只放引用，绝不放任何密钥值。 */
+  secretRef: string;
+  lastRotatedAt?: string | null;
+  expiresAt?: string | null;
+  rotationOwner: string;
+  note?: string;
+  evidence: EvidenceMeta;
+}
+
+export type AccessSourceIPPolicy = 'allowlist' | 'any' | 'not-collected';
+
+export interface AccessNetworkBoundary {
+  privateLink: boolean;
+  proxy: string;
+  sourceIPPolicy: AccessSourceIPPolicy | string;
+  allowedCIDRs: string[];
+  note?: string;
+  evidence: EvidenceMeta;
+}
+
+/** GET /api/v1/assets/{id}/access 的单对象载荷。 */
+export interface AssetAccess {
+  assetId: string;
+  assetName: string;
+  effectiveGrants: AccessSection<EffectiveGrant>;
+  policies: AccessPolicies;
+  policySummary: AccessPolicySummary;
+  sensitivity: AccessSensitivityScan;
+  credential: AccessCredentialInfo;
+  networkBoundary: AccessNetworkBoundary;
+  accessRecordCount: number;
+  deniedRecordCount: number;
+  permissionChangeCount: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export type AccessIntent = 'read-only' | 'read-write' | 'unverified';
+export type AccessEffectiveMode = 'read-only' | 'read-write' | 'not-collected';
+export type AccessConsistency = 'consistent' | 'inconsistent' | 'unverified';
+
+export interface AccessEffectiveAccess {
+  mode: AccessEffectiveMode | string;
+  verified: boolean;
+  source: string;
+  note: string;
+  grantees: EffectiveGrant[];
+}
+
+/** GET /api/v1/federation/connections/{id}/access 的单对象载荷。 */
+export interface ConnectionAccessSummary {
+  connectionId: string;
+  connectionName: string;
+  connectionKind: 'catalog' | 'fdw' | string;
+  intent: AccessIntent | string;
+  intentNote: string;
+  effective: AccessEffectiveAccess;
+  consistency: AccessConsistency | string;
+  consistencyReason: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+
 export interface Snapshot {
   sampleId: number;
   timestamp: string;

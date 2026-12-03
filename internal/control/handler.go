@@ -70,6 +70,12 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	// 步骤 12：开放表格式互操作与责任边界。按需 GET，不进入 2 秒 SSE 快照；
 	// 未知连接 404 + state=not-connected，连接存在但未编排时 200 + not-collected。
 	handler.mux.HandleFunc("GET /api/v1/federation/connections/{id}/interop", handler.connectionInterop)
+	// 步骤 13：实际权限、敏感数据与访问审计。四个按需 GET，不进入 2 秒 SSE 快照；
+	// 未知资产 / 连接 404 + not-connected，非法 limit / outcome / action 返回 400。
+	handler.mux.HandleFunc("GET /api/v1/assets/{id}/access", handler.assetAccess)
+	handler.mux.HandleFunc("GET /api/v1/assets/{id}/access/records", handler.assetAccessRecords)
+	handler.mux.HandleFunc("GET /api/v1/assets/{id}/access/changes", handler.assetPermissionChanges)
+	handler.mux.HandleFunc("GET /api/v1/federation/connections/{id}/access", handler.connectionAccess)
 	handler.mux.Handle("GET /", spaHandler(uiDist))
 	return cors(handler.mux)
 }
@@ -970,6 +976,129 @@ func (h *Handler) connectionInterop(writer http.ResponseWriter, request *http.Re
 	}
 	boundary := result.Boundary
 	writeJSON(writer, http.StatusOK, NewRecord(&boundary, boundary.Evidence))
+}
+
+// assetAccess 返回单资产权限与访问聚合 Record[AssetAccess]。
+// 有效权限、四类策略、敏感分类、凭证与网络边界都是按需明细，不进入 SSE 快照；
+// 未知资产返回 404 + not-connected，不能把「没有该资产」展示成「没有权限数据」。
+func (h *Handler) assetAccess(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	access, ok := h.state.AssetAccessByID(id)
+	if !ok {
+		record, err := NewMissingRecord[AssetAccess](
+			DataStateNotConnected,
+			fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法提供权限与访问明细", id),
+			demoAccessEvidence("权限与访问 · 未命中当前演示目录"),
+		)
+		if err != nil {
+			writeError(writer, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(writer, http.StatusNotFound, record)
+		return
+	}
+	writeJSON(writer, http.StatusOK, NewRecord(&access, access.Evidence))
+}
+
+// assetAccessRecords 返回资产访问记录 Collection[AccessRecord]。
+// limit 必须是 1..100，outcome / action 为空表示不过滤；非法参数返回 400，
+// 未知资产返回 404 + not-connected，过滤后为空返回 empty（不是未采集）。
+func (h *Handler) assetAccessRecords(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	query := request.URL.Query()
+	filter, err := ParseAccessRecordFilter(query.Get("limit"), query.Get("outcome"), query.Get("action"))
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	collection, err := h.state.AssetAccessRecords(id, filter)
+	if err != nil {
+		if errors.Is(err, ErrAccessAssetUnknown) {
+			missing, missingErr := NewMissingCollection[AccessRecord](
+				DataStateNotConnected,
+				fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法提供访问记录", id),
+				demoAccessEvidence("访问记录 · 未命中当前演示目录"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		if errors.Is(err, ErrAccessQueryInvalid) {
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, collection)
+}
+
+// assetPermissionChanges 返回资产权限变更历史 Collection[PermissionChange]。
+// 变更记录按时间从新到旧返回；没有变更记录时是 empty，不是 not-collected。
+func (h *Handler) assetPermissionChanges(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	collection, err := h.state.AssetPermissionChanges(id)
+	if err != nil {
+		if errors.Is(err, ErrAccessAssetUnknown) {
+			missing, missingErr := NewMissingCollection[PermissionChange](
+				DataStateNotConnected,
+				fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法提供权限变更历史", id),
+				demoAccessEvidence("权限变更历史 · 未命中当前演示目录"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, collection)
+}
+
+// connectionAccess 返回单连接的访问意图与实际生效权限 Record[ConnectionAccessSummary]。
+// 只读意图不等于远端已强制只读：无法验证时返回 unverified 与原因。
+// 未知连接 404 + not-connected；连接存在但未编排时 200 + not-collected。
+func (h *Handler) connectionAccess(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	result, err := h.state.ConnectionAccessByID(id)
+	if err != nil {
+		if errors.Is(err, ErrAccessConnectionUnknown) {
+			missing, missingErr := NewMissingRecord[ConnectionAccessSummary](
+				DataStateNotConnected,
+				fmt.Sprintf("当前联邦演示数据中不存在 id 为 %q 的连接，无法提供实际有效权限", id),
+				demoAccessEvidence("连接实际有效权限 · 未命中当前演示连接"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if result.State != DataStateCollected {
+		missing, missingErr := NewMissingRecord[ConnectionAccessSummary](
+			result.State,
+			result.Reason,
+			demoAccessEvidence("连接实际有效权限 · 未采集"),
+		)
+		if missingErr != nil {
+			writeError(writer, http.StatusInternalServerError, missingErr.Error())
+			return
+		}
+		writeJSON(writer, http.StatusOK, missing)
+		return
+	}
+	summary := result.Summary
+	writeJSON(writer, http.StatusOK, NewRecord(&summary, summary.Evidence))
 }
 
 func decodeJSON(writer http.ResponseWriter, request *http.Request, target any) error {

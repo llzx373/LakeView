@@ -4,6 +4,7 @@ import type { FederationConnection, FederationMapping } from '../../types';
 import { getMappingCounts, getMappingStatusLabel } from '../../federation';
 import { cx } from '../../utils';
 import { FederationStatusBadge, HealthStatus, OriginBadge } from './Badges';
+import { ConnectionAccess } from './ConnectionAccess';
 import type { MirrorLayer } from './MirrorScene';
 
 const MirrorScene = lazy(() => import('./MirrorScene'));
@@ -62,6 +63,7 @@ export default function MirrorWorkspace({ connection, onOpenXray }: { connection
       <p className="federation-connection-description">{connection.description}</p>
       <section className="federation-health-section"><div className="inspector-section-title"><span>健康平面</span><small>状态不可互相替代</small></div><div className="federation-health-list">{connection.health.map((health) => <details key={health.id}><summary><span>{health.label}</span><HealthStatus status={health.status} /></summary><p>{health.detail}</p><OriginBadge origin={health.origin} compact /></details>)}</div></section>
       <section className="federation-definition-section"><div className="inspector-section-title"><span>定义与访问边界</span><ShieldCheck size={14} /></div><dl><div><dt>提供方</dt><dd>{connection.provider}</dd></div><div><dt>远端端点</dt><dd><code>{connection.endpoint}</code></dd></div><div><dt>本地对象</dt><dd><code>{connection.localName}</code></dd></div><div><dt>访问模式</dt><dd>{connection.access === 'read-only' ? '只读意图' : connection.access === 'read-write' ? '读写意图' : '未验证'}</dd></div><div><dt>负责人</dt><dd>{connection.owner}</dd></div><div><dt>范围</dt><dd>{connection.syncScope}</dd></div></dl><div className="federation-capabilities">{connection.capabilities.map((capability) => <span key={capability}><CheckCircle2 size={11} />{capability}</span>)}</div></section>
+      <ConnectionAccess connection={connection} />
       <div className="federation-inspector-actions">{connection.kind === 'catalog' ? <button className="secondary-action" disabled={!connection.mappings.length} onClick={() => { setLayer('snapshot'); setView('scene'); }}><FileClock size={14} />查看快照对齐</button> : <button className="secondary-action" disabled={!connection.query} onClick={onOpenXray}><Network size={14} />{connection.query ? '打开 X-Ray 查询透视' : '未采集查询证据'}</button>}<small>{connection.origin === 'demo' ? '演示状态不会触发外部请求。' : '配置状态需要真实执行结果才能转为已验证。'}</small></div>
     </aside>
   </>;
