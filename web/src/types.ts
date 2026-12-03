@@ -88,6 +88,14 @@ export interface Pipeline {
   updatedAt: string;
 }
 
+/** 目录字段定义；步骤 04（Schema 治理）会扩展嵌套字段、约束与数据契约。 */
+export interface AssetField {
+  name: string;
+  type: string;
+  nullable: boolean;
+  comment?: string;
+}
+
 export interface Asset {
   id: string;
   name: string;
@@ -99,6 +107,20 @@ export interface Asset {
   freshness: string;
   owner: string;
   quality: number;
+  /**
+   * 目录元数据：全部来自资产模型本身。
+   * 缺失表示“未采集”，前端不得回退到固定 Schema、固定快照号或固定格式标签。
+   */
+  schemaVersion?: string;
+  schemaFields?: AssetField[];
+  currentSnapshotId?: string;
+  snapshotCommittedAt?: string | null;
+  compression?: string;
+  fileFormat?: string;
+  maintenanceStatus?: string;
+  /** 按提交窗口聚合的快照活跃度序列，驱动快照时间条。 */
+  snapshotActivity?: number[];
+  evidence?: EvidenceMeta;
 }
 
 export interface EventItem {

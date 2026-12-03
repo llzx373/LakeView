@@ -43,6 +43,16 @@ type Pipeline struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
+// AssetField 是目录中一张表的字段定义。
+// 步骤 04（Schema 治理）会在此基础上扩展嵌套字段、约束、分区与数据契约，
+// 本步骤只保证字段来自资产模型本身，而不是前端固定数组。
+type AssetField struct {
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	Nullable bool   `json:"nullable"`
+	Comment  string `json:"comment,omitempty"`
+}
+
 type Asset struct {
 	ID        string  `json:"id"`
 	Name      string  `json:"name"`
@@ -54,6 +64,22 @@ type Asset struct {
 	Freshness string  `json:"freshness"`
 	Owner     string  `json:"owner"`
 	Quality   float64 `json:"quality"`
+
+	// 目录元数据：每张表各自独立，前端不得再用固定 Schema、固定快照号或固定格式标签。
+	// 缺失（空字符串 / 空切片）表示“未采集”，而不是零值或默认值。
+	SchemaVersion       string       `json:"schemaVersion"`
+	SchemaFields        []AssetField `json:"schemaFields"`
+	CurrentSnapshotID   string       `json:"currentSnapshotId"`
+	SnapshotCommittedAt *time.Time   `json:"snapshotCommittedAt,omitempty"`
+	Compression         string       `json:"compression"`
+	FileFormat          string       `json:"fileFormat"`
+	MaintenanceStatus   string       `json:"maintenanceStatus"`
+	// SnapshotActivity 是按提交窗口聚合的快照活跃度序列，用于驱动快照时间条；
+	// 步骤 11（快照维护）会用真实 Snapshot 列表与文件指标替换它。
+	SnapshotActivity []float64 `json:"snapshotActivity"`
+	// Evidence 标记整块目录元数据的真实来源。内置演示目录必须是 demo，
+	// 不得伪装成 runtime 采集结果。
+	Evidence EvidenceMeta `json:"evidence"`
 }
 
 type Event struct {

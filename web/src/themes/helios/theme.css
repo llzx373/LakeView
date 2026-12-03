@@ -1090,3 +1090,16 @@
 [data-theme='helios'] .tab-button.active { color: var(--helios-accent-strong); border-color: color-mix(in srgb, var(--helios-accent) 34%, transparent); background: var(--helios-accent-soft); }
 [data-theme='helios'] .tab-button:focus-visible { outline-color: var(--helios-accent); }
 [data-theme='helios'] .overview-capacity { border-top-color: var(--content-border); background: transparent; }
+
+/* ============================================================
+   资产可信度 · 目录元数据与快照活跃度（步骤 02）
+   仅新增类，不改动既有样式。
+   ============================================================ */
+
+[data-theme='helios'] .catalog-coverage-chip { color: #5d6fc1; border-color: #dfe4f6; border-radius: 10px; background: rgba(255,255,255,.55); }
+[data-theme='helios'] .catalog-coverage .evidence-badge { background: #fff; }
+[data-theme='helios'] .asset-attr-list { border-color: #e3e8f0; border-radius: 12px; background: #f7f9fc; }
+[data-theme='helios'] .asset-attr-list dt { color: var(--muted); font-size: 12px; }
+[data-theme='helios'] .asset-attr-list dd { color: #24314b; }
+[data-theme='helios'] .asset-inspector-evidence .evidence-badge { background: #fff; }
+[data-theme='helios'] .time-travel-missing { border-color: #dfe5ef; color: var(--muted); background: #f7f9fc; }

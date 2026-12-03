@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLakeview } from './api';
 import { useTheme } from './theme/ThemeProvider';
 import { isRuntimeCluster } from './resources';
-import { getFederationFromSearch, getPageFromSearch, getPipelineFromSearch, withFederationInUrl, withPageInUrl, withPipelineInUrl } from './pageNavigation';
+import { getAssetFromSearch, getFederationFromSearch, getPageFromSearch, getPipelineFromSearch, withAssetInUrl, withFederationInUrl, withPageInUrl, withPipelineInUrl } from './pageNavigation';
 import type { ToastTone } from './toastAccessibility';
 import type { PageKey, PipelineDraft, Service } from './types';
 import { Header, StatusBar } from './components/Shell';
@@ -37,6 +37,7 @@ export default function App() {
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [selectedPipelineId, setSelectedPipelineId] = useState<string | undefined>(() => getPipelineFromSearch(window.location.search));
   const [selectedFederationId, setSelectedFederationId] = useState<string | undefined>(() => getFederationFromSearch(window.location.search));
+  const [selectedAssetId, setSelectedAssetId] = useState<string | undefined>(() => getAssetFromSearch(window.location.search));
   const [toast, setToast] = useState<{ title: string; detail: string; tone: ToastTone } | null>(null);
   const dismissToast = useCallback(() => setToast(null), []);
 
@@ -62,6 +63,19 @@ export default function App() {
     window.history.replaceState({ ...window.history.state, federation: id }, '', next);
   }, []);
 
+  const selectAsset = useCallback((id?: string) => {
+    setSelectedAssetId(id);
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    const next = withAssetInUrl(id, window.location.href);
+    if (next !== current) window.history.replaceState({ ...window.history.state, asset: id }, '', next);
+  }, []);
+
+  const openAsset = useCallback((id: string) => {
+    setSelectedAssetId(id);
+    navigate('assets');
+    window.history.replaceState({ page: 'assets', asset: id }, '', withAssetInUrl(id, window.location.href));
+  }, [navigate]);
+
   const openPipeline = useCallback((id: string, destination: PageKey = 'pipelines') => {
     setSelectedPipelineId(id);
     navigate(destination);
@@ -75,6 +89,7 @@ export default function App() {
       setPage(getPageFromSearch(window.location.search));
       setSelectedPipelineId(getPipelineFromSearch(window.location.search));
       setSelectedFederationId(getFederationFromSearch(window.location.search));
+      setSelectedAssetId(getAssetFromSearch(window.location.search));
       setSelectedService(null);
       window.scrollTo({ top: 0, behavior: 'auto' });
     };
@@ -89,6 +104,10 @@ export default function App() {
   useEffect(() => {
     if (snapshot && selectedFederationId && !snapshot.federation.connections.some((connection) => connection.id === selectedFederationId)) selectFederation(undefined);
   }, [snapshot, selectedFederationId, selectFederation]);
+
+  useEffect(() => {
+    if (snapshot && selectedAssetId && !snapshot.assets.some((asset) => asset.id === selectedAssetId)) selectAsset(undefined);
+  }, [snapshot, selectedAssetId, selectAsset]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -148,12 +167,12 @@ export default function App() {
         : <Overview snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onService={setSelectedService} onNavigate={navigate} />)}
       {snapshot && page === 'pipelines' && <PipelinesPage snapshot={snapshot} selectedPipelineId={selectedPipelineId} onSelectPipeline={selectPipeline} onShowEvents={(id) => openPipeline(id, 'observability')} onCreate={() => setBuilderOpen(true)} onStatus={changeStatus} />}
       {snapshot && page === 'federation' && <PageErrorBoundary><FederationPage workspace={snapshot.federation} selectedConnectionId={selectedFederationId} onSelectConnection={selectFederation} onPreviewPlan={previewFederationPlan} onSavePlan={savePlan} onDeletePlan={deletePlan} /></PageErrorBoundary>}
-      {snapshot && page === 'assets' && <AssetsPage snapshot={snapshot} onRefresh={() => void refresh()} />}
+      {snapshot && page === 'assets' && <AssetsPage snapshot={snapshot} selectedAssetId={selectedAssetId} onSelectAsset={selectAsset} onRefresh={() => void refresh()} />}
       {snapshot && page === 'infrastructure' && <InfrastructurePage snapshot={snapshot} onService={setSelectedService} onRefresh={() => void refresh()} />}
       {snapshot && page === 'observability' && <ObservabilityPage snapshot={snapshot} selectedPipelineId={selectedPipelineId} onSelectPipeline={selectPipeline} onShowPipeline={(id) => openPipeline(id, 'pipelines')} onGeneratorConfig={setGeneratorConfig} onGeneratorScenario={setGeneratorScenario} onGeneratorFault={setGeneratorFault} onClearGeneratorFaults={clearGeneratorFaults} />}
     </main>
     <StatusBar connection={connection} runtime={snapshot?.runtime ?? 'WAITING FOR UNIFIED API'} lastUpdated={lastUpdated} onCommand={() => setCommandOpen(true)} />
-    {commandOpen && snapshot && <CommandPalette snapshot={snapshot} onClose={() => setCommandOpen(false)} onNavigate={navigate} onPipeline={openPipeline} onService={setSelectedService} />}
+    {commandOpen && snapshot && <CommandPalette snapshot={snapshot} onClose={() => setCommandOpen(false)} onNavigate={navigate} onPipeline={openPipeline} onAsset={openAsset} onService={setSelectedService} />}
     {builderOpen && <PipelineBuilder onClose={() => setBuilderOpen(false)} onSubmit={launchPipeline} />}
     {selectedService && (theme === 'eclipse' || isRuntimeCluster(selectedService)) && <ServiceDrawer service={selectedService} onClose={() => setSelectedService(null)} onNavigate={navigate} />}
     {toast && <Toast title={toast.title} detail={toast.detail} tone={toast.tone} onClose={dismissToast} />}

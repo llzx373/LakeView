@@ -1,4 +1,4 @@
-import type { Capacity, CapacityFigure, EvidenceMeta, Snapshot } from './types';
+import type { Asset, AssetField, Capacity, CapacityFigure, EvidenceMeta, Snapshot } from './types';
 
 /**
  * 旧版 payload 没有证据字段。来源无法确定时不能冒充 runtime 或 demo，
@@ -48,6 +48,51 @@ export function normalizeCapacity(capacity?: Partial<Capacity> | null): Capacity
   };
 }
 
+/** 未知字段直接丢弃：没有字段名就无法对应任何列，也不能伪造默认 Schema。 */
+function normalizeAssetField(field?: Partial<AssetField> | null): AssetField | null {
+  if (!field || typeof field.name !== 'string' || !field.name.trim()) return null;
+  return {
+    name: field.name,
+    type: typeof field.type === 'string' ? field.type : '',
+    nullable: field.nullable === true,
+    ...(typeof field.comment === 'string' && field.comment.trim() ? { comment: field.comment } : {}),
+  };
+}
+
+/** 非数值、NaN 与 Infinity 一律剔除，避免快照时间条画出不存在的柱子。 */
+function normalizeSnapshotActivity(values?: number[] | null): number[] {
+  if (!Array.isArray(values)) return [];
+  return values.filter((value) => typeof value === 'number' && Number.isFinite(value));
+}
+
+/** 提交时间必须是可解析的 ISO 时间；否则按“未采集”处理，不猜测时间。 */
+function normalizeTimestamp(value?: string | null): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  return Number.isNaN(Date.parse(value)) ? null : value;
+}
+
+/**
+ * 旧版资产 payload 没有目录元数据。这里只补齐空容器并把证据归一为“来源未标注”，
+ * 不生成默认 Schema、默认快照号或默认压缩格式——缺失必须保持缺失。
+ */
+export function normalizeAssets(assets?: Asset[] | null): Asset[] {
+  if (!Array.isArray(assets)) return [];
+  return assets.map((asset) => ({
+    ...asset,
+    schemaVersion: typeof asset.schemaVersion === 'string' ? asset.schemaVersion : undefined,
+    schemaFields: (Array.isArray(asset.schemaFields) ? asset.schemaFields : [])
+      .map(normalizeAssetField)
+      .filter((field): field is AssetField => field !== null),
+    currentSnapshotId: typeof asset.currentSnapshotId === 'string' ? asset.currentSnapshotId : undefined,
+    snapshotCommittedAt: normalizeTimestamp(asset.snapshotCommittedAt),
+    compression: typeof asset.compression === 'string' ? asset.compression : undefined,
+    fileFormat: typeof asset.fileFormat === 'string' ? asset.fileFormat : undefined,
+    maintenanceStatus: typeof asset.maintenanceStatus === 'string' ? asset.maintenanceStatus : undefined,
+    snapshotActivity: normalizeSnapshotActivity(asset.snapshotActivity),
+    evidence: normalizeEvidence(asset.evidence),
+  }));
+}
+
 export function normalizeSnapshot(snapshot: Snapshot): Snapshot {
   const federation = snapshot.federation;
   const workspace = !federation || !Array.isArray(federation.connections) || !Array.isArray(federation.plans)
@@ -65,6 +110,7 @@ export function normalizeSnapshot(snapshot: Snapshot): Snapshot {
   return {
     ...snapshot,
     metrics: (snapshot.metrics ?? []).map((metric) => ({ ...metric, evidence: normalizeEvidence(metric.evidence) })),
+    assets: normalizeAssets(snapshot.assets),
     capacity: normalizeCapacity(snapshot.capacity),
     federation: workspace,
   };

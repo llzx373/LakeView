@@ -7,10 +7,10 @@ import RuntimeInventory from './RuntimeInventory';
 import PipelineExplorer from './PipelineExplorer';
 import { cx, formatNumber } from '../utils';
 import { getRuntimeClusters } from '../resources';
-import { getInitialAssetSelection } from '../assetViews';
+import { assetValue, describeAssetField, describeSnapshotActivity, describeSnapshotActivityLabel, formatSnapshotCommittedAt, resolveAssetSelection, schemaFieldColor, summarizeFormatCoverage } from '../assetViews';
 import { getPipelineEvidence } from '../pipelineEvidence';
 import { useTheme } from '../theme/ThemeProvider';
-import { CapacitySplit, formatCapacityFigure } from './Evidence';
+import { CapacitySplit, DataStatePanel, EvidenceBadge, EvidenceDetail, formatCapacityFigure } from './Evidence';
 
 export function WorkspaceHeading({ code, title, description, children }: { code: string; title: string; description: string; children?: React.ReactNode }) {
   return <section className="page-heading compact"><div><div className="eyebrow"><span>{code}</span><i /><span>LAKEVIEW CONTROL PLANE</span></div><h1>{title}<span className="title-dot">.</span></h1><p>{description}</p></div><div className="heading-actions">{children}</div></section>;
@@ -43,11 +43,13 @@ export function PipelinesPage({ snapshot, selectedPipelineId, onSelectPipeline, 
   </div>;
 }
 
-export function AssetsPage({ snapshot, onRefresh }: { snapshot: Snapshot; onRefresh: () => void }) {
+export function AssetsPage({ snapshot, selectedAssetId, onSelectAsset, onRefresh }: { snapshot: Snapshot; selectedAssetId?: string; onSelectAsset: (id?: string) => void; onRefresh: () => void }) {
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState(() => getInitialAssetSelection(snapshot.assets, window.matchMedia('(max-width: 1020px)').matches));
+  const compact = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1020px)').matches;
+  const selectedId = resolveAssetSelection(snapshot.assets, selectedAssetId, compact);
   const assets = snapshot.assets.filter((asset) => `${asset.name}${asset.namespace}${asset.owner}`.toLowerCase().includes(query.toLowerCase()));
   const selected = snapshot.assets.find((asset) => asset.id === selectedId);
+  const coverage = summarizeFormatCoverage(snapshot.assets);
   const totalRows = snapshot.assets.reduce((sum, asset) => {
     const value = Number.parseFloat(asset.rows.replaceAll(',', ''));
     return sum + value * (asset.rows.includes('亿') ? 1 : asset.rows.includes('万') ? .0001 : .00000001);
@@ -55,18 +57,23 @@ export function AssetsPage({ snapshot, onRefresh }: { snapshot: Snapshot; onRefr
   const averageQuality = snapshot.assets.length ? snapshot.assets.reduce((sum, asset) => sum + asset.quality, 0) / snapshot.assets.length : 0;
   return <div className="page">
     <WorkspaceHeading code="UNIFIED DATA CATALOG" title="湖仓资产" description="以 Apache Iceberg 为开放底座，统一管理数据、模式与快照">
-      <div className="catalog-badges"><span><Layers3 size={13} />ICEBERG V2</span><span><ShieldCheck size={13} />ACID VERIFIED</span></div>
+      <div className="catalog-coverage" role="group" aria-label="目录格式覆盖与来源">
+        <span className="catalog-coverage-chip"><Layers3 size={13} />{coverage.text}</span>
+        {coverage.evidence
+          ? <><EvidenceBadge evidence={coverage.evidence} compact={false} /><EvidenceDetail evidence={coverage.evidence} summary="目录证据" /></>
+          : <span className="catalog-coverage-missing">未采集</span>}
+      </div>
       <button className="secondary-action" onClick={onRefresh}><RefreshCw size={15} />刷新目录</button>
     </WorkspaceHeading>
-    <section className="asset-stat-grid"><div className="panel"><Database size={18} /><span>数据表</span><strong>{snapshot.assets.length}<small>张核心表</small></strong><p>跨 {new Set(snapshot.assets.map((asset) => asset.owner)).size} 个数据域</p></div><div className="panel"><Braces size={18} /><span>总记录规模</span><strong>{totalRows.toFixed(2)}<small>亿行</small></strong><p>按当前目录资产求和</p></div><div className="panel"><FileClock size={18} /><span>Iceberg 快照</span><strong>{formatNumber(snapshot.assets.reduce((sum, asset) => sum + asset.snapshots, 0))}<small>个</small></strong><p>支持时间旅行</p></div><div className="panel"><ShieldCheck size={18} /><span>平均质量分</span><strong>{averageQuality.toFixed(2)}<small>/ 100</small></strong><p>按当前目录资产计算</p></div></section>
+    <section className="asset-stat-grid"><div className="panel"><Database size={18} /><span>数据表</span><strong>{snapshot.assets.length}<small>张核心表</small></strong><p>跨 {new Set(snapshot.assets.map((asset) => asset.owner)).size} 个数据域</p></div><div className="panel"><Braces size={18} /><span>总记录规模</span><strong>{totalRows.toFixed(2)}<small>亿行</small></strong><p>按当前目录资产求和</p></div><div className="panel"><FileClock size={18} /><span>Iceberg 快照</span><strong>{formatNumber(snapshot.assets.reduce((sum, asset) => sum + asset.snapshots, 0))}<small>个</small></strong><p>按资产模型快照数求和 · 不代表时间旅行可用</p></div><div className="panel"><ShieldCheck size={18} /><span>平均质量分</span><strong>{averageQuality.toFixed(2)}<small>/ 100</small></strong><p>按当前目录资产计算</p></div></section>
     <section className={cx('asset-layout', !selected && 'no-inspector')}>
       <article className="panel data-panel">
         <div className="data-toolbar"><div className="search-field"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索表、命名空间或数据域" aria-label="搜索湖仓资产" /></div><button className="filter-button" onClick={() => setQuery('')}><Filter size={14} />清除筛选</button></div>
         <div className="data-table asset-table"><div className="data-table-head"><span>表 / 命名空间</span><span>记录 / 大小</span><span>快照</span><span>新鲜度</span><span>质量</span></div>
-          {assets.map((asset) => <button className={cx('data-table-row', selected?.id === asset.id && 'selected')} key={asset.id} aria-pressed={selected?.id === asset.id} onClick={() => setSelectedId(asset.id)}><span className="name-cell"><span className="table-glyph"><Database size={15} /></span><span><strong>{asset.name}</strong><small>{asset.namespace}</small></span></span><span data-label="记录 / 大小"><strong>{asset.rows}</strong><small>{asset.size}</small></span><span data-label="快照"><GitBranch size={12} />{formatNumber(asset.snapshots)}</span><span className="freshness" data-label="新鲜度"><i />{asset.freshness}</span><span className="quality-cell" data-label="质量"><strong>{asset.quality}</strong><div><i style={{ width: `${asset.quality}%` }} /></div></span></button>)}
+          {assets.map((asset) => <button className={cx('data-table-row', selected?.id === asset.id && 'selected')} key={asset.id} aria-pressed={selected?.id === asset.id} onClick={() => onSelectAsset(asset.id)}><span className="name-cell"><span className="table-glyph"><Database size={15} /></span><span><strong>{asset.name}</strong><small>{asset.namespace}</small></span></span><span data-label="记录 / 大小"><strong>{asset.rows}</strong><small>{asset.size}</small></span><span data-label="快照"><GitBranch size={12} />{formatNumber(asset.snapshots)}</span><span className="freshness" data-label="新鲜度"><i />{asset.freshness}</span><span className="quality-cell" data-label="质量"><strong>{asset.quality}</strong><div><i style={{ width: `${asset.quality}%` }} /></div></span></button>)}
         </div>
       </article>
-      {selected && <AssetInspector asset={selected} onClose={() => setSelectedId('')} />}
+      {selected && <AssetInspector asset={selected} onClose={() => onSelectAsset('')} />}
     </section>
   </div>;
 }
@@ -74,7 +81,42 @@ export function AssetsPage({ snapshot, onRefresh }: { snapshot: Snapshot; onRefr
 export function AssetInspector({ asset, onClose }: { asset: Asset; onClose: () => void }) {
   const [showTimeTravel, setShowTimeTravel] = useState(false);
   const [showSnapshotInfo, setShowSnapshotInfo] = useState(false);
-  return <aside className="panel asset-inspector" aria-label={`${asset.name} 资产详情`}><div className="inspector-top"><span>TABLE INSPECTOR</span><button onClick={onClose} aria-label={`关闭 ${asset.name} 资产详情`}><X size={14} /></button></div><div className="asset-glyph-large"><Layers3 size={26} /><i /></div><h2>{asset.name}</h2><p>{asset.namespace} · {asset.format}</p><div className="asset-tags"><span>PARQUET</span><span>ZSTD</span><span>OPTIMIZED</span></div><div className="inspector-metrics"><div><span>存储大小</span><strong>{asset.size}</strong></div><div><span>记录数</span><strong>{asset.rows}</strong></div></div><div className="schema-block"><div><span>SCHEMA EVOLUTION</span><small>v18</small></div>{[['order_id', 'LONG', '#71e8d0'], ['event_time', 'TIMESTAMPTZ', '#80b8ff'], ['customer_id', 'LONG', '#71e8d0'], ['payload', 'STRUCT<…>', '#c5a2ff']].map(([name, type, color]) => <div className="schema-row" key={name}><i style={{ background: color }} /><strong>{name}</strong><span>{type}</span></div>)}</div><div className="snapshot-timeline"><div><span>SNAPSHOT TIMELINE</span><button title="快照信息" aria-label="查看当前快照信息" aria-expanded={showSnapshotInfo} aria-controls="asset-snapshot-info" onClick={() => setShowSnapshotInfo(!showSnapshotInfo)}><FileClock size={13} /></button></div><div className="snapshot-track">{[38, 62, 47, 78, 52, 88, 68, 94].map((height, index) => <i key={index} style={{ height: `${height}%` }} className={index === 7 ? 'active' : ''} />)}</div><p><GitBranch size={12} />最新快照 <strong>841902761</strong> · {asset.freshness}</p></div>{showSnapshotInfo && <div className="snapshot-info" id="asset-snapshot-info"><strong>快照 841902761</strong><span>{asset.format} · {asset.freshness}</span><small>时间旅行查询将使用 VERSION AS OF 841902761。</small></div>}<button className="inspector-action" onClick={() => setShowTimeTravel(!showTimeTravel)}><Clock3 size={15} />{showTimeTravel ? '收起查询模板' : '生成时间旅行查询'}<ArrowUpRight size={14} /></button>{showTimeTravel && <pre className="time-travel-query">SELECT * FROM {asset.namespace}.{asset.name}\nVERSION AS OF 841902761;</pre>}</aside>;
+  const schemaFields = asset.schemaFields ?? [];
+  const snapshotId = asset.currentSnapshotId?.trim() ?? '';
+  const bars = describeSnapshotActivity(asset.snapshotActivity ?? []);
+  return <aside className="panel asset-inspector" aria-label={`${asset.name} 资产详情`}>
+    <div className="inspector-top"><span>TABLE INSPECTOR</span><button onClick={onClose} aria-label={`关闭 ${asset.name} 资产详情`}><X size={14} /></button></div>
+    <div className="asset-glyph-large"><Layers3 size={26} /><i /></div>
+    <h2>{asset.name}</h2>
+    <p>{asset.namespace} · {assetValue(asset.format)}</p>
+    <div className="asset-inspector-evidence"><EvidenceBadge evidence={asset.evidence} compact={false} /><EvidenceDetail evidence={asset.evidence} summary="资产元数据证据" /></div>
+    <dl className="asset-attr-list" aria-label="文件格式与维护状态">
+      <div><dt>文件格式</dt><dd>{assetValue(asset.fileFormat)}</dd></div>
+      <div><dt>压缩格式</dt><dd>{assetValue(asset.compression)}</dd></div>
+      <div><dt>维护状态</dt><dd>{assetValue(asset.maintenanceStatus)}</dd></div>
+      <div><dt>Schema 版本</dt><dd>{assetValue(asset.schemaVersion)}</dd></div>
+    </dl>
+    <div className="inspector-metrics"><div><span>存储大小</span><strong>{asset.size}</strong></div><div><span>记录数</span><strong>{asset.rows}</strong></div></div>
+    <div className="schema-block">
+      <div><span>SCHEMA FIELDS</span><small>{schemaFields.length ? `${schemaFields.length} 个字段` : '未采集'}</small></div>
+      {schemaFields.length
+        ? <ul className="asset-schema-list" aria-label={`${asset.name} 字段列表`}>{schemaFields.map((field) => <li className="schema-row" key={field.name} title={field.comment ? `${field.name} · ${field.comment}` : undefined}><i style={{ background: schemaFieldColor(field.type) }} /><strong>{field.name}</strong><span>{describeAssetField(field)}</span></li>)}</ul>
+        : <DataStatePanel state="not-collected" title="Schema 字段" reason="资产模型尚未提供字段定义，不能按默认 Schema 渲染" />}
+    </div>
+    <div className="snapshot-timeline">
+      <div><span>SNAPSHOT ACTIVITY</span><button title="快照信息" aria-label="查看当前快照信息" aria-expanded={showSnapshotInfo} aria-controls="asset-snapshot-info" onClick={() => setShowSnapshotInfo(!showSnapshotInfo)}><FileClock size={13} /></button></div>
+      {bars.length
+        ? <div className="snapshot-track" role="img" aria-label={describeSnapshotActivityLabel(asset.snapshotActivity ?? [])}>{bars.map((bar, index) => <i key={index} style={{ height: `${bar.height}%` }} className={bar.active ? 'active' : ''} />)}</div>
+        : <DataStatePanel state="not-collected" title="快照活跃度" reason="资产模型尚未提供快照活跃度序列" />}
+      <p><GitBranch size={12} />当前快照 <strong>{snapshotId || '未采集'}</strong>{snapshotId ? <> · 提交 {formatSnapshotCommittedAt(asset.snapshotCommittedAt)}</> : null}</p>
+      {bars.length > 0 && <p className="snapshot-activity-note">活跃度序列来自资产模型 · <EvidenceBadge evidence={asset.evidence} /></p>}
+    </div>
+    {showSnapshotInfo && <div className="snapshot-info" id="asset-snapshot-info"><strong>{snapshotId ? `快照 ${snapshotId}` : '快照未采集'}</strong><span>{assetValue(asset.fileFormat)} · {assetValue(asset.compression)} · 提交 {formatSnapshotCommittedAt(asset.snapshotCommittedAt)}</span><small>{snapshotId ? `时间旅行查询模板将使用 VERSION AS OF ${snapshotId}；该快照是否仍可查询取决于保留策略，当前未采集。` : '未采集当前快照 ID，无法生成时间旅行查询模板。'}</small></div>}
+    <button className="inspector-action" onClick={() => setShowTimeTravel(!showTimeTravel)}><Clock3 size={15} />{showTimeTravel ? '收起查询模板' : '生成时间旅行查询'}<ArrowUpRight size={14} /></button>
+    {showTimeTravel && (snapshotId
+      ? <pre className="time-travel-query">{`SELECT * FROM ${asset.namespace}.${asset.name}\nVERSION AS OF ${snapshotId};`}</pre>
+      : <p className="time-travel-missing">当前资产未采集快照 ID，无法生成时间旅行查询模板。</p>)}
+  </aside>;
 }
 
 export function InfrastructurePage({ snapshot, onService, onRefresh }: { snapshot: Snapshot; onService: (service: Service) => void; onRefresh: () => void }) {

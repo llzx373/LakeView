@@ -21,6 +21,9 @@ type State struct {
 
 func NewState() *State {
 	now := time.Now()
+	// 演示目录在控制面启动时构造一次：每张表的 Schema、快照、压缩与维护状态互不相同，
+	// 并统一标记为 demo 来源，避免前端继续使用固定 Schema / 固定快照号 / 固定验证标签。
+	assets := demoAssets(now)
 	state := &State{manualStatuses: map[string]string{}, generator: NewMonitorGenerator(), snapshot: Snapshot{
 		Timestamp: now, Mode: "simulation", Runtime: "SIMULATION · GO CONTROL PLANE ONLINE",
 		Metrics: []Metric{
@@ -48,15 +51,9 @@ func NewState() *State {
 			{ID: "pl-payment", Name: "支付清结算宽表", Source: "Kafka", Target: "StarRocks / payment", Status: "running", Throughput: 8640, Latency: 196, Parallelism: 6, Checkpoint: "16 秒前", UpdatedAt: now},
 			{ID: "pl-archive", Name: "历史订单归档", Source: "Oracle", Target: "Iceberg / archive", Status: "paused", Throughput: 0, Latency: 0, Parallelism: 2, Checkpoint: "2 小时前", UpdatedAt: now},
 		},
-		Assets: []Asset{
-			{ID: "orders", Name: "fact_orders", Namespace: "lakeview.ods", Format: "ICEBERG v2", Rows: "18.42 亿", Size: "428.6 TB", Snapshots: 1284, Freshness: "4 秒前", Owner: "交易数据域", Quality: 99.8},
-			{ID: "events", Name: "user_events", Namespace: "lakeview.dwd", Format: "ICEBERG v2", Rows: "96.18 亿", Size: "816.2 TB", Snapshots: 3286, Freshness: "2 秒前", Owner: "用户增长域", Quality: 99.9},
-			{ID: "inventory", Name: "inventory_snapshot", Namespace: "lakeview.dwd", Format: "ICEBERG v2", Rows: "2.86 亿", Size: "48.3 TB", Snapshots: 846, Freshness: "12 秒前", Owner: "供应链域", Quality: 99.6},
-			{ID: "payment", Name: "payment_wide", Namespace: "lakeview.dws", Format: "ICEBERG v2", Rows: "12.68 亿", Size: "286.4 TB", Snapshots: 1642, Freshness: "7 秒前", Owner: "财务数据域", Quality: 99.7},
-			{ID: "customer", Name: "customer_360", Namespace: "lakeview.ads", Format: "ICEBERG v2", Rows: "8,426 万", Size: "18.9 TB", Snapshots: 426, Freshness: "36 秒前", Owner: "客户数据域", Quality: 99.9},
-		},
+		Assets: assets,
 		Events: []Event{
-			{ID: "e1", Time: now.Format("15:04:05"), Type: "commit", Title: "Iceberg 快照已提交", Detail: "fact_orders · snapshot 841902761"},
+			{ID: "e1", Time: now.Format("15:04:05"), Type: "commit", Title: "Iceberg 快照已提交", Detail: fmt.Sprintf("%s · snapshot %s", assets[0].Name, assets[0].CurrentSnapshotID)},
 			{ID: "e2", Time: now.Add(-4 * time.Second).Format("15:04:05"), Type: "checkpoint", Title: "Checkpoint 完成", Detail: "用户行为流式同步 · 68.4 MB · 1.8s"},
 			{ID: "e3", Time: now.Add(-8 * time.Second).Format("15:04:05"), Type: "query", Title: "StarRocks 查询加速", Detail: "payment_wide · 18ms · 命中物化视图"},
 			{ID: "e4", Time: now.Add(-15 * time.Second).Format("15:04:05"), Type: "schema", Title: "Schema 演进已应用", Detail: "customer_360 · ADD COLUMN membership_tier"},
@@ -92,6 +89,141 @@ func initialMetricEvidence(unit string) EvidenceMeta {
 	)
 }
 
+// demoCatalogEvidence 标记内置演示目录：没有连接真实 Iceberg Catalog，
+// 因此来源必须是 demo，并写明真实产生者（控制面内置演示目录）。
+func demoCatalogEvidence() EvidenceMeta {
+	return DemoEvidence(
+		"内置演示目录",
+		"控制面启动时加载的静态演示目录 · 未连接真实 Iceberg Catalog",
+		WithRetention("仅在演示环境有效"),
+	)
+}
+
+// demoAssets 返回 5 张演示表。每张表拥有自己的 Schema 版本、字段集、当前快照、
+// 提交时间、压缩与维护状态，前端不再共享固定值。
+// 字段只在资产模型中维护；前端缺少字段时显示“未采集”，不得回退到默认 Schema。
+func demoAssets(now time.Time) []Asset {
+	evidence := demoCatalogEvidence()
+	committed := func(offset time.Duration) *time.Time {
+		at := now.Add(-offset).UTC()
+		return &at
+	}
+	return []Asset{
+		{
+			ID: "orders", Name: "fact_orders", Namespace: "lakeview.ods", Format: "ICEBERG v2",
+			Rows: "18.42 亿", Size: "428.6 TB", Snapshots: 1284, Freshness: "4 秒前", Owner: "交易数据域", Quality: 99.8,
+			SchemaVersion: "v18",
+			SchemaFields: []AssetField{
+				{Name: "order_id", Type: "LONG", Nullable: false, Comment: "订单主键"},
+				{Name: "event_time", Type: "TIMESTAMPTZ", Nullable: false, Comment: "事件时间"},
+				{Name: "customer_id", Type: "LONG", Nullable: true, Comment: "下单客户"},
+				{Name: "warehouse_id", Type: "LONG", Nullable: true, Comment: "履约仓"},
+				{Name: "payload", Type: "STRUCT<…>", Nullable: true, Comment: "订单明细结构"},
+			},
+			CurrentSnapshotID:   "841902761",
+			SnapshotCommittedAt: committed(4 * time.Second),
+			Compression:         "ZSTD",
+			FileFormat:          "PARQUET",
+			MaintenanceStatus:   "OPTIMIZED",
+			SnapshotActivity:    []float64{42, 58, 35, 71, 49, 83, 64, 92},
+			Evidence:            evidence,
+		},
+		{
+			ID: "events", Name: "user_events", Namespace: "lakeview.dwd", Format: "ICEBERG v2",
+			Rows: "96.18 亿", Size: "816.2 TB", Snapshots: 3286, Freshness: "2 秒前", Owner: "用户增长域", Quality: 99.9,
+			SchemaVersion: "v23",
+			SchemaFields: []AssetField{
+				{Name: "event_id", Type: "STRING", Nullable: false, Comment: "事件主键"},
+				{Name: "event_time", Type: "TIMESTAMPTZ", Nullable: false, Comment: "事件时间"},
+				{Name: "user_id", Type: "LONG", Nullable: false, Comment: "匿名用户标识"},
+				{Name: "page_url", Type: "STRING", Nullable: true, Comment: "页面地址"},
+				{Name: "device", Type: "STRUCT<…>", Nullable: true, Comment: "设备信息"},
+				{Name: "properties", Type: "MAP<STRING, STRING>", Nullable: true, Comment: "自定义属性"},
+			},
+			CurrentSnapshotID:   "903118472",
+			SnapshotCommittedAt: committed(2 * time.Second),
+			Compression:         "GZIP",
+			FileFormat:          "ORC",
+			MaintenanceStatus:   "COMPACTION_PENDING",
+			SnapshotActivity:    []float64{24, 31, 27, 45, 39, 52, 48, 61},
+			Evidence:            evidence,
+		},
+		{
+			ID: "inventory", Name: "inventory_snapshot", Namespace: "lakeview.dwd", Format: "ICEBERG v2",
+			Rows: "2.86 亿", Size: "48.3 TB", Snapshots: 846, Freshness: "12 秒前", Owner: "供应链域", Quality: 99.6,
+			SchemaVersion: "v7",
+			SchemaFields: []AssetField{
+				{Name: "sku_id", Type: "STRING", Nullable: false, Comment: "商品编码"},
+				{Name: "warehouse_id", Type: "LONG", Nullable: false, Comment: "仓库编号"},
+				{Name: "on_hand", Type: "LONG", Nullable: false, Comment: "在库数量"},
+				{Name: "reserved", Type: "LONG", Nullable: true, Comment: "锁定数量"},
+				{Name: "updated_at", Type: "TIMESTAMPTZ", Nullable: true, Comment: "库存更新时间"},
+			},
+			CurrentSnapshotID:   "772640115",
+			SnapshotCommittedAt: committed(12 * time.Second),
+			Compression:         "SNAPPY",
+			FileFormat:          "PARQUET",
+			MaintenanceStatus:   "OPTIMIZE_QUEUED",
+			SnapshotActivity:    []float64{18, 22, 26, 21, 34, 29, 37, 41},
+			Evidence:            evidence,
+		},
+		{
+			ID: "payment", Name: "payment_wide", Namespace: "lakeview.dws", Format: "ICEBERG v2",
+			Rows: "12.68 亿", Size: "286.4 TB", Snapshots: 1642, Freshness: "7 秒前", Owner: "财务数据域", Quality: 99.7,
+			SchemaVersion: "v31",
+			SchemaFields: []AssetField{
+				{Name: "payment_id", Type: "STRING", Nullable: false, Comment: "支付单号"},
+				{Name: "order_id", Type: "LONG", Nullable: false, Comment: "关联订单"},
+				{Name: "settled_at", Type: "TIMESTAMPTZ", Nullable: false, Comment: "清算时间"},
+				{Name: "amount", Type: "DECIMAL(18,2)", Nullable: false, Comment: "清算金额"},
+				{Name: "currency", Type: "STRING", Nullable: false, Comment: "币种"},
+				{Name: "channel", Type: "STRING", Nullable: true, Comment: "支付渠道"},
+			},
+			CurrentSnapshotID:   "918736500",
+			SnapshotCommittedAt: committed(7 * time.Second),
+			Compression:         "LZ4",
+			FileFormat:          "PARQUET",
+			MaintenanceStatus:   "STATS_STALE",
+			SnapshotActivity:    []float64{56, 49, 63, 58, 72, 66, 81, 74},
+			Evidence:            evidence,
+		},
+		{
+			ID: "customer", Name: "customer_360", Namespace: "lakeview.ads", Format: "ICEBERG v2",
+			Rows: "8,426 万", Size: "18.9 TB", Snapshots: 426, Freshness: "36 秒前", Owner: "客户数据域", Quality: 99.9,
+			SchemaVersion: "v12",
+			SchemaFields: []AssetField{
+				{Name: "customer_id", Type: "LONG", Nullable: false, Comment: "客户主键"},
+				{Name: "membership_tier", Type: "STRING", Nullable: true, Comment: "会员等级"},
+				{Name: "lifetime_value", Type: "DECIMAL(18,2)", Nullable: true, Comment: "生命周期价值"},
+				{Name: "last_seen_at", Type: "TIMESTAMPTZ", Nullable: true, Comment: "最近活跃时间"},
+				{Name: "tags", Type: "LIST<STRING>", Nullable: true, Comment: "客户标签"},
+			},
+			CurrentSnapshotID:   "655481230",
+			SnapshotCommittedAt: committed(36 * time.Second),
+			Compression:         "BROTLI",
+			FileFormat:          "AVRO",
+			MaintenanceStatus:   "MANUAL_REVIEW",
+			SnapshotActivity:    []float64{12, 15, 11, 19, 14, 23, 17, 26},
+			Evidence:            evidence,
+		},
+	}
+}
+
+// cloneAssets 深拷贝目录条目：Schema 字段、快照活跃度和提交时间指针都不能与内部快照共享。
+func cloneAssets(in []Asset) []Asset {
+	out := make([]Asset, len(in))
+	for index, asset := range in {
+		out[index] = asset
+		out[index].SchemaFields = append([]AssetField(nil), asset.SchemaFields...)
+		out[index].SnapshotActivity = append([]float64(nil), asset.SnapshotActivity...)
+		if asset.SnapshotCommittedAt != nil {
+			committed := *asset.SnapshotCommittedAt
+			out[index].SnapshotCommittedAt = &committed
+		}
+	}
+	return out
+}
+
 func (s *State) Snapshot() Snapshot {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -109,7 +241,7 @@ func cloneSnapshot(in Snapshot) Snapshot {
 	out.JobsSeries = append([]float64(nil), in.JobsSeries...)
 	out.Services = append([]Service(nil), in.Services...)
 	out.Pipelines = append([]Pipeline(nil), in.Pipelines...)
-	out.Assets = append([]Asset(nil), in.Assets...)
+	out.Assets = cloneAssets(in.Assets)
 	out.Events = append([]Event(nil), in.Events...)
 	out.Observability = cloneObservability(in.Observability)
 	out.Capacity = cloneCapacity(in.Capacity)

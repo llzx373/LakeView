@@ -12,14 +12,14 @@
 
 ## 0. 实施进度
 
-状态：阶段 0 · 已完成 1 / 23
+状态：阶段 0 · 已完成 2 / 23
 
 每一步由独立实施单元完成，完成后在本节标记，并在 Git 历史中形成一次独立提交。标记只表示该步骤的验收标准已通过项目标准测试与生产构建，不代表后续步骤已覆盖其全部扩展场景。
 
 ### 阶段 0 · 可信数据底座
 
 - [x] 步骤 01 证据元数据底座：统一证据字段、容量口径与空状态分类（3.1、6、9.1、12.4） · 2026-12-03 完成。新增 `EvidenceMeta`（origin/observedAt/source/window/unit/isEstimate/retention）与 `Collection[T]` 按需集合、`DataState` 六态空状态；集群容量拆分为配置（`deploy/start.sh` 声明）、观测（podman stats）、模拟（monitor-generator）三种口径，移除 `128 vCPU`、`512 GiB`、`EC 2+2`、`8 vCPU · 8 GiB PROFILE` 等固定展示值；共享 `EvidenceBadge`/`EvidenceDetail`/`DataStatePanel`/`CapacitySplit`/`Tabs`/`useResource` 原子交付。
-- [ ] 步骤 02 资产可信度修正与 `asset` 深链接：移除静态验证标签、固定 Schema 与固定快照（6、9.1）
+- [x] 步骤 02 资产可信度修正与 `asset` 深链接：移除静态验证标签、固定 Schema 与固定快照（6、9.1） · 2026-12-03 完成。删除 `ACID VERIFIED` 与静态 `ICEBERG V2`，改为按资产数据聚合的格式覆盖 + `DEMO` 证据；5 张表拥有各自的 Schema 字段、Schema 版本、当前快照 ID 与提交时间、文件格式、压缩与维护状态（origin=demo，source=内置演示目录）；快照时间条改由每表 `snapshotActivity` 驱动；新增 `asset` URL 参数，刷新、前进后退、直接粘贴与命令面板跳转均可恢复选中，无效 id 自动清理。
 
 ### 阶段 1 · 最高业务价值
 

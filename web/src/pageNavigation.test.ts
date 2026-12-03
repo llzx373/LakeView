@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getFederationFromSearch, getPageFromSearch, getPageHref, getPipelineFromSearch, isPageKey, withFederationInUrl, withPageInUrl, withPipelineInUrl } from './pageNavigation.ts';
+import { getAssetFromSearch, getFederationFromSearch, getPageFromSearch, getPageHref, getPipelineFromSearch, isPageKey, withAssetInUrl, withFederationInUrl, withPageInUrl, withPipelineInUrl } from './pageNavigation.ts';
 
 test('URL 只接受已定义页面，未知页面回退总览', () => {
   assert.equal(getPageFromSearch('?page=assets'), 'assets');
@@ -31,4 +31,15 @@ test('联邦连接上下文可分享、清除并保留页面参数', () => {
   assert.equal(getFederationFromSearch('?federation='), undefined);
   assert.equal(withFederationInUrl('pg-orders-demo', 'http://localhost:5173/?page=federation#mirror'), '/?page=federation&federation=pg-orders-demo#mirror');
   assert.equal(withFederationInUrl(undefined, 'http://localhost:5173/?page=federation&federation=pg-orders-demo#mirror'), '/?page=federation#mirror');
+});
+
+test('资产上下文可分享、清除并保留页面参数', () => {
+  assert.equal(getAssetFromSearch('?page=assets&asset=orders'), 'orders');
+  assert.equal(getAssetFromSearch('?page=assets&asset=%20events%20'), 'events');
+  assert.equal(getAssetFromSearch('?asset='), undefined);
+  assert.equal(getAssetFromSearch('?asset=%20%20'), undefined);
+  assert.equal(getAssetFromSearch(''), undefined);
+  assert.equal(withAssetInUrl('customer', 'http://localhost:5173/?page=assets#schema'), '/?page=assets&asset=customer#schema');
+  assert.equal(withAssetInUrl(undefined, 'http://localhost:5173/?page=assets&asset=orders#schema'), '/?page=assets#schema');
+  assert.equal(withAssetInUrl('events', 'http://localhost:5173/?debug=animation&asset=orders'), '/?debug=animation&asset=events');
 });

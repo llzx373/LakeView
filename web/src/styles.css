@@ -1090,3 +1090,39 @@ code, kbd { font-family: var(--mono); }
   .tab-button.active { color: Highlight; border-color: Highlight; }
   .data-state-panel .data-state-label, .capacity-row dd strong { color: CanvasText; }
 }
+
+/* ============================================================
+   资产可信度 · 目录元数据与快照活跃度（步骤 02）
+   仅新增类，不改动既有样式。
+   ============================================================ */
+
+.catalog-coverage { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.catalog-coverage-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid #254039; border-radius: 3px; color: #71a89a; font-family: var(--mono); font-size: 12px; }
+.catalog-coverage-missing { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+.catalog-coverage .evidence-detail { align-self: center; }
+
+.asset-inspector { overflow-y: auto; }
+.asset-inspector-evidence { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 14px; }
+
+.asset-attr-list { display: grid; gap: 6px; margin: 0 0 14px; padding: 12px; border: 1px solid var(--line); border-radius: 3px; background: #0a1218; }
+.asset-attr-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.asset-attr-list dt { color: var(--muted); font-size: 12px; }
+.asset-attr-list dd { margin: 0; color: #b3cbc8; font-family: var(--mono); font-size: 12px; text-align: right; overflow-wrap: anywhere; }
+
+.asset-schema-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.asset-inspector .asset-schema-list .schema-row { height: auto; min-height: 29px; }
+.asset-inspector .asset-schema-list .schema-row > span { text-align: right; }
+
+.asset-inspector .snapshot-track { gap: 4px; }
+.snapshot-timeline .snapshot-activity-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.time-travel-missing { margin: 10px 0 0; padding: 11px; border: 1px dashed var(--line); border-radius: 3px; color: var(--muted); font-size: 12px; }
+.snapshot-info .evidence-detail { margin-top: 2px; }
+
+@media (max-width: 760px) {
+  .catalog-coverage { width: 100%; }
+  .heading-actions:has(.catalog-coverage) { flex-wrap: wrap; row-gap: 10px; }
+}
+
+@media (forced-colors: active) {
+  .catalog-coverage-chip, .asset-attr-list, .time-travel-missing { border-color: CanvasText; color: CanvasText; background: Canvas; }
+}

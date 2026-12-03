@@ -44,3 +44,15 @@ export function withFederationInUrl(federation: string | undefined, currentUrl: 
   else url.searchParams.delete('federation');
   return `${url.pathname}${url.search}${url.hash}`;
 }
+
+export function getAssetFromSearch(search: string) {
+  const asset = new URLSearchParams(search).get('asset')?.trim();
+  return asset || undefined;
+}
+
+export function withAssetInUrl(asset: string | undefined, currentUrl: string) {
+  const url = new URL(currentUrl);
+  if (asset) url.searchParams.set('asset', asset);
+  else url.searchParams.delete('asset');
+  return `${url.pathname}${url.search}${url.hash}`;
+}
