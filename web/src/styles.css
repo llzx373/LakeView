@@ -3269,3 +3269,221 @@ code, kbd { font-family: var(--mono); }
   .cost-progress > i { background: Highlight; opacity: 1; }
   .cost-basis-switch button[aria-pressed='true'] { border-color: Highlight; color: Highlight; }
 }
+
+/* ---------------------------------------------------------------------------
+   步骤 15：Warehouse、工作负载与容量管理（计算与存储 · Warehouse 与容量页签）
+   演示数据不是实时遥测；容量三分、Slot 四值与建议「仅建议」必须保持可读。
+   --------------------------------------------------------------------------- */
+.warehouse-capacity { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.warehouse-capacity .panel { min-width: 0; }
+
+.warehouse-intro { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px 20px; padding: 16px; border: 1px solid var(--content-border); border-radius: 10px; background: var(--content-surface); }
+.warehouse-intro-copy { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.warehouse-intro-copy > span { color: var(--content-muted); font-family: var(--mono); font-size: 12px; letter-spacing: 1px; }
+.warehouse-intro-copy h2 { margin: 0; color: var(--content-text); font-size: 18px; font-weight: 600; }
+.warehouse-intro-copy p { margin: 0; max-width: 78ch; color: var(--content-muted); font-size: 12px; line-height: 1.65; }
+.warehouse-intro-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.warehouse-demo-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 1px solid color-mix(in srgb, var(--amber) 42%, transparent); border-radius: 999px; color: var(--amber); font-family: var(--mono); font-size: 12px; line-height: 1.5; white-space: nowrap; }
+
+.warehouse-roster { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--content-border); border-radius: 10px; background: var(--content-surface); }
+.warehouse-roster-head, .warehouse-block-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px 18px; }
+.warehouse-roster-head > div > span, .warehouse-block-head > div > span { color: var(--content-muted); font-family: var(--mono); font-size: 12px; letter-spacing: 1px; }
+.warehouse-roster-head h2, .warehouse-block-head h2 { margin: 3px 0 0; color: var(--content-text); font-size: 17px; font-weight: 600; }
+.warehouse-roster-head p, .warehouse-block-head p { margin: 5px 0 0; max-width: 76ch; color: var(--content-muted); font-size: 12px; line-height: 1.65; }
+.warehouse-roster-head > small { max-width: 32ch; color: var(--content-muted); font-size: 12px; line-height: 1.55; }
+
+.warehouse-table-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--content-border); border-radius: 10px; }
+.warehouse-table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 12px; }
+.warehouse-table thead th { padding: 8px 10px; border-bottom: 1px solid var(--content-border); background: var(--content-raised); color: var(--content-muted); font-size: 12px; font-weight: 500; text-align: left; white-space: nowrap; }
+.warehouse-table tbody th, .warehouse-table tbody td { padding: 8px 10px; border-bottom: 1px solid var(--line); color: var(--content-text); font-size: 12px; line-height: 1.55; text-align: left; vertical-align: top; }
+.warehouse-table tbody th { font-weight: 500; }
+.warehouse-table tbody tr:last-child th, .warehouse-table tbody tr:last-child td { border-bottom: 0; }
+.warehouse-table tbody tr.is-selected { background: color-mix(in srgb, var(--mint) 7%, transparent); }
+.warehouse-table td small, .warehouse-table th small { display: block; margin-top: 2px; color: var(--content-muted); font-size: 12px; line-height: 1.5; }
+.warehouse-roster-table { min-width: 900px; }
+.warehouse-select { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 4px 6px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--content-text); text-align: left; }
+.warehouse-select strong { font-size: 12px; font-weight: 600; }
+.warehouse-select small { color: var(--content-muted); font-family: var(--mono); font-size: 12px; }
+.warehouse-select:hover { border-color: var(--line-bright); }
+.warehouse-select:focus-visible { outline: 2px solid color-mix(in srgb, var(--mint) 60%, transparent); outline-offset: 2px; }
+.warehouse-select.active { border-color: color-mix(in srgb, var(--mint) 45%, transparent); background: color-mix(in srgb, var(--mint) 9%, transparent); }
+.warehouse-select.active strong { color: var(--mint); }
+.warehouse-queueing { color: var(--amber) !important; }
+
+.warehouse-status-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--content-border); border-radius: 999px; color: var(--content-text); font-family: var(--mono); font-size: 12px; line-height: 1.5; white-space: nowrap; }
+.warehouse-status-pill.healthy { border-color: color-mix(in srgb, var(--mint) 44%, transparent); color: var(--mint); }
+.warehouse-status-pill.warning { border-color: color-mix(in srgb, var(--amber) 44%, transparent); color: var(--amber); }
+.warehouse-status-pill.danger, .warehouse-status-pill.critical { border-color: color-mix(in srgb, #e78b7f 52%, transparent); color: #e78b7f; }
+.warehouse-status-pill.neutral { color: var(--content-muted); }
+
+.warehouse-hero { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px 16px; align-items: start; padding: 16px; border: 1px solid var(--content-border); border-radius: 10px; background: var(--content-surface); }
+.warehouse-hero-icon { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border: 1px solid color-mix(in srgb, var(--mint) 36%, var(--content-border)); border-radius: 10px; background: color-mix(in srgb, var(--mint) 8%, var(--content-raised)); color: var(--mint); }
+.warehouse-hero-copy { min-width: 0; }
+.warehouse-hero-copy > span { color: var(--content-muted); font-family: var(--mono); font-size: 12px; }
+.warehouse-hero-copy h2 { margin: 2px 0 0; color: var(--content-text); font-size: 18px; font-weight: 600; }
+.warehouse-hero-copy p { margin: 4px 0 0; color: var(--content-muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.warehouse-hero-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 14px; margin: 0; }
+.warehouse-hero-facts dt { color: var(--content-muted); font-size: 12px; }
+.warehouse-hero-facts dd { display: flex; align-items: center; gap: 4px; margin: 2px 0 0; color: var(--content-text); font-family: var(--mono); font-size: 12px; line-height: 1.5; }
+.warehouse-hero-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.warehouse-hero-warning { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--amber) 42%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--amber) 8%, transparent); color: var(--content-text); font-size: 12px; }
+
+.warehouse-blocks { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.warehouse-block { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--content-border); border-radius: 10px; background: var(--content-surface); }
+.warehouse-block-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.warehouse-block-summary { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--content-text); font-family: var(--mono); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.warehouse-block-state { margin-top: 2px; }
+.warehouse-note { margin: 0; color: var(--content-muted); font-size: 12px; line-height: 1.65; }
+.warehouse-note svg { margin-right: 4px; vertical-align: -2px; }
+.warehouse-fact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 0; }
+.warehouse-fact-grid dt { color: var(--content-muted); font-size: 12px; }
+.warehouse-fact-grid dd { margin: 2px 0 0; color: var(--content-text); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.warehouse-fact-grid code { font-family: var(--mono); font-size: 12px; }
+
+.warehouse-direction { font-family: var(--mono); font-size: 12px; }
+.warehouse-direction.out { color: var(--cyan); }
+.warehouse-direction.in { color: var(--violet); }
+
+.warehouse-slot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.warehouse-slot-card { display: flex; flex-direction: column; gap: 3px; padding: 12px; border: 1px solid var(--content-border); border-radius: 8px; background: var(--content-raised); }
+.warehouse-slot-card span { color: var(--content-muted); font-size: 12px; }
+.warehouse-slot-card strong { color: var(--content-text); font-family: var(--mono); font-size: 22px; font-weight: 500; }
+.warehouse-slot-card[data-slot='utilized'] { border-left: 3px solid var(--mint); }
+.warehouse-slot-card[data-slot='idle'] { border-left: 3px solid var(--content-muted); }
+.warehouse-slot-utilization { display: flex; flex-direction: column; gap: 4px; }
+.warehouse-slot-utilization p { margin: 2px 0 0; color: var(--content-text); font-size: 12px; line-height: 1.6; }
+.warehouse-slot-utilization small { color: var(--content-muted); font-size: 12px; line-height: 1.55; }
+.warehouse-progress { position: relative; display: flex; align-items: center; height: 22px; padding: 0 8px; overflow: hidden; border: 1px solid var(--content-border); border-radius: 999px; background: var(--content-raised); }
+.warehouse-progress > i { position: absolute; inset: 0 auto 0 0; background: var(--mint); opacity: .38; }
+.warehouse-progress > span { position: relative; margin-left: auto; color: var(--content-text); font-family: var(--mono); font-size: 12px; }
+
+.warehouse-alert { display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 10px; border: 1px solid var(--content-border); border-radius: 8px; background: var(--content-raised); color: var(--content-text); font-size: 12px; line-height: 1.6; }
+.warehouse-alert.critical { border-color: color-mix(in srgb, #e78b7f 50%, transparent); background: color-mix(in srgb, #e78b7f 9%, transparent); }
+.warehouse-alert.warning { border-color: color-mix(in srgb, var(--amber) 45%, transparent); background: color-mix(in srgb, var(--amber) 9%, transparent); }
+.warehouse-flags { margin: 0; color: var(--content-muted); font-family: var(--mono); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.warehouse-signal { font-family: var(--mono); font-size: 12px; }
+.warehouse-signal.critical { color: #e78b7f; }
+.warehouse-signal.warning { color: var(--amber); }
+.warehouse-signal.healthy { color: var(--mint); }
+.warehouse-combo-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.warehouse-combo-list li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--content-border); border-radius: 8px; background: var(--content-raised); }
+.warehouse-combo-list li.active { border-color: color-mix(in srgb, var(--amber) 46%, transparent); }
+.warehouse-combo-list li strong { color: var(--content-text); font-size: 12px; font-weight: 600; }
+.warehouse-combo-list li small { color: var(--content-muted); font-family: var(--mono); font-size: 12px; }
+.warehouse-combo-list li p { margin: 4px 0 0; color: var(--content-muted); font-size: 12px; line-height: 1.55; }
+.warehouse-combo-state { align-self: flex-start; padding: 1px 7px; border: 1px solid var(--content-border); border-radius: 999px; color: var(--content-muted); font-family: var(--mono); font-size: 12px; }
+.warehouse-combo-list li.active .warehouse-combo-state { border-color: color-mix(in srgb, var(--amber) 46%, transparent); color: var(--amber); }
+
+.warehouse-capacity-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.warehouse-capacity-card { display: flex; flex-direction: column; gap: 5px; padding: 12px; border: 1px solid var(--content-border); border-left-width: 3px; border-radius: 8px; background: var(--content-raised); }
+.warehouse-capacity-card.configured { border-left-color: var(--cyan); }
+.warehouse-capacity-card.used { border-left-color: var(--amber); }
+.warehouse-capacity-card.available { border-left-color: var(--mint); }
+.warehouse-capacity-card.is-missing { border-left-color: var(--content-muted); border-style: dashed; }
+.warehouse-capacity-card span { color: var(--content-muted); font-size: 12px; }
+.warehouse-capacity-card strong { color: var(--content-text); font-family: var(--mono); font-size: 20px; font-weight: 500; overflow-wrap: anywhere; }
+.warehouse-capacity-card.is-missing strong { color: var(--content-muted); }
+.warehouse-capacity-card small { color: var(--content-muted); font-size: 12px; }
+
+.warehouse-recommendation-list { display: flex; flex-direction: column; gap: 12px; }
+.warehouse-recommendation { display: flex; flex-direction: column; gap: 9px; padding: 14px; border: 1px solid var(--content-border); border-left-width: 3px; border-radius: 10px; background: var(--content-raised); }
+.warehouse-recommendation.critical { border-left-color: #e78b7f; }
+.warehouse-recommendation.warning { border-left-color: var(--amber); }
+.warehouse-recommendation.neutral { border-left-color: var(--content-muted); }
+.warehouse-recommendation > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.warehouse-recommendation-type { color: var(--content-muted); font-family: var(--mono); font-size: 12px; letter-spacing: .6px; }
+.warehouse-recommendation h3 { margin: 0; color: var(--content-text); font-size: 15px; font-weight: 600; }
+.warehouse-recommendation-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 9px 14px; margin: 0; }
+.warehouse-recommendation-facts dt { color: var(--content-muted); font-size: 12px; }
+.warehouse-recommendation-facts dd { margin: 3px 0 0; color: var(--content-text); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.warehouse-recommendation-basis { margin: 0; padding-left: 16px; }
+.warehouse-recommendation-basis li { margin: 1px 0; }
+.warehouse-approval { display: flex; align-items: flex-start; gap: 5px; margin: 0; color: var(--content-muted); font-size: 12px; line-height: 1.6; }
+.warehouse-approval svg { flex: none; margin-top: 2px; color: var(--amber); }
+.warehouse-declaration { display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 10px; border: 1px dashed color-mix(in srgb, var(--mint) 42%, var(--content-border)); border-radius: 8px; background: color-mix(in srgb, var(--mint) 6%, transparent); color: var(--content-text); font-size: 12px; line-height: 1.6; }
+.warehouse-declaration svg { flex: none; color: var(--mint); }
+.warehouse-declaration.danger { border-color: color-mix(in srgb, #e78b7f 50%, transparent); background: color-mix(in srgb, #e78b7f 8%, transparent); }
+.warehouse-recommendation > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 7px; border-top: 1px solid var(--line); }
+.warehouse-cost-link { gap: 10px; }
+
+.warehouse-range-switch { align-self: flex-start; flex-wrap: wrap; }
+.warehouse-source-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.warehouse-source-card { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--content-border); border-left-width: 3px; border-radius: 8px; background: var(--content-raised); }
+.warehouse-source-card.demo { border-left-color: var(--violet); }
+.warehouse-source-card.runtime { border-left-color: var(--mint); }
+.warehouse-source-card.history { border-left-color: var(--cyan); }
+.warehouse-source-card.unknown { border-left-color: var(--content-muted); border-style: dashed; }
+.warehouse-source-card span { color: var(--content-muted); font-size: 12px; }
+.warehouse-source-card strong { color: var(--content-text); font-size: 13px; font-weight: 600; }
+.warehouse-source-card small { color: var(--content-muted); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.warehouse-source-card em { align-self: flex-start; margin-top: 2px; padding: 1px 7px; border: 1px solid var(--content-border); border-radius: 999px; color: var(--content-muted); font-family: var(--mono); font-size: 12px; font-style: normal; }
+.warehouse-coverage { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--content-muted); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.warehouse-coverage svg { flex: none; margin-top: 2px; }
+.warehouse-timeline-figure { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 10px; border: 1px solid var(--content-border); border-radius: 10px; background: var(--content-raised); }
+.warehouse-timeline-chart { width: 100%; height: auto; display: block; }
+.warehouse-timeline-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; }
+.warehouse-timeline-event line { stroke: var(--amber); stroke-width: 1.4; stroke-dasharray: 4 4; opacity: .8; }
+.warehouse-timeline-event circle { fill: var(--amber); }
+.warehouse-timeline-p95 { fill: none; stroke: var(--mint); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.warehouse-timeline-queue { fill: none; stroke: var(--violet); stroke-width: 1.6; stroke-dasharray: 5 5; vector-effect: non-scaling-stroke; }
+.warehouse-timeline-axis { fill: var(--content-muted); font-family: var(--mono); font-size: 12px; }
+.warehouse-timeline-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--content-muted); font-size: 12px; }
+.warehouse-timeline-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.warehouse-timeline-legend i { width: 14px; height: 2px; border-radius: 2px; background: var(--content-muted); }
+.warehouse-timeline-legend .legend-p95 { background: var(--mint); }
+.warehouse-timeline-legend .legend-queue { background: var(--violet); }
+.warehouse-timeline-legend .legend-event { height: 10px; width: 2px; background: var(--amber); }
+.warehouse-timeline-table { min-width: 820px; }
+.warehouse-timeline-table tr.is-event th { color: var(--amber); }
+
+.warehouse-disclosure { display: flex; gap: 10px; align-items: flex-start; padding: 14px 16px; border: 1px dashed color-mix(in srgb, var(--violet) 42%, var(--content-border)); border-radius: 10px; background: color-mix(in srgb, var(--violet) 6%, var(--content-surface)); color: var(--content-text); }
+.warehouse-disclosure svg { flex: none; margin-top: 2px; color: var(--violet); }
+.warehouse-disclosure strong { font-size: 13px; }
+.warehouse-disclosure p { margin: 3px 0; color: var(--content-text); font-size: 12px; line-height: 1.65; }
+.warehouse-disclosure small { color: var(--content-muted); font-size: 12px; line-height: 1.55; }
+
+@media (max-width: 1180px) {
+  .warehouse-hero { grid-template-columns: auto minmax(0, 1fr); }
+  .warehouse-hero-meta { grid-column: 1 / -1; }
+}
+
+@media (max-width: 760px) {
+  .warehouse-capacity { gap: 12px; }
+  .warehouse-intro, .warehouse-roster, .warehouse-hero, .warehouse-block, .warehouse-recommendation, .warehouse-disclosure { padding: 12px; }
+  .warehouse-intro, .warehouse-roster-head, .warehouse-block-head { flex-direction: column; }
+  .warehouse-table { min-width: 640px; }
+  .warehouse-roster-table, .warehouse-timeline-table { min-width: 720px; }
+  .warehouse-hero { grid-template-columns: 1fr; }
+  .warehouse-capacity-card strong { font-size: 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .warehouse-capacity,
+  .warehouse-capacity * { transition: none !important; animation: none !important; }
+}
+
+@media (forced-colors: active) {
+  .warehouse-intro,
+  .warehouse-roster,
+  .warehouse-hero,
+  .warehouse-block,
+  .warehouse-slot-card,
+  .warehouse-capacity-card,
+  .warehouse-recommendation,
+  .warehouse-source-card,
+  .warehouse-timeline-figure,
+  .warehouse-disclosure,
+  .warehouse-table-scroll,
+  .warehouse-alert,
+  .warehouse-declaration,
+  .warehouse-combo-list li { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .warehouse-table thead th { background: Canvas; color: CanvasText; }
+  .warehouse-table tbody th, .warehouse-table tbody td { color: CanvasText; }
+  .warehouse-status-pill, .warehouse-demo-chip, .warehouse-combo-state, .warehouse-select { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .warehouse-progress > i { background: Highlight; opacity: 1; }
+  .warehouse-select.active { border-color: Highlight; color: Highlight; }
+  .warehouse-timeline-p95 { stroke: CanvasText; }
+  .warehouse-timeline-queue { stroke: Highlight; }
+  .warehouse-timeline-event line, .warehouse-timeline-event circle { stroke: CanvasText; fill: CanvasText; }
+}
+.warehouse-hero-copy .warehouse-time-basis { display: block; margin-top: 4px; color: var(--content-muted); font-size: 12px; line-height: 1.55; }

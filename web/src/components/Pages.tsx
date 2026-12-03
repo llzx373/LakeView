@@ -10,6 +10,7 @@ import StreamingCorrectness from './streaming/StreamingCorrectness';
 import QueryWorkload from './queries/QueryWorkload';
 import HistoryExplorer from './history/HistoryExplorer';
 import CostExplorer from './costs/CostExplorer';
+import WarehouseCapacity from './warehouse/WarehouseCapacity';
 import { AssetWorkspace } from './asset/AssetWorkspace';
 import { TabPanel, Tabs } from './Tabs';
 import { cx, formatNumber } from '../utils';
@@ -18,7 +19,7 @@ import { resolveAssetSelection, summarizeFormatCoverage } from '../assetViews';
 import { getPipelineEvidence } from '../pipelineEvidence';
 import { buildPipelineTabs, resolvePipelineTab } from '../pipelineTabs';
 import { buildObservabilityTabs, resolveObservabilityTab, resolveObservabilityTabFromSearch, withObservabilityTabInUrl } from '../observabilityTabs';
-import { buildInfrastructureTabs, describeCostsTabHint, resolveInfrastructureTab } from '../infrastructureTabs';
+import { buildWarehouseCapacityTabs, describeCostsTabHint, describeWarehouseTabHint, resolveInfrastructureTab } from '../infrastructureTabs';
 import { describeQualitySummary, summarizeAssetQuality } from '../qualityScore';
 import { useTheme } from '../theme/ThemeProvider';
 import { DataStatePanel, CapacitySplit, EvidenceBadge, EvidenceDetail, formatCapacityFigure } from './Evidence';
@@ -174,9 +175,13 @@ export function InfrastructurePage({ snapshot, onService, onRefresh }: { snapsho
   const observedCapacity = snapshot.capacity.observed;
   const configuredValue = formatCapacityFigure(configuredCapacity) ?? '未声明';
   // 计算与存储页签：现有集群视图原样保留为「集群视图」；「成本与预算」是步骤 14 的
-  // 成本治理视图（非实时）。页签定义集中在 infrastructureTabs.ts，步骤 15 只需追加。
+  // 成本治理视图（非实时）；「Warehouse 与容量」是步骤 15 的 Warehouse 容量视图（演示数据）。
+  // 页签定义集中在 infrastructureTabs.ts，后续步骤继续通过 extraTabs 追加。
   const [activeTab, setActiveTab] = useState<string>(() => resolveInfrastructureTab(undefined));
-  const tabs = useMemo(() => buildInfrastructureTabs({ costsHint: describeCostsTabHint() }), []);
+  const tabs = useMemo(() => buildWarehouseCapacityTabs({
+    costsHint: describeCostsTabHint(),
+    warehouseHint: describeWarehouseTabHint(),
+  }), []);
   const resolvedTab = resolveInfrastructureTab(activeTab, tabs);
   return <div className="page">
     <WorkspaceHeading code="DISTRIBUTED RUNTIME" title="计算与存储" description="原生 Podman 容器编排 · 分布式节点与资源池实时透视">
@@ -184,7 +189,7 @@ export function InfrastructurePage({ snapshot, onService, onRefresh }: { snapsho
       <button className="secondary-action" onClick={onRefresh}><RefreshCw size={15} />同步节点状态</button>
     </WorkspaceHeading>
     <Tabs items={tabs} activeId={resolvedTab} onChange={setActiveTab} label="计算与存储页签" idBase="infrastructure" className="infrastructure-page-tabs" />
-    <p className="infrastructure-tab-note">「集群视图」保留原有容器、资源清单与容量口径；「成本与预算」不是实时遥测，实际账单最长延迟 72 小时。</p>
+    <p className="infrastructure-tab-note">「集群视图」保留原有容器、资源清单与容量口径；「成本与预算」不是实时遥测，实际账单最长延迟 72 小时；「Warehouse 与容量」是内置演示数据，容量建议只建议不执行。</p>
     <TabPanel idBase="infrastructure" id="clusters" active={resolvedTab === 'clusters'} className="infrastructure-tab-panel">
       <section className="infrastructure-summary panel"><div className="infra-ring"><RadialGauge value={clusterHealth} label={clusterHealth.toFixed(1)} sublabel="CLUSTER HEALTH" /></div><div><span>CLUSTER FABRIC</span><h2>LakeView 本地分布式集群</h2><p>所有工作负载运行在独立 Podman 网络 <code>lakeview-net</code></p></div><div className="infra-summary-stat"><span>运行容器</span><strong>{healthyNodes}<small>/ {totalNodes}</small></strong></div><div className="infra-summary-stat"><span>配置容量</span><strong className="capacity-value">{configuredValue}</strong><small>{configuredCapacity?.evidence.source ?? '配置来源未标注'}</small></div><div className="infra-summary-stat"><span>观测容量</span><strong className="capacity-value">{observedCapacity ? formatCapacityFigure(observedCapacity) : '未采集'}</strong><small>{observedCapacity ? observedCapacity.evidence.source : 'PODMAN 采集器'}</small></div></section>
       <section className="panel infra-capacity" aria-label="集群容量口径">
@@ -198,6 +203,9 @@ export function InfrastructurePage({ snapshot, onService, onRefresh }: { snapsho
     </TabPanel>
     <TabPanel idBase="infrastructure" id="costs" active={resolvedTab === 'costs'} className="infrastructure-tab-panel">
       {resolvedTab === 'costs' ? <CostExplorer /> : null}
+    </TabPanel>
+    <TabPanel idBase="infrastructure" id="warehouse" active={resolvedTab === 'warehouse'} className="infrastructure-tab-panel">
+      {resolvedTab === 'warehouse' ? <WarehouseCapacity /> : null}
     </TabPanel>
   </div>;
 }

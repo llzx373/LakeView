@@ -3190,3 +3190,292 @@ export interface CostAnomaly {
   note: string;
   evidence: EvidenceMeta;
 }
+
+// ---------------------------------------------------------------------------
+// 步骤 15：Warehouse、工作负载与容量管理（与 internal/control/warehouse.go 严格镜像）
+// ---------------------------------------------------------------------------
+
+export type WarehouseStatus = 'running' | 'suspended' | 'resizing' | 'unavailable';
+export type AutoScaleDirection = 'scale-out' | 'scale-in';
+export type ResourceKind = 'cpu' | 'memory' | 'disk' | 'network' | 'spill';
+export type ResourceSignal = 'normal' | 'elevated' | 'critical';
+export type WorkloadPriority = 'critical' | 'high' | 'normal' | 'low';
+export type CapacityRecommendationType =
+  | 'long-term-low-utilization'
+  | 'sustained-saturation'
+  | 'size-mismatch'
+  | 'spill-pressure';
+/** 时间线来源：demo 与 runtime 会话采样 / 持久历史必须区分。 */
+export type TimelineSourceKind = 'demo' | 'session-sampling' | 'persistent-history';
+export type TimelineEventKind = 'scale-out' | 'scale-in' | 'resize' | 'suspend' | 'resume';
+export type TimelinePointKind = 'resource-event' | 'performance-sample';
+
+/** 详情区块的采集状态：未采集时必须带原因，不能用零值冒充数据。 */
+export interface WarehouseBlockState {
+  state: DataState;
+  reason?: string;
+}
+
+export interface WarehouseSummary {
+  id: string;
+  name: string;
+  size: string;
+  sizeLabel: string;
+  vcpuPerCluster: number;
+  memoryGiBPerCluster: number;
+  owner: string;
+  environment: string;
+  status: WarehouseStatus;
+  statusLabel: string;
+  runningQueries: number;
+  queuedQueries: number;
+  maxConcurrency: number;
+  averageQueueMs: number;
+  lastActivityAt?: string | null;
+  timeBasis: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface AutoScaleEvent {
+  id: string;
+  at: string;
+  direction: AutoScaleDirection;
+  directionLabel: string;
+  reason: string;
+  durationMs: number;
+  clustersFrom: number;
+  clustersTo: number;
+  evidence: EvidenceMeta;
+}
+
+export interface AutoScaleState extends WarehouseBlockState {
+  currentClusters: number;
+  targetClusters: number;
+  minClusters: number;
+  maxClusters: number;
+  inProgress: boolean;
+  stateLabel: string;
+  events: AutoScaleEvent[];
+  eventCount: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface SlotState extends WarehouseBlockState {
+  unit: string;
+  configured: number;
+  allocated: number;
+  utilized: number;
+  idle: number;
+  utilization: number;
+  utilizationNote: string;
+  consistencyNote: string;
+  evidence: EvidenceMeta;
+}
+
+export interface ResourceMetric {
+  kind: ResourceKind;
+  label: string;
+  utilization: number;
+  threshold: number;
+  criticalThreshold: number;
+  signal: ResourceSignal;
+  signalLabel: string;
+  absoluteValue: number;
+  absoluteUnit: string;
+  capacityValue: number;
+  capacityUnit: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface ResourceCombination {
+  id: string;
+  label: string;
+  active: boolean;
+  severity: string;
+  metrics: ResourceKind[];
+  detail: string;
+}
+
+export interface ResourceUsage extends WarehouseBlockState {
+  metrics: ResourceMetric[];
+  combinations: ResourceCombination[];
+  flags: string[];
+  jointNote: string;
+  evidence: EvidenceMeta;
+}
+
+export interface ObjectStorageStats extends WarehouseBlockState {
+  provider: string;
+  sourceDescription: string;
+  requestsPerSecond: number;
+  requestCount: number;
+  errorCount: number;
+  errorRate: number;
+  throttledCount: number;
+  throttleRate: number;
+  readLatencyP50Ms: number;
+  readLatencyP95Ms: number;
+  writeLatencyP50Ms: number;
+  writeLatencyP95Ms: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** 配置 / 可用 / 已用容量必须分开：三个口径各自是独立 CapacityFigure。 */
+export interface CapacityBreakdown extends WarehouseBlockState {
+  dimension: string;
+  configured: CapacityFigure;
+  available?: CapacityFigure | null;
+  used?: CapacityFigure | null;
+  utilization: number;
+  separationNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface WorkloadGroup {
+  name: string;
+  priority: WorkloadPriority;
+  priorityLabel: string;
+  quotaSlots: number;
+  usedSlots: number;
+  quotaConcurrency: number;
+  usedConcurrency: number;
+  usageRatio: number;
+  overQuota: boolean;
+  overQuotaNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface WorkloadGroupBlock extends WarehouseBlockState {
+  groups: WorkloadGroup[];
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface CapacityRecommendation {
+  id: string;
+  type: CapacityRecommendationType;
+  typeLabel: string;
+  severity: string;
+  title: string;
+  dataBasis: string[];
+  rationale: string;
+  action: string;
+  expectedImpact: string;
+  executed: boolean;
+  requiresApproval: boolean;
+  approver: string;
+  approvalNote: string;
+  declaration: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface RecommendationBlock extends WarehouseBlockState {
+  items: CapacityRecommendation[];
+  noChangesExecuted: boolean;
+  declaration: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** Warehouse ↔ 成本归集口径：只给归集键，不在 Warehouse 页面伪造仓库级金额。 */
+export interface WarehouseCostLink {
+  attributionKeys: string[];
+  costEndpoint: string;
+  costGroupBy: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface WarehouseDetail {
+  warehouse: WarehouseSummary;
+  autoScale: AutoScaleState;
+  slots: SlotState;
+  resources: ResourceUsage;
+  objectStorage: ObjectStorageStats;
+  capacity: CapacityBreakdown;
+  workloadGroups: WorkloadGroupBlock;
+  recommendations: RecommendationBlock;
+  costLink: WarehouseCostLink;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface TimelineSource {
+  kind: TimelineSourceKind;
+  label: string;
+  window: string;
+  granularity?: string;
+  retention?: string;
+  coverageStart?: string | null;
+  coverageEnd?: string | null;
+  isRealTime: boolean;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface ResourceTimelineEvent {
+  id: string;
+  at: string;
+  kind: TimelineEventKind;
+  kindLabel: string;
+  title: string;
+  detail: string;
+  clustersFrom?: number | null;
+  clustersTo?: number | null;
+  sizeFrom?: string;
+  sizeTo?: string;
+  source: TimelineSourceKind;
+  sourceLabel: string;
+  evidence: EvidenceMeta;
+}
+
+export interface TimelinePerformancePoint {
+  at: string;
+  p95LatencyMs: number;
+  averageQueueMs: number;
+  sampleCount: number;
+  source: TimelineSourceKind;
+  sourceLabel: string;
+  evidence: EvidenceMeta;
+}
+
+export interface ResourceTimelinePoint {
+  at: string;
+  kind: TimelinePointKind;
+  kindLabel: string;
+  title: string;
+  detail: string;
+  eventKind?: TimelineEventKind;
+  p95LatencyMs?: number | null;
+  averageQueueMs?: number | null;
+  source: TimelineSourceKind;
+  sourceLabel: string;
+  evidence: EvidenceMeta;
+}
+
+export interface ResourceTimeline {
+  warehouseId: string;
+  warehouseName: string;
+  from: string;
+  to: string;
+  windowLabel: string;
+  events: ResourceTimelineEvent[];
+  performance: TimelinePerformancePoint[];
+  points: ResourceTimelinePoint[];
+  eventSource: TimelineSource;
+  performanceSource: TimelineSource;
+  coverageNote: string;
+  mergeNote: string;
+  isRealTime: boolean;
+  telemetryNote: string;
+  source: string;
+  note: string;
+  evidence: EvidenceMeta;
+}

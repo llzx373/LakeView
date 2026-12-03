@@ -6,8 +6,11 @@ import {
   DEFAULT_INFRASTRUCTURE_TAB,
   INFRASTRUCTURE_TABS,
   INFRASTRUCTURE_TAB_PARAM,
+  WAREHOUSE_INFRASTRUCTURE_TAB,
   buildInfrastructureTabs,
+  buildWarehouseCapacityTabs,
   describeCostsTabHint,
+  describeWarehouseTabHint,
   isInfrastructureTabId,
   resolveInfrastructureTab,
 } from './infrastructureTabs.ts';
@@ -60,4 +63,26 @@ test('未知页签 id 回到集群视图，合法 id 原样返回', () => {
   assert.equal(isInfrastructureTabId('warehouse'), false);
   assert.equal(isInfrastructureTabId('warehouse', withExtra), true);
   assert.equal(isInfrastructureTabId(''), false);
+});
+
+test('步骤 15 通过 extraTabs 增量注册 Warehouse 与容量页签', () => {
+  const tabs = buildWarehouseCapacityTabs({ costsHint: '非实时', warehouseHint: '演示 · 非实时' });
+  assert.deepEqual(tabs.map((tab) => tab.id), ['clusters', 'costs', WAREHOUSE_INFRASTRUCTURE_TAB]);
+  assert.equal(tabs[2].label, 'Warehouse 与容量');
+  assert.equal(tabs[2].hint, '演示 · 非实时');
+  assert.equal(tabs[0].hint, undefined);
+  assert.equal(tabs[1].hint, '非实时');
+  assert.equal(resolveInfrastructureTab('warehouse', tabs), 'warehouse');
+  assert.equal(isInfrastructureTabId('warehouse', tabs), true);
+  // 不传 warehouseHint 时不追加提示，也不改变内置页签顺序。
+  assert.equal(buildWarehouseCapacityTabs().length, 3);
+  assert.equal(buildWarehouseCapacityTabs()[2].hint, undefined);
+  assert.equal(INFRASTRUCTURE_TABS.length, 2);
+});
+
+test('Warehouse 页签提示固定标注演示与非实时', () => {
+  assert.equal(describeWarehouseTabHint(undefined), '演示 · 非实时');
+  assert.equal(describeWarehouseTabHint({ available: false }), undefined);
+  assert.equal(describeWarehouseTabHint({ available: true, origin: 'demo' }), '演示 · 非实时');
+  assert.equal(describeWarehouseTabHint({ available: true, origin: 'runtime' }), '非实时');
 });

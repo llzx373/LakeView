@@ -71,6 +71,11 @@ type State struct {
 	// 预算与预测超支、单位经济性与规则异常。四个 GET 接口都按需读取，
 	// 不进入 2 秒一次的 SSE 快照；单位经济性在请求时复用步骤 07 的成功运行分母。
 	costs *costDomain
+	// warehouses 是步骤 15 的 Warehouse、工作负载与容量管理演示域：Warehouse 列表、
+	// 详情（Auto-scale / Slot / 资源联合分析 / 对象存储 / 容量三分 / 工作负载组 / 建议）
+	// 与「资源变更 × 查询性能」叠加时间线。三个 GET 都按需读取，不进入 2 秒 SSE 快照；
+	// 容量建议只登记不执行，时间线两侧数据都是演示构造。
+	warehouses *warehouseDomain
 }
 
 func NewState() *State {
@@ -154,6 +159,10 @@ func NewState() *State {
 	// 成本演示域只依赖启动时间：13 个成本类别、5 个项目 / 3 个环境 / 5 个 Owner，
 	// 以及 4 个预算。成本不是实时遥测，因此它既不进入 SSE 快照，也不由生成器推进。
 	state.costs = demoCosts(now)
+	// Warehouse 演示域同样只依赖启动时间：5 个形态不同的 Warehouse（健康低负载、
+	// 持续饱和、Spill 压力、长期低利用、已挂起），每个都带容量三分口径与叠加时间线。
+	// 时间线的性能侧是演示构造采样，绝不标成 runtime；它也不进入 SSE 快照。
+	state.warehouses = demoWarehouses(now)
 	state.generator.Generate(&state.snapshot, now, state.manualStatuses)
 	return state
 }

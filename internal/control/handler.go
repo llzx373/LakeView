@@ -82,6 +82,12 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/costs/budgets", handler.costBudgets)
 	handler.mux.HandleFunc("GET /api/v1/costs/units", handler.costUnits)
 	handler.mux.HandleFunc("GET /api/v1/costs/anomalies", handler.costAnomalies)
+	// 步骤 15：Warehouse、工作负载与容量管理。三个按需 GET，不进入 2 秒 SSE 快照；
+	// 未知 Warehouse 404 + not-connected，非法 from / to 返回 400，
+	// 已挂起的 Warehouse 返回 200 + not-collected 并说明原因。
+	handler.mux.HandleFunc("GET /api/v1/warehouses", handler.warehouses)
+	handler.mux.HandleFunc("GET /api/v1/warehouses/{id}", handler.warehouseDetail)
+	handler.mux.HandleFunc("GET /api/v1/warehouses/{id}/timeline", handler.warehouseTimeline)
 	handler.mux.Handle("GET /", spaHandler(uiDist))
 	return cors(handler.mux)
 }
@@ -1146,6 +1152,71 @@ func (h *Handler) costAnomalies(writer http.ResponseWriter, request *http.Reques
 		return
 	}
 	writeJSON(writer, http.StatusOK, h.state.CostAnomalies(window))
+}
+
+// warehouses 返回 Warehouse 列表 Collection[WarehouseSummary]。
+// 列表只给规格、Owner、环境、状态、运行 / 排队、最大并发与平均排队时长；
+// Auto-scale、Slot、资源与建议等明细走独立 GET，不塞进列表载荷。
+func (h *Handler) warehouses(writer http.ResponseWriter, request *http.Request) {
+	writeJSON(writer, http.StatusOK, h.state.Warehouses())
+}
+
+// warehouseDetail 返回单个 Warehouse 的完整详情 Record[WarehouseDetail]。
+// 未知 Warehouse 返回 404 且 state=not-connected；已挂起的 Warehouse 仍返回 200，
+// 但由各区块自行声明 not-collected 与原因，避免把“未采集”伪装成零值。
+func (h *Handler) warehouseDetail(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	detail, err := h.state.WarehouseDetailByID(id)
+	if err != nil {
+		if errors.Is(err, ErrWarehouseUnknown) {
+			missing, missingErr := NewMissingRecord[WarehouseDetail](
+				DataStateNotConnected,
+				fmt.Sprintf("当前 Warehouse 演示数据中不存在 id 为 %q 的 Warehouse，无法提供容量详情", id),
+				demoWarehouseEvidence("Warehouse 详情查找 · 未命中当前演示域", ""),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, NewRecord(&detail, detail.Evidence))
+}
+
+// warehouseTimeline 返回资源变更 × 查询性能叠加时间线 Record[ResourceTimeline]。
+// from / to 非法或只给一个返回 400；未知 Warehouse 返回 404 + not-connected；
+// 已挂起返回 200 + not-collected；窗口内没有数据返回 200 + empty。
+func (h *Handler) warehouseTimeline(writer http.ResponseWriter, request *http.Request) {
+	query := request.URL.Query()
+	parsed, err := ParseWarehouseTimelineQuery(query.Get("from"), query.Get("to"), time.Now())
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	id := strings.TrimSpace(request.PathValue("id"))
+	record, err := h.state.WarehouseTimeline(id, parsed)
+	if err != nil {
+		if errors.Is(err, ErrWarehouseUnknown) {
+			missing, missingErr := NewMissingRecord[ResourceTimeline](
+				DataStateNotConnected,
+				fmt.Sprintf("当前 Warehouse 演示数据中不存在 id 为 %q 的 Warehouse，无法提供时间线", id),
+				demoWarehouseEvidence("Warehouse 时间线查找 · 未命中当前演示域", ""),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, record)
 }
 
 func decodeJSON(writer http.ResponseWriter, request *http.Request, target any) error {

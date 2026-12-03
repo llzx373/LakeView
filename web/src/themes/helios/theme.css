@@ -2286,3 +2286,142 @@
   [data-theme='helios'] .cost-progress { border-color: CanvasText; background: Canvas; color: CanvasText; }
   [data-theme='helios'] .cost-basis-switch button[aria-pressed='true'] { border-color: Highlight; color: Highlight; }
 }
+
+/* ---------------------------------------------------------------------------
+   步骤 15：Helios 主题下的 Warehouse、工作负载与容量管理
+   --------------------------------------------------------------------------- */
+[data-theme='helios'] .warehouse-intro,
+[data-theme='helios'] .warehouse-roster,
+[data-theme='helios'] .warehouse-hero,
+[data-theme='helios'] .warehouse-block,
+[data-theme='helios'] .warehouse-recommendation,
+[data-theme='helios'] .warehouse-disclosure {
+  border-color: var(--content-border);
+  background: var(--content-surface);
+  color: var(--content-text);
+  box-shadow: 0 8px 24px rgba(52, 70, 112, .05);
+}
+[data-theme='helios'] .warehouse-intro-copy p,
+[data-theme='helios'] .warehouse-roster-head p,
+[data-theme='helios'] .warehouse-block-head p,
+[data-theme='helios'] .warehouse-roster-head > small,
+[data-theme='helios'] .warehouse-note,
+[data-theme='helios'] .warehouse-approval,
+[data-theme='helios'] .warehouse-coverage,
+[data-theme='helios'] .warehouse-timeline-legend {
+  color: var(--content-muted);
+}
+[data-theme='helios'] .warehouse-hero-copy h2,
+[data-theme='helios'] .warehouse-hero-facts dd,
+[data-theme='helios'] .warehouse-block-summary,
+[data-theme='helios'] .warehouse-slot-card strong,
+[data-theme='helios'] .warehouse-capacity-card strong,
+[data-theme='helios'] .warehouse-recommendation h3,
+[data-theme='helios'] .warehouse-combo-list li strong,
+[data-theme='helios'] .warehouse-fact-grid dd {
+  color: var(--content-text);
+}
+[data-theme='helios'] .warehouse-slot-card,
+[data-theme='helios'] .warehouse-capacity-card,
+[data-theme='helios'] .warehouse-source-card,
+[data-theme='helios'] .warehouse-combo-list li,
+[data-theme='helios'] .warehouse-timeline-figure {
+  border-color: var(--content-border);
+  background: var(--content-raised);
+}
+[data-theme='helios'] .warehouse-table thead th {
+  background: var(--content-raised);
+  border-color: var(--content-border);
+  color: var(--content-muted);
+}
+[data-theme='helios'] .warehouse-table tbody th,
+[data-theme='helios'] .warehouse-table tbody td { color: var(--content-text); }
+[data-theme='helios'] .warehouse-table-scroll { border-color: var(--content-border); }
+[data-theme='helios'] .warehouse-select { color: var(--content-text); }
+[data-theme='helios'] .warehouse-select:hover { border-color: color-mix(in srgb, var(--helios-accent) 34%, transparent); }
+[data-theme='helios'] .warehouse-select.active {
+  border-color: color-mix(in srgb, var(--helios-accent) 38%, transparent);
+  background: var(--helios-accent-soft);
+}
+[data-theme='helios'] .warehouse-select.active strong { color: var(--helios-accent-strong); }
+[data-theme='helios'] .warehouse-table tbody tr.is-selected { background: color-mix(in srgb, var(--helios-accent) 6%, transparent); }
+[data-theme='helios'] .warehouse-hero-icon {
+  border-color: color-mix(in srgb, var(--helios-accent) 34%, var(--content-border));
+  background: var(--helios-accent-soft);
+  color: var(--helios-accent-strong);
+}
+[data-theme='helios'] .warehouse-status-pill.healthy { border-color: color-mix(in srgb, var(--helios-success) 40%, transparent); color: var(--helios-success); }
+[data-theme='helios'] .warehouse-status-pill.warning { border-color: color-mix(in srgb, var(--helios-warning) 42%, transparent); color: var(--helios-warning); }
+[data-theme='helios'] .warehouse-status-pill.danger,
+[data-theme='helios'] .warehouse-status-pill.critical { border-color: color-mix(in srgb, var(--helios-danger) 42%, transparent); color: var(--helios-danger); }
+[data-theme='helios'] .warehouse-demo-chip { border-color: color-mix(in srgb, var(--helios-warning) 40%, transparent); color: var(--helios-warning); }
+[data-theme='helios'] .warehouse-hero-warning,
+[data-theme='helios'] .warehouse-alert.warning,
+[data-theme='helios'] .warehouse-combo-list li.active {
+  border-color: color-mix(in srgb, var(--helios-warning) 38%, transparent);
+  background: color-mix(in srgb, var(--helios-warning) 7%, var(--content-surface));
+}
+[data-theme='helios'] .warehouse-alert.critical,
+[data-theme='helios'] .warehouse-declaration.danger {
+  border-color: color-mix(in srgb, var(--helios-danger) 40%, transparent);
+  background: color-mix(in srgb, var(--helios-danger) 7%, var(--content-surface));
+}
+[data-theme='helios'] .warehouse-declaration {
+  border-color: color-mix(in srgb, var(--helios-success) 34%, var(--content-border));
+  background: color-mix(in srgb, var(--helios-success) 6%, var(--content-surface));
+  color: var(--content-text);
+}
+[data-theme='helios'] .warehouse-declaration svg { color: var(--helios-success); }
+[data-theme='helios'] .warehouse-approval svg { color: var(--helios-warning); }
+[data-theme='helios'] .warehouse-progress {
+  border-color: var(--content-border);
+  background: var(--content-raised);
+}
+[data-theme='helios'] .warehouse-progress > i { background: var(--helios-accent); opacity: .42; }
+[data-theme='helios'] .warehouse-slot-card[data-slot='utilized'] { border-left-color: var(--helios-accent); }
+[data-theme='helios'] .warehouse-capacity-card.configured { border-left-color: var(--helios-accent); }
+[data-theme='helios'] .warehouse-capacity-card.used { border-left-color: var(--helios-warning); }
+[data-theme='helios'] .warehouse-capacity-card.available { border-left-color: var(--helios-success); }
+[data-theme='helios'] .warehouse-signal.critical { color: var(--helios-danger); }
+[data-theme='helios'] .warehouse-signal.warning { color: var(--helios-warning); }
+[data-theme='helios'] .warehouse-signal.healthy { color: var(--helios-success); }
+[data-theme='helios'] .warehouse-timeline-grid { stroke: var(--content-border); }
+[data-theme='helios'] .warehouse-timeline-p95 { stroke: var(--helios-accent); }
+[data-theme='helios'] .warehouse-timeline-queue { stroke: var(--helios-warning); }
+[data-theme='helios'] .warehouse-timeline-event line { stroke: var(--helios-warning); }
+[data-theme='helios'] .warehouse-timeline-event circle { fill: var(--helios-warning); }
+[data-theme='helios'] .warehouse-timeline-axis { fill: var(--content-muted); }
+[data-theme='helios'] .warehouse-timeline-legend .legend-p95 { background: var(--helios-accent); }
+[data-theme='helios'] .warehouse-timeline-legend .legend-queue { background: var(--helios-warning); }
+[data-theme='helios'] .warehouse-timeline-legend .legend-event { background: var(--helios-warning); }
+[data-theme='helios'] .warehouse-disclosure {
+  border-color: color-mix(in srgb, var(--helios-accent) 32%, var(--content-border));
+  background: color-mix(in srgb, var(--helios-accent) 5%, var(--content-surface));
+}
+[data-theme='helios'] .warehouse-disclosure svg { color: var(--helios-accent-strong); }
+
+@media (forced-colors: active) {
+  [data-theme='helios'] .warehouse-intro,
+  [data-theme='helios'] .warehouse-roster,
+  [data-theme='helios'] .warehouse-hero,
+  [data-theme='helios'] .warehouse-block,
+  [data-theme='helios'] .warehouse-slot-card,
+  [data-theme='helios'] .warehouse-capacity-card,
+  [data-theme='helios'] .warehouse-recommendation,
+  [data-theme='helios'] .warehouse-source-card,
+  [data-theme='helios'] .warehouse-timeline-figure,
+  [data-theme='helios'] .warehouse-disclosure,
+  [data-theme='helios'] .warehouse-table-scroll,
+  [data-theme='helios'] .warehouse-alert,
+  [data-theme='helios'] .warehouse-declaration,
+  [data-theme='helios'] .warehouse-combo-list li { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  [data-theme='helios'] .warehouse-table thead th { background: Canvas; color: CanvasText; }
+  [data-theme='helios'] .warehouse-table tbody th,
+  [data-theme='helios'] .warehouse-table tbody td { color: CanvasText; }
+  [data-theme='helios'] .warehouse-status-pill,
+  [data-theme='helios'] .warehouse-demo-chip,
+  [data-theme='helios'] .warehouse-combo-state,
+  [data-theme='helios'] .warehouse-select { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  [data-theme='helios'] .warehouse-progress > i { background: Highlight; opacity: 1; }
+  [data-theme='helios'] .warehouse-select.active { border-color: Highlight; color: Highlight; }
+}
