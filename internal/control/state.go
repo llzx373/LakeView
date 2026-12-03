@@ -26,6 +26,11 @@ type State struct {
 	// lineage 是步骤 05 的演示血缘索引，同样不进入 SSE 快照；
 	// 表级/列级展开与影响分析都通过独立 GET 返回 Record[T]。
 	lineage *lineageIndex
+	// quality 是步骤 06 的演示质量域索引（规则、结果、趋势、失败样本与事故），
+	// 通过 GET /api/v1/assets/{id}/quality 按需返回，不进入 SSE 快照；
+	// qualityCoverage 是全局覆盖率，通过 GET /api/v1/quality/coverage 返回。
+	quality         map[string]AssetQuality
+	qualityCoverage QualityCoverage
 }
 
 func NewState() *State {
@@ -34,9 +39,18 @@ func NewState() *State {
 	// 并统一标记为 demo 来源，避免前端继续使用固定 Schema / 固定快照号 / 固定验证标签。
 	assets := demoAssets(now)
 	profiles, dataProducts := demoCatalog(assets, now)
+	// 质量分迁移：asset 模型不再保存固定的 99.8 演示分数。质量域先由规则结果计算，
+	// 再把“分数状态 / 分数 / 规则数 / 失败与未处理事故数”的最小摘要回填到 Asset.Quality，
+	// 供资产列表解释；完整规则、结果、失败样本与事故仍只走独立 GET。
+	quality, qualityCoverage, qualitySummaries := demoQuality(assets, profiles, dataProducts, now)
+	for index := range assets {
+		if summary, ok := qualitySummaries[assets[index].ID]; ok {
+			assets[index].Quality = summary
+		}
+	}
 	schemas := demoSchemas(assets, now)
 	lineage := demoLineage(assets, profiles, schemas, now)
-	state := &State{manualStatuses: map[string]string{}, generator: NewMonitorGenerator(), profiles: profiles, dataProducts: dataProducts, schemas: schemas, lineage: lineage, snapshot: Snapshot{
+	state := &State{manualStatuses: map[string]string{}, generator: NewMonitorGenerator(), profiles: profiles, dataProducts: dataProducts, schemas: schemas, lineage: lineage, quality: quality, qualityCoverage: qualityCoverage, snapshot: Snapshot{
 		Timestamp: now, Mode: "simulation", Runtime: "SIMULATION · GO CONTROL PLANE ONLINE",
 		Metrics: []Metric{
 			{ID: "throughput", Label: "实时摄取吞吐", Value: "128.46", Unit: "K evt/s", Delta: "+12.8%", Trend: "up", Hint: "运行链路求和 · 2 秒采样", Evidence: initialMetricEvidence("K evt/s")},
@@ -123,7 +137,7 @@ func demoAssets(now time.Time) []Asset {
 	return []Asset{
 		{
 			ID: "orders", Name: "fact_orders", Namespace: "lakeview.ods", Format: "ICEBERG v2",
-			Rows: "18.42 亿", Size: "428.6 TB", Snapshots: 1284, Freshness: "4 秒前", Owner: "交易数据域", Quality: 99.8,
+			Rows: "18.42 亿", Size: "428.6 TB", Snapshots: 1284, Freshness: "4 秒前", Owner: "交易数据域",
 			SchemaVersion: "v18",
 			SchemaFields: []AssetField{
 				{Name: "order_id", Type: "LONG", Nullable: false, Comment: "订单主键"},
@@ -142,7 +156,7 @@ func demoAssets(now time.Time) []Asset {
 		},
 		{
 			ID: "events", Name: "user_events", Namespace: "lakeview.dwd", Format: "ICEBERG v2",
-			Rows: "96.18 亿", Size: "816.2 TB", Snapshots: 3286, Freshness: "2 秒前", Owner: "用户增长域", Quality: 99.9,
+			Rows: "96.18 亿", Size: "816.2 TB", Snapshots: 3286, Freshness: "2 秒前", Owner: "用户增长域",
 			SchemaVersion: "v23",
 			SchemaFields: []AssetField{
 				{Name: "event_id", Type: "STRING", Nullable: false, Comment: "事件主键"},
@@ -162,7 +176,7 @@ func demoAssets(now time.Time) []Asset {
 		},
 		{
 			ID: "inventory", Name: "inventory_snapshot", Namespace: "lakeview.dwd", Format: "ICEBERG v2",
-			Rows: "2.86 亿", Size: "48.3 TB", Snapshots: 846, Freshness: "12 秒前", Owner: "供应链域", Quality: 99.6,
+			Rows: "2.86 亿", Size: "48.3 TB", Snapshots: 846, Freshness: "12 秒前", Owner: "供应链域",
 			SchemaVersion: "v7",
 			SchemaFields: []AssetField{
 				{Name: "sku_id", Type: "STRING", Nullable: false, Comment: "商品编码"},
@@ -181,7 +195,7 @@ func demoAssets(now time.Time) []Asset {
 		},
 		{
 			ID: "payment", Name: "payment_wide", Namespace: "lakeview.dws", Format: "ICEBERG v2",
-			Rows: "12.68 亿", Size: "286.4 TB", Snapshots: 1642, Freshness: "7 秒前", Owner: "财务数据域", Quality: 99.7,
+			Rows: "12.68 亿", Size: "286.4 TB", Snapshots: 1642, Freshness: "7 秒前", Owner: "财务数据域",
 			SchemaVersion: "v31",
 			SchemaFields: []AssetField{
 				{Name: "payment_id", Type: "STRING", Nullable: false, Comment: "支付单号"},
@@ -201,7 +215,7 @@ func demoAssets(now time.Time) []Asset {
 		},
 		{
 			ID: "customer", Name: "customer_360", Namespace: "lakeview.ads", Format: "ICEBERG v2",
-			Rows: "8,426 万", Size: "18.9 TB", Snapshots: 426, Freshness: "36 秒前", Owner: "客户数据域", Quality: 99.9,
+			Rows: "8,426 万", Size: "18.9 TB", Snapshots: 426, Freshness: "36 秒前", Owner: "客户数据域",
 			SchemaVersion: "v12",
 			SchemaFields: []AssetField{
 				{Name: "customer_id", Type: "LONG", Nullable: false, Comment: "客户主键"},
@@ -231,6 +245,11 @@ func cloneAssets(in []Asset) []Asset {
 		if asset.SnapshotCommittedAt != nil {
 			committed := *asset.SnapshotCommittedAt
 			out[index].SnapshotCommittedAt = &committed
+		}
+		// 质量摘要里的分数是指针，必须连同摘要一起深拷贝，避免快照读取方修改内部状态。
+		if asset.Quality.Score != nil {
+			score := *asset.Quality.Score
+			out[index].Quality.Score = &score
 		}
 	}
 	return out

@@ -54,16 +54,22 @@ type AssetField struct {
 }
 
 type Asset struct {
-	ID        string  `json:"id"`
-	Name      string  `json:"name"`
-	Namespace string  `json:"namespace"`
-	Format    string  `json:"format"`
-	Rows      string  `json:"rows"`
-	Size      string  `json:"size"`
-	Snapshots int     `json:"snapshots"`
-	Freshness string  `json:"freshness"`
-	Owner     string  `json:"owner"`
-	Quality   float64 `json:"quality"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
+	Format    string `json:"format"`
+	Rows      string `json:"rows"`
+	Size      string `json:"size"`
+	Snapshots int    `json:"snapshots"`
+	Freshness string `json:"freshness"`
+	Owner     string `json:"owner"`
+	// Quality 是步骤 06 质量域计算的派生摘要，不再是固定的 99.8 演示分数：
+	//   - 没有质量规则 → scoreState=not-collected，score=null；
+	//   - 有规则但全部未执行 → scoreState=not-run，score=null；
+	//   - 其余情况 → scoreState=calculated，score 由规则结果加权推导，isEstimate=true。
+	// 规则清单、结果、失败样本与事故只通过 GET /api/v1/assets/{id}/quality 返回，
+	// 不进入本 SSE 快照。
+	Quality QualityAssetSummary `json:"quality"`
 
 	// 目录元数据：每张表各自独立，前端不得再用固定 Schema、固定快照号或固定格式标签。
 	// 缺失（空字符串 / 空切片）表示“未采集”，而不是零值或默认值。

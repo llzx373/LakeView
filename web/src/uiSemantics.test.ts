@@ -6,7 +6,38 @@ import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer, type ViteDevServer } from 'vite';
-import type { Asset, AssetSchema, GeneratorConfig, ImpactAnalysis, LineageGraph, SchemaVersion, Service, Snapshot } from './types';
+import type { Asset, AssetQuality, AssetSchema, GeneratorConfig, ImpactAnalysis, LineageGraph, QualityAssetSummary, SchemaVersion, Service, Snapshot } from './types';
+
+const demoQualityEvidence = {
+  origin: 'demo' as const,
+  observedAt: null,
+  source: '内置质量演示数据',
+  window: '质量页签语义测试',
+  isEstimate: true,
+  retention: '仅在演示环境有效',
+};
+
+const qualitySummary = (score = 100): QualityAssetSummary => ({
+  scoreState: 'calculated',
+  score,
+  ruleCount: 6,
+  failedRuleCount: 0,
+  warningRuleCount: 0,
+  openIncidentCount: 0,
+  isEstimate: true,
+  evidence: demoQualityEvidence,
+});
+
+const missingQuality: QualityAssetSummary = {
+  scoreState: 'not-collected',
+  score: null,
+  ruleCount: 0,
+  failedRuleCount: 0,
+  warningRuleCount: 0,
+  openIncidentCount: 0,
+  isEstimate: false,
+  evidence: demoQualityEvidence,
+};
 
 let server: ViteDevServer;
 
@@ -110,7 +141,7 @@ test('生成器场景和故障状态使用可切换按钮语义', async () => {
 
 test('资产概览保留可展开的快照信息控件', async () => {
   const { AssetOverview } = await server.ssrLoadModule('/src/components/asset/AssetOverview.tsx');
-  const asset = { id: 'orders', name: 'fact_orders', namespace: 'lakeview.ods', format: 'ICEBERG v2', rows: '18.42 亿', size: '428.6 TB', snapshots: 1284, freshness: '4 秒前', owner: 'ods', quality: 99.8 } as Asset;
+  const asset = { id: 'orders', name: 'fact_orders', namespace: 'lakeview.ods', format: 'ICEBERG v2', rows: '18.42 亿', size: '428.6 TB', snapshots: 1284, freshness: '4 秒前', owner: 'ods', quality: qualitySummary(100) } as Asset;
   const html = renderToStaticMarkup(createElement(AssetOverview, { asset, profile: null, state: 'not-collected', reason: '尚未发起请求' }));
   assert.match(html, /aria-label="查看当前快照信息"[^>]*aria-expanded="false"[^>]*aria-controls="asset-snapshot-info"/);
   assert.match(html, /aria-label="资产画像：未采集"/);
@@ -130,7 +161,7 @@ test('资产概览展示资产模型自己的 Schema、快照与格式来源', a
     snapshots: 3286,
     freshness: '2 秒前',
     owner: '用户增长域',
-    quality: 99.9,
+    quality: qualitySummary(100),
     schemaVersion: 'v23',
     schemaFields: [
       { name: 'event_id', type: 'STRING', nullable: false, comment: '事件主键' },
@@ -167,7 +198,7 @@ test('资产概览展示资产模型自己的 Schema、快照与格式来源', a
 
 test('旧资产缺少目录元数据时只显示未采集，不回退到固定 Schema', async () => {
   const { AssetOverview } = await server.ssrLoadModule('/src/components/asset/AssetOverview.tsx');
-  const asset = { id: 'legacy', name: 'legacy_table', namespace: 'lakeview.ods', format: 'ICEBERG v2', rows: '1.00 万', size: '1 TB', snapshots: 0, freshness: '未采集', owner: 'ods', quality: 0 } as Asset;
+  const asset = { id: 'legacy', name: 'legacy_table', namespace: 'lakeview.ods', format: 'ICEBERG v2', rows: '1.00 万', size: '1 TB', snapshots: 0, freshness: '未采集', owner: 'ods', quality: missingQuality } as Asset;
   const html = renderToStaticMarkup(createElement(AssetOverview, { asset, profile: null, state: 'not-collected', reason: '尚未发起请求' }));
   assert.match(html, /aria-label="字段说明摘要：未采集"/);
   assert.match(html, /aria-label="快照活跃度：未采集"/);
@@ -199,7 +230,7 @@ test('资产页不再使用静态验证标签与固定目录字段', () => {
 
 test('资产页按 URL 恢复选中资产，返回目录后回到列表', async () => {
   const { AssetsPage } = await server.ssrLoadModule('/src/components/Pages.tsx');
-  const baseAsset = { namespace: 'lakeview.dwd', format: 'ICEBERG v2', rows: '1.00 亿', size: '10 TB', snapshots: 12, freshness: '4 秒前', owner: '数据域', quality: 99.9 };
+  const baseAsset = { namespace: 'lakeview.dwd', format: 'ICEBERG v2', rows: '1.00 亿', size: '10 TB', snapshots: 12, freshness: '4 秒前', owner: '数据域', quality: qualitySummary(100) };
   const snapshot = {
     assets: [
       { ...baseAsset, id: 'orders', name: 'fact_orders' },
@@ -229,7 +260,7 @@ test('资产页按 URL 恢复选中资产，返回目录后回到列表', async 
 
 test('资产工作区只展示已实现且当前可用的页签，不留空导航', async () => {
   const { AssetWorkspace } = await server.ssrLoadModule('/src/components/asset/AssetWorkspace.tsx');
-  const baseAsset = { id: 'orders', name: 'fact_orders', namespace: 'lakeview.ods', format: 'ICEBERG v2', rows: '18.42 亿', size: '428.6 TB', snapshots: 1284, freshness: '4 秒前', owner: 'ods', quality: 99.8 } as Asset;
+  const baseAsset = { id: 'orders', name: 'fact_orders', namespace: 'lakeview.ods', format: 'ICEBERG v2', rows: '18.42 亿', size: '428.6 TB', snapshots: 1284, freshness: '4 秒前', owner: 'ods', quality: qualitySummary(100) } as Asset;
   const withoutSchema = renderToStaticMarkup(createElement(AssetWorkspace, { asset: baseAsset, onBack: () => {}, onRefresh: () => {} }));
   assert.equal((withoutSchema.match(/role="tab"/g) ?? []).length, 1, '没有 Schema 数据时不应出现 Schema 空页签');
   assert.doesNotMatch(withoutSchema, />Schema</);
@@ -321,7 +352,7 @@ test('资产概览按 5.1.1 分组展示画像、查询示例与可访问样本�
     snapshots: 1284,
     freshness: '4 秒前',
     owner: '交易数据域',
-    quality: 99.8,
+    quality: qualitySummary(100),
     schemaVersion: 'v18',
     schemaFields: [
       { name: 'order_id', type: 'LONG', nullable: false },
@@ -409,7 +440,7 @@ test('资产概览按 5.1.1 分组展示画像、查询示例与可访问样本�
 
 test('资产画像请求失败时显示对应空状态而不是假数据', async () => {
   const { AssetOverview } = await server.ssrLoadModule('/src/components/asset/AssetOverview.tsx');
-  const asset = { id: 'missing', name: 'unknown_table', namespace: 'lakeview.ods', format: '', rows: '未采集', size: '未采集', snapshots: 0, freshness: '未采集', owner: '', quality: 0 } as Asset;
+  const asset = { id: 'missing', name: 'unknown_table', namespace: 'lakeview.ods', format: '', rows: '未采集', size: '未采集', snapshots: 0, freshness: '未采集', owner: '', quality: missingQuality } as Asset;
   const denied = renderToStaticMarkup(createElement(AssetOverview, { asset, profile: null, state: 'permission-denied', reason: '当前身份无权读取该数据（HTTP 403）' }));
   assert.match(denied, /aria-label="资产画像：权限受限"/);
   assert.match(denied, /当前身份无权读取该数据（HTTP 403）/);
@@ -723,4 +754,237 @@ test('Schema 页签在权限受限与未接入时给出对应空状态而不是�
   const empty = renderToStaticMarkup(createElement(AssetSchema, { assetName: 'orders', schema: null, state: 'collected', reason: '' }));
   assert.match(empty, /aria-label="Schema 明细：空集合"/);
   assert.doesNotMatch(empty, /字段定义/);
+});
+
+test('质量页签展示分数公式、规则表、脱敏样本、样本不足与事故闭环', async () => {
+  const { AssetQuality } = await server.ssrLoadModule('/src/components/asset/AssetQuality.tsx');
+  const threshold = { comparison: 'lte', value: 0, lower: null, upper: null, unit: '行', display: '<= 0 行' };
+  const quality = {
+    assetId: 'payment',
+    assetName: 'payment_wide',
+    score: {
+      scoreState: 'calculated',
+      value: 0,
+      scoreFormula: 'qualityScore = 100 × Σ(状态权重) ÷ 已执行规则数；pass=1.0、warn=0.5、fail=0',
+      scoreEvidence: demoQualityEvidence,
+      isEstimate: true,
+      source: '内置质量演示数据 · 规则结果加权推导',
+      enabledRuleCount: 1,
+      evaluatedRuleCount: 1,
+      notRunRuleCount: 0,
+      passingRuleCount: 0,
+      warningRuleCount: 0,
+      failingRuleCount: 1,
+      partial: false,
+      weights: [
+        { status: 'pass', weight: 1, ruleCount: 0 },
+        { status: 'warn', weight: 0.5, ruleCount: 0 },
+        { status: 'fail', weight: 0, ruleCount: 1 },
+        { status: 'not-run', weight: 0, ruleCount: 0 },
+      ],
+    },
+    rules: [{
+      id: 'payment-id-uniqueness',
+      assetId: 'payment',
+      name: 'payment_id 唯一性',
+      dimension: 'uniqueness',
+      expression: 'COUNT(*) - COUNT(DISTINCT payment_id) = 0',
+      owner: '林可',
+      enabled: true,
+      scope: { kind: 'column', columns: ['payment_id'], description: '字段：payment_id' },
+      schedule: '每 10 分钟',
+      threshold,
+      evidence: demoQualityEvidence,
+    }],
+    results: [{
+      id: 'result-payment-id-uniqueness',
+      ruleId: 'payment-id-uniqueness',
+      status: 'fail',
+      actualValue: 128,
+      expectedValue: 0,
+      threshold,
+      executedAt: '2026-12-03T04:00:00Z',
+      durationMs: 5230,
+      dataWindow: '2026-12-03 11:00 → 12:00',
+      totalRows: 4216880,
+      failedRows: 128,
+      failedRatio: 128 / 4216880,
+      samples: {
+        collected: true,
+        redacted: true,
+        columns: ['payment_id', 'amount'],
+        rows: [['PAY-****-88401', '***']],
+        redaction: '脱敏边界：payment_id 仅保留后 4 位，amount 以 *** 替换。',
+        note: '脱敏演示样本',
+        evidence: demoQualityEvidence,
+      },
+      consecutiveFailures: 3,
+      lastRecoveredAt: null,
+      note: '连续 3 个窗口未通过。',
+      evidence: demoQualityEvidence,
+    }],
+    trend: {
+      window: '最近 2 天 · 每 24 小时一个窗口',
+      sampleInterval: '24 小时',
+      minSamples: 5,
+      availableSamples: 2,
+      baselineState: 'insufficient-samples',
+      note: '仅 2 个可用窗口，少于基线所需的 5 个；样本不足，不做漂移结论。',
+      points: [
+        { label: '12-02', windowStart: '2026-12-02T00:00:00Z', passRate: 66.7, failedRules: 1, warningRules: 0, evaluatedRules: 1, notRunRules: 0 },
+        { label: '12-03', windowStart: '2026-12-03T00:00:00Z', passRate: 66.7, failedRules: 1, warningRules: 0, evaluatedRules: 1, notRunRules: 0 },
+      ],
+      evidence: demoQualityEvidence,
+    },
+    drift: {
+      state: 'insufficient-samples',
+      metric: '规则通过率',
+      currentValue: null,
+      baselineValue: null,
+      deviationPoints: null,
+      minSamples: 5,
+      availableSamples: 2,
+      thresholdPoints: 2,
+      note: '样本不足，不做漂移结论。',
+      evidence: demoQualityEvidence,
+    },
+    dimensions: [
+      { dimension: 'uniqueness', ruleCount: 1, enabledRuleCount: 1, covered: true, note: '1 条规则' },
+      { dimension: 'validity', ruleCount: 0, enabledRuleCount: 0, covered: false, note: '缺失：没有任何该维度的质量规则' },
+    ],
+    incidents: [{
+      id: 'qi-payment-duplicate-ids',
+      assetId: 'payment',
+      title: 'payment_id 重复导致清结算行重复',
+      severity: 'high',
+      owner: '林可',
+      status: 'open',
+      ackStatus: 'pending',
+      acknowledgedAt: null,
+      acknowledgedBy: '',
+      detectedAt: '2026-12-03T03:30:00Z',
+      resolvedAt: null,
+      timeline: [
+        { stage: 'detected', label: '发现', at: '2026-12-03T03:30:00Z', actor: '质量调度器', detail: '唯一性规则连续失败。', completed: true },
+        { stage: 'acknowledged', label: 'Ack', at: null, actor: '', detail: '等待 Owner Ack。', completed: false },
+        { stage: 'mitigating', label: '处理中', at: null, actor: '', detail: '尚未开始处理。', completed: false },
+        { stage: 'recovered', label: '恢复', at: null, actor: '', detail: '尚未恢复。', completed: false },
+      ],
+      affectedAssetIds: ['payment'],
+      affectedDataProducts: [{ id: 'dp-finance-settlement', businessName: '支付清结算数据集', owner: '何清' }],
+      ruleIds: ['payment-id-uniqueness'],
+      pipelineRunIds: ['run-payment-settle-20261203-1200'],
+      queryIds: [],
+      schemaChangeIds: [],
+      rootCause: '上游重放导致同一 payment_id 多批次写入。',
+      followUps: [{ id: 'fu-payment-dedup', action: '在清洗链路补充去重', owner: '林可', status: 'open', executed: false, note: '建议动作，本步骤未执行。' }],
+      note: '演示数据，未执行任何处理动作。',
+      evidence: demoQualityEvidence,
+    }],
+    coverage: {
+      ruleCount: 1,
+      enabledRuleCount: 1,
+      evaluatedRuleCount: 1,
+      passingRuleCount: 0,
+      warningRuleCount: 0,
+      failedRuleCount: 1,
+      notRunRuleCount: 0,
+      openIncidentCount: 1,
+      unacknowledgedIncidentCount: 1,
+      consecutiveFailures: 3,
+      lastRecoveredAt: null,
+      affectedProducts: [{ id: 'dp-finance-settlement', businessName: '支付清结算数据集', owner: '何清', reason: '1 条失败规则 · 1 个未解决质量事故' }],
+    },
+    note: '演示数据。',
+    evidence: demoQualityEvidence,
+  } as unknown as AssetQuality;
+  const html = renderToStaticMarkup(createElement(AssetQuality, {
+    assetId: 'payment', assetName: 'payment_wide', quality, state: 'collected', reason: '', onRetry: () => {},
+  }));
+  assert.match(html, /质量分与推导证据/);
+  assert.match(html, /<strong>0\.0<\/strong>/);
+  assert.match(html, /qualityScore = 100 ×/);
+  assert.match(html, /质量规则清单/);
+  assert.match(html, /<caption>payment_wide · 共 1 条质量规则/);
+  assert.equal((html.match(/scope="col"/g) ?? []).length >= 12, true, '规则表必须使用 th scope=col');
+  assert.match(html, /失败规则与脱敏样本/);
+  assert.match(html, /脱敏边界：payment_id 仅保留后 4 位/);
+  assert.match(html, /已脱敏/);
+  assert.match(html, /3 次/);
+  assert.match(html, /样本不足/);
+  assert.match(html, /样本不足，不做漂移结论/);
+  assert.match(html, /六维度覆盖矩阵/);
+  assert.match(html, /缺失/);
+  assert.match(html, /质量事故与闭环/);
+  assert.match(html, /未 Ack/);
+  assert.match(html, /时间线：发现 → Ack → 处理 → 恢复/);
+  assert.match(html, /未执行/);
+  assert.match(html, /演示数据，未执行任何处理动作/);
+  assert.doesNotMatch(html, /<button[^>]*>Ack<\/button>/);
+});
+
+test('质量页签在无规则与全部未运行时显示状态而不是分数', async () => {
+  const { AssetQuality } = await server.ssrLoadModule('/src/components/asset/AssetQuality.tsx');
+  const base = {
+    assetId: 'events',
+    assetName: 'user_events',
+    score: {
+      scoreState: 'not-collected', value: null, scoreFormula: 'formula', scoreEvidence: demoQualityEvidence,
+      isEstimate: false, source: '内置质量演示数据', enabledRuleCount: 0, evaluatedRuleCount: 0,
+      notRunRuleCount: 0, passingRuleCount: 0, warningRuleCount: 0, failingRuleCount: 0, partial: false, weights: [],
+    },
+    rules: [], results: [],
+    trend: { window: '无可用窗口', sampleInterval: '24 小时', minSamples: 5, availableSamples: 0, baselineState: 'not-collected', note: '没有规则', points: [], evidence: demoQualityEvidence },
+    drift: { state: 'not-evaluated', metric: '规则通过率', currentValue: null, baselineValue: null, deviationPoints: null, minSamples: 5, availableSamples: 0, thresholdPoints: 2, note: '无法评估', evidence: demoQualityEvidence },
+    dimensions: [], incidents: [],
+    coverage: { ruleCount: 0, enabledRuleCount: 0, evaluatedRuleCount: 0, passingRuleCount: 0, warningRuleCount: 0, failedRuleCount: 0, notRunRuleCount: 0, openIncidentCount: 0, unacknowledgedIncidentCount: 0, consecutiveFailures: 0, lastRecoveredAt: null, affectedProducts: [] },
+    note: '没有规则。', evidence: demoQualityEvidence,
+  } as unknown as AssetQuality;
+  const html = renderToStaticMarkup(createElement(AssetQuality, { assetId: 'events', assetName: 'user_events', quality: base, state: 'collected', reason: '' }));
+  assert.match(html, /未采集/);
+  assert.match(html, /该资产没有任何质量规则/);
+  assert.doesNotMatch(html, /<strong>0\.0<\/strong>/);
+  const notRun = {
+    ...base,
+    score: { ...base.score, scoreState: 'not-run', value: null, enabledRuleCount: 2, evaluatedRuleCount: 0, notRunRuleCount: 2 },
+    trend: { ...base.trend, baselineState: 'insufficient-samples', note: '规则全部停用，从未执行' },
+    rules: [{
+      id: 'inventory-on-hand-validity', assetId: 'inventory', name: 'on_hand 非负', dimension: 'validity',
+      expression: 'on_hand >= 0', owner: '周航', enabled: false,
+      scope: { kind: 'column', columns: ['on_hand'], description: '字段：on_hand' },
+      schedule: '每 2 小时（已停用）',
+      threshold: { comparison: 'lte', value: 0, lower: null, upper: null, unit: '行', display: '<= 0 行' },
+      evidence: demoQualityEvidence,
+    }],
+    results: [{
+      id: 'result-inventory-on-hand-validity', ruleId: 'inventory-on-hand-validity', status: 'not-run',
+      actualValue: null, expectedValue: null, threshold: { comparison: 'lte', value: 0, lower: null, upper: null, unit: '行', display: '<= 0 行' },
+      executedAt: null, durationMs: 0, dataWindow: '未执行', totalRows: 0, failedRows: 0, failedRatio: null,
+      samples: { collected: false, redacted: false, columns: [], rows: [], redaction: '没有失败样本可展示', note: '规则未执行', evidence: demoQualityEvidence },
+      consecutiveFailures: 0, lastRecoveredAt: null, note: '规则已停用', evidence: demoQualityEvidence,
+    }],
+  } as unknown as AssetQuality;
+  const notRunHtml = renderToStaticMarkup(createElement(AssetQuality, { assetId: 'inventory', assetName: 'inventory_snapshot', quality: notRun, state: 'collected', reason: '' }));
+  assert.match(notRunHtml, /未运行/);
+  assert.doesNotMatch(notRunHtml, /<strong>0\.0<\/strong>/);
+});
+
+test('资产目录用规则覆盖率替代平均质量分，质量列给出规则数与查看质量入口', async () => {
+  const { AssetsPage } = await server.ssrLoadModule('/src/components/Pages.tsx');
+  const baseAsset = { namespace: 'lakeview.dwd', format: 'ICEBERG v2', rows: '1.00 亿', size: '10 TB', snapshots: 12, freshness: '4 秒前', owner: '数据域' };
+  const snapshot = {
+    assets: [
+      { ...baseAsset, id: 'payment', name: 'payment_wide', quality: { ...qualitySummary(75), failedRuleCount: 1, openIncidentCount: 1 } },
+      { ...baseAsset, id: 'events', name: 'user_events', quality: { ...missingQuality, evidence: demoQualityEvidence } },
+    ],
+  } as unknown as Snapshot;
+  const html = renderToStaticMarkup(createElement(AssetsPage, { snapshot, selectedAssetId: '', onSelectAsset: () => {}, onRefresh: () => {} }));
+  assert.match(html, /质量规则覆盖/);
+  assert.match(html, /\/ 2 张核心表/);
+  assert.match(html, /1 条失败规则/);
+  assert.match(html, /75\.0/);
+  assert.match(html, /查看质量/);
+  assert.match(html, /无规则/);
+  assert.doesNotMatch(html, /平均质量分/);
+  assert.doesNotMatch(html, />99\.8</);
 });

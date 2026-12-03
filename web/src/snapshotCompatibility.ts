@@ -1,4 +1,4 @@
-import type { Asset, AssetField, Capacity, CapacityFigure, EvidenceMeta, Snapshot } from './types';
+import type { Asset, AssetField, Capacity, CapacityFigure, EvidenceMeta, QualityAssetSummary, Snapshot } from './types';
 
 /**
  * 旧版 payload 没有证据字段。来源无法确定时不能冒充 runtime 或 demo，
@@ -71,6 +71,46 @@ function normalizeTimestamp(value?: string | null): string | null {
   return Number.isNaN(Date.parse(value)) ? null : value;
 }
 
+function finiteCount(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+/**
+ * 旧版资产把质量写成固定数字（例如 99.8）。这类数字既无法解释也没有规则证据，
+ * 迁移时一律丢弃为“未采集”，不能为了兼容继续展示固定分数。
+ */
+function normalizeQualitySummary(value?: Partial<QualityAssetSummary> | number | null): QualityAssetSummary {
+  if (!value || typeof value !== 'object') {
+    return {
+      scoreState: 'not-collected',
+      score: null,
+      ruleCount: 0,
+      failedRuleCount: 0,
+      warningRuleCount: 0,
+      openIncidentCount: 0,
+      isEstimate: false,
+      evidence: { ...LEGACY_EVIDENCE, window: '旧版快照没有质量规则摘要' },
+    };
+  }
+  const declared = typeof value.scoreState === 'string' ? value.scoreState : 'not-collected';
+  const state: QualityAssetSummary['scoreState'] = declared === 'calculated' || declared === 'not-run' || declared === 'not-collected'
+    ? declared
+    : 'not-collected';
+  const score = state === 'calculated' && typeof value.score === 'number' && Number.isFinite(value.score)
+    ? value.score
+    : null;
+  return {
+    scoreState: state === 'calculated' && score === null ? 'not-collected' : state,
+    score,
+    ruleCount: finiteCount(value.ruleCount),
+    failedRuleCount: finiteCount(value.failedRuleCount),
+    warningRuleCount: finiteCount(value.warningRuleCount),
+    openIncidentCount: finiteCount(value.openIncidentCount),
+    isEstimate: value.isEstimate === true && score !== null,
+    evidence: normalizeEvidence(value.evidence),
+  };
+}
+
 /**
  * 旧版资产 payload 没有目录元数据。这里只补齐空容器并把证据归一为“来源未标注”，
  * 不生成默认 Schema、默认快照号或默认压缩格式——缺失必须保持缺失。
@@ -89,6 +129,7 @@ export function normalizeAssets(assets?: Asset[] | null): Asset[] {
     fileFormat: typeof asset.fileFormat === 'string' ? asset.fileFormat : undefined,
     maintenanceStatus: typeof asset.maintenanceStatus === 'string' ? asset.maintenanceStatus : undefined,
     snapshotActivity: normalizeSnapshotActivity(asset.snapshotActivity),
+    quality: normalizeQualitySummary(asset.quality as Partial<QualityAssetSummary> | number | null | undefined),
     evidence: normalizeEvidence(asset.evidence),
   }));
 }

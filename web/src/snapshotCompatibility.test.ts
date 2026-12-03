@@ -91,6 +91,10 @@ test('旧版资产缺少目录元数据时保持未采集，不伪造默认 Sche
   assert.equal(asset.fileFormat, undefined);
   assert.equal(asset.maintenanceStatus, undefined);
   assert.deepEqual(asset.evidence, LEGACY_EVIDENCE);
+  // 旧的固定质量分没有规则证据，迁移时必须变成未采集，不得保留 99.8。
+  assert.equal(asset.quality.scoreState, 'not-collected');
+  assert.equal(asset.quality.score, null);
+  assert.equal(asset.quality.ruleCount, 0);
   assert.equal((legacy.assets[0] as { schemaFields?: unknown }).schemaFields, undefined, '不得修改原 payload');
 });
 
@@ -107,7 +111,7 @@ test('目录元数据保留资产模型值，并剔除无法渲染的字段与�
       snapshots: 3286,
       freshness: '2 秒前',
       owner: '用户增长域',
-      quality: 99.9,
+      quality: { scoreState: 'calculated', score: 83.3, ruleCount: 3, failedRuleCount: 0, warningRuleCount: 1, openIncidentCount: 1, isEstimate: true, evidence: { origin: 'demo', source: '内置质量演示数据', window: '质量摘要', isEstimate: true } },
       schemaVersion: 'v23',
       schemaFields: [
         { name: 'event_id', type: 'STRING', nullable: false, comment: '事件主键' },
@@ -133,6 +137,10 @@ test('目录元数据保留资产模型值，并剔除无法渲染的字段与�
   assert.equal(asset.maintenanceStatus, 'COMPACTION_PENDING');
   assert.equal(asset.evidence?.origin, 'demo');
   assert.equal(asset.evidence?.isEstimate, true);
+  assert.equal(asset.quality.scoreState, 'calculated');
+  assert.equal(asset.quality.score, 83.3);
+  assert.equal(asset.quality.ruleCount, 3);
+  assert.equal(asset.quality.evidence.source, '内置质量演示数据');
 });
 
 test('无法解析的提交时间与缺失资产列表都按未采集处理', () => {

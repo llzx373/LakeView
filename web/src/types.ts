@@ -106,7 +106,12 @@ export interface Asset {
   snapshots: number;
   freshness: string;
   owner: string;
-  quality: number;
+  /**
+   * 质量域计算的派生摘要（步骤 06），不再是不带解释的固定 99.8：
+   * 没有规则 → state=not-collected；规则全部未运行 → not-run；其余按规则结果加权。
+   * 规则、结果、失败样本与事故只通过 GET /api/v1/assets/{id}/quality 返回。
+   */
+  quality: QualityAssetSummary;
   /**
    * 目录元数据：全部来自资产模型本身。
    * 缺失表示“未采集”，前端不得回退到固定 Schema、固定快照号或固定格式标签。
@@ -566,6 +571,279 @@ export interface LineageGraphQuery {
   direction: LineageDirection;
   depth: number;
   column: string;
+}
+
+/* ---------------------------------------------------------------------------
+ * 质量领域模型（路线图 5.1.3），与 internal/control/quality.go 严格镜像。
+ * 资产质量明细通过 GET /api/v1/assets/{id}/quality 返回，全局覆盖率通过
+ * GET /api/v1/quality/coverage 返回，都不进入 SSE 快照。
+ * 质量分只能由规则结果加权推导；没有规则或全部未运行时不得显示分数。
+ * ------------------------------------------------------------------------- */
+
+export type QualityDimension = 'completeness' | 'uniqueness' | 'not-null' | 'validity' | 'consistency' | 'timeliness';
+export type QualityScopeKind = 'table' | 'column' | 'partition' | 'subset';
+export type QualityComparison = 'gte' | 'lte' | 'eq' | 'between' | 'anomaly';
+export type QualityResultStatus = 'pass' | 'fail' | 'warn' | 'not-run';
+export type QualityScoreState = 'calculated' | 'not-collected' | 'not-run';
+export type QualityBaselineState = 'sufficient' | 'insufficient-samples' | 'not-collected';
+export type QualityDriftState = 'stable' | 'deviation' | 'insufficient-samples' | 'not-evaluated';
+export type QualityIncidentSeverity = 'critical' | 'high' | 'medium' | 'low';
+export type QualityIncidentStatus = 'open' | 'acknowledged' | 'mitigating' | 'resolved';
+export type QualityAckStatus = 'pending' | 'acknowledged';
+export type QualityTimelineStage = 'detected' | 'acknowledged' | 'mitigating' | 'recovered';
+export type QualityFollowUpStatus = 'open' | 'done';
+
+/** 进入 SSE 快照的最小质量摘要；不含规则、结果、样本或事故明细。 */
+export interface QualityAssetSummary {
+  scoreState: QualityScoreState;
+  score: number | null;
+  ruleCount: number;
+  failedRuleCount: number;
+  warningRuleCount: number;
+  openIncidentCount: number;
+  isEstimate: boolean;
+  evidence: EvidenceMeta;
+}
+
+export interface QualityThreshold {
+  comparison: QualityComparison;
+  value: number | null;
+  lower: number | null;
+  upper: number | null;
+  unit: string;
+  display: string;
+}
+
+export interface QualityRuleScope {
+  kind: QualityScopeKind;
+  columns: string[];
+  partition?: string;
+  filter?: string;
+  description: string;
+}
+
+export interface QualityRule {
+  id: string;
+  assetId: string;
+  name: string;
+  dimension: QualityDimension;
+  expression: string;
+  owner: string;
+  enabled: boolean;
+  scope: QualityRuleScope;
+  schedule: string;
+  threshold: QualityThreshold;
+  evidence: EvidenceMeta;
+}
+
+/** 失败样本：样本值必须是脱敏后的演示值，redaction 必须写明脱敏边界。 */
+export interface QualitySampleSet {
+  collected: boolean;
+  /** 样本是否已脱敏；展示层必须同时给出 redaction 边界说明。 */
+  redacted: boolean;
+  columns: string[];
+  rows: string[][];
+  redaction: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface QualityCheckResult {
+  id: string;
+  ruleId: string;
+  status: QualityResultStatus;
+  actualValue: number | null;
+  expectedValue: number | null;
+  threshold: QualityThreshold;
+  executedAt?: string | null;
+  durationMs: number;
+  dataWindow: string;
+  totalRows: number;
+  failedRows: number;
+  failedRatio: number | null;
+  samples: QualitySampleSet;
+  consecutiveFailures: number;
+  lastRecoveredAt?: string | null;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface QualityTrendPoint {
+  windowStart?: string | null;
+  label: string;
+  passRate: number | null;
+  failedRules: number;
+  warningRules: number;
+  evaluatedRules: number;
+  notRunRules: number;
+}
+
+export interface QualityTrend {
+  window: string;
+  sampleInterval: string;
+  minSamples: number;
+  availableSamples: number;
+  baselineState: QualityBaselineState;
+  note: string;
+  points: QualityTrendPoint[];
+  evidence: EvidenceMeta;
+}
+
+export interface QualityDrift {
+  state: QualityDriftState;
+  metric: string;
+  currentValue: number | null;
+  baselineValue: number | null;
+  deviationPoints: number | null;
+  minSamples: number;
+  availableSamples: number;
+  thresholdPoints: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface QualityScoreWeight {
+  status: QualityResultStatus;
+  weight: number;
+  ruleCount: number;
+}
+
+export interface QualityScore {
+  scoreState: QualityScoreState;
+  value: number | null;
+  scoreFormula: string;
+  scoreEvidence: EvidenceMeta;
+  isEstimate: boolean;
+  source: string;
+  enabledRuleCount: number;
+  evaluatedRuleCount: number;
+  notRunRuleCount: number;
+  passingRuleCount: number;
+  warningRuleCount: number;
+  failingRuleCount: number;
+  partial: boolean;
+  weights: QualityScoreWeight[];
+}
+
+export interface QualityDimensionCoverage {
+  dimension: QualityDimension;
+  ruleCount: number;
+  enabledRuleCount: number;
+  covered: boolean;
+  note: string;
+}
+
+export interface QualityAffectedProduct {
+  id: string;
+  businessName: string;
+  owner: string;
+  reason: string;
+}
+
+export interface QualityAssetCoverage {
+  ruleCount: number;
+  enabledRuleCount: number;
+  evaluatedRuleCount: number;
+  passingRuleCount: number;
+  warningRuleCount: number;
+  failedRuleCount: number;
+  notRunRuleCount: number;
+  openIncidentCount: number;
+  unacknowledgedIncidentCount: number;
+  consecutiveFailures: number;
+  lastRecoveredAt?: string | null;
+  affectedProducts: QualityAffectedProduct[];
+}
+
+export interface QualityFollowUp {
+  id: string;
+  action: string;
+  owner: string;
+  status: QualityFollowUpStatus;
+  /** 本步骤只展示建议，不执行任何自动修复；该字段必须始终为 false。 */
+  executed: boolean;
+  note: string;
+}
+
+export interface QualityIncidentEvent {
+  stage: QualityTimelineStage;
+  label: string;
+  at?: string | null;
+  actor: string;
+  detail: string;
+  completed: boolean;
+}
+
+export interface QualityIncident {
+  id: string;
+  assetId: string;
+  title: string;
+  severity: QualityIncidentSeverity;
+  owner: string;
+  status: QualityIncidentStatus;
+  ackStatus: QualityAckStatus;
+  acknowledgedAt?: string | null;
+  acknowledgedBy: string;
+  detectedAt?: string | null;
+  resolvedAt?: string | null;
+  timeline: QualityIncidentEvent[];
+  affectedAssetIds: string[];
+  affectedDataProducts: DataProduct[];
+  ruleIds: string[];
+  pipelineRunIds: string[];
+  queryIds: string[];
+  schemaChangeIds: string[];
+  rootCause: string;
+  followUps: QualityFollowUp[];
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** 资产质量页签的完整明细，对应 GET /api/v1/assets/{id}/quality 的 Record[AssetQuality]。 */
+export interface AssetQuality {
+  assetId: string;
+  assetName: string;
+  score: QualityScore;
+  rules: QualityRule[];
+  results: QualityCheckResult[];
+  trend: QualityTrend;
+  drift: QualityDrift;
+  dimensions: QualityDimensionCoverage[];
+  incidents: QualityIncident[];
+  coverage: QualityAssetCoverage;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface QualityCoverageGap {
+  assetId: string;
+  assetName: string;
+  owner: string;
+  productId: string;
+  description: string;
+}
+
+/** 全局质量覆盖率，对应 GET /api/v1/quality/coverage 的 Record[QualityCoverage]。 */
+export interface QualityCoverage {
+  coreTableTotal: number;
+  tablesWithRules: number;
+  ruleCoverageRatio: number;
+  assetsWithoutRules: QualityCoverageGap[];
+  totalRuleCount: number;
+  enabledRuleCount: number;
+  evaluatedRuleCount: number;
+  notRunRuleCount: number;
+  passingRuleCount: number;
+  warningRuleCount: number;
+  failedRuleCount: number;
+  affectedProductCount: number;
+  affectedProducts: QualityAffectedProduct[];
+  openIncidentCount: number;
+  unacknowledgedIncidentCount: number;
+  coverageFormula: string;
+  scoreFormula: string;
+  note: string;
+  evidence: EvidenceMeta;
 }
 
 export interface EventItem {

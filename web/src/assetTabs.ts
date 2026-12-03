@@ -1,19 +1,22 @@
-import type { AssetProfile } from './types';
+import type { AssetProfile, QualityScoreState } from './types';
 import type { TabItem } from './components/Tabs';
 
 /**
- * 资产页签注册表。已实现的页签：概览（步骤 03）、Schema（步骤 04）、血缘（步骤 05）。
- * 其余能力（06 质量、11 快照、13 权限、20 使用热度、21 语义）尚未实现，
+ * 资产页签注册表。已实现的页签：概览（步骤 03）、Schema（步骤 04）、
+ * 质量（步骤 06）与血缘（步骤 05）。
+ * 其余能力（11 快照、13 权限、20 使用热度、21 语义）尚未实现，
  * 路线图 7.2 / 12.6 禁止为它们建立空导航，必须等对应能力落地后再追加。
  */
 export const ASSET_TABS: readonly TabItem[] = [
   { id: 'overview', label: '概览' },
   { id: 'schema', label: 'Schema' },
+  { id: 'quality', label: '质量' },
   { id: 'lineage', label: '血缘' },
 ];
 
 export const DEFAULT_ASSET_TAB = 'overview';
 export const SCHEMA_ASSET_TAB = 'schema';
+export const QUALITY_ASSET_TAB = 'quality';
 export const LINEAGE_ASSET_TAB = 'lineage';
 
 /**
@@ -41,19 +44,38 @@ export interface AssetSchemaTabAvailability {
 }
 
 /**
+ * 质量页签的可用性。质量明细来自独立 GET 接口：
+ * - 没有质量明细（未接入 / 采集失败）时不建立空页签；
+ * - 接口返回“没有规则”仍算可用数据，因为覆盖率缺口本身就是结论，
+ *   此时提示写「无规则」，不能隐藏页签让缺口不可见。
+ */
+export interface AssetQualityTabAvailability {
+  available: boolean;
+  /** 规则数；为 0 时提示「无规则」。 */
+  ruleCount?: number;
+  /** 失败规则数，用于页签提示。 */
+  failedRuleCount?: number;
+  /** 质量分状态；not-run 时提示「未运行」。 */
+  scoreState?: QualityScoreState;
+}
+
+/**
  * 返回当前可用页签：
  * - 概览始终存在，用画像字段数作为提示；
  * - Schema 仅在 schema.available=true 时追加，并显示字段数提示；
+ * - 质量仅在 quality.available=true 时追加；有规则显示规则数，无规则显示「无规则」；
  * - 血缘仅在 lineage.available=true 时追加，并显示节点数提示。
  */
 export function buildAssetTabs(
   profile?: AssetProfile | null,
   schema?: AssetSchemaTabAvailability | null,
   lineage?: AssetLineageTabAvailability | null,
+  quality?: AssetQualityTabAvailability | null,
 ): readonly TabItem[] {
   return ASSET_TABS
     .filter((tab) => tab.id !== SCHEMA_ASSET_TAB || schema?.available === true)
     .filter((tab) => tab.id !== LINEAGE_ASSET_TAB || lineage?.available === true)
+    .filter((tab) => tab.id !== QUALITY_ASSET_TAB || quality?.available === true)
     .map((tab) => {
       if (tab.id === DEFAULT_ASSET_TAB) {
         const fieldCount = profile?.fieldGuide?.fieldCount;
@@ -66,6 +88,17 @@ export function buildAssetTabs(
         return typeof fieldCount === 'number' && Number.isFinite(fieldCount) && fieldCount > 0
           ? { ...tab, hint: `${fieldCount} 字段` }
           : tab;
+      }
+      if (tab.id === QUALITY_ASSET_TAB) {
+        const ruleCount = quality?.ruleCount;
+        if (typeof ruleCount !== 'number' || !Number.isFinite(ruleCount)) return tab;
+        if (ruleCount <= 0) return { ...tab, hint: '无规则' };
+        const failedCount = quality?.failedRuleCount;
+        if (typeof failedCount === 'number' && Number.isFinite(failedCount) && failedCount > 0) {
+          return { ...tab, hint: `${ruleCount} 规则 · ${failedCount} 失败` };
+        }
+        if (quality?.scoreState === 'not-run') return { ...tab, hint: `${ruleCount} 规则 · 未运行` };
+        return { ...tab, hint: `${ruleCount} 规则` };
       }
       if (tab.id === LINEAGE_ASSET_TAB) {
         const nodeCount = lineage?.nodeCount;

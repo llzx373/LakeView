@@ -35,6 +35,8 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/assets/{id}/schema", handler.assetSchema)
 	handler.mux.HandleFunc("GET /api/v1/assets/{id}/lineage", handler.assetLineage)
 	handler.mux.HandleFunc("GET /api/v1/assets/{id}/impact", handler.assetImpact)
+	handler.mux.HandleFunc("GET /api/v1/assets/{id}/quality", handler.assetQuality)
+	handler.mux.HandleFunc("GET /api/v1/quality/coverage", handler.qualityCoverage)
 	handler.mux.HandleFunc("GET /api/v1/generator", handler.generatorConfig)
 	handler.mux.HandleFunc("PUT /api/v1/generator", handler.updateGenerator)
 	handler.mux.HandleFunc("PUT /api/v1/generator/scenario", handler.updateScenario)
@@ -212,6 +214,36 @@ func (h *Handler) assetImpact(writer http.ResponseWriter, request *http.Request)
 		return
 	}
 	writeJSON(writer, http.StatusOK, NewRecord(&analysis, analysis.Evidence))
+}
+
+// assetQuality 返回单对象质量明细 Record[AssetQuality]。
+// 规则、最近结果、趋势、失败样本、六维度覆盖与质量事故都属于按需明细，
+// 不塞进 SSE 快照；未知资产返回 404 且 state=not-connected。
+func (h *Handler) assetQuality(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	quality, ok := h.state.AssetQualityByID(id)
+	if !ok {
+		record, err := NewMissingRecord[AssetQuality](
+			DataStateNotConnected,
+			fmt.Sprintf("当前目录中不存在 id 为 %q 的资产，无法提供质量明细", id),
+			demoQualityEvidence("资产质量查找 · 未命中当前演示目录"),
+		)
+		if err != nil {
+			writeError(writer, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(writer, http.StatusNotFound, record)
+		return
+	}
+	writeJSON(writer, http.StatusOK, NewRecord(&quality, quality.Evidence))
+}
+
+// qualityCoverage 返回全局质量覆盖率 Record[QualityCoverage]。
+// 覆盖率用于步骤 23 的总览治理指标；它永远是已定义的聚合结果，
+// 即使为 0 也是 collected，而不是用空集合冒充。
+func (h *Handler) qualityCoverage(writer http.ResponseWriter, request *http.Request) {
+	coverage := h.state.QualityCoverageSnapshot()
+	writeJSON(writer, http.StatusOK, NewRecord(&coverage, coverage.Evidence))
 }
 
 func (h *Handler) generatorConfig(writer http.ResponseWriter, request *http.Request) {

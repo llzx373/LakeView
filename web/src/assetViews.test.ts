@@ -21,6 +21,17 @@ const demoEvidence: EvidenceMeta = {
   retention: '仅在演示环境有效',
 };
 
+const qualitySummary: Asset['quality'] = {
+  scoreState: 'calculated',
+  score: 100,
+  ruleCount: 6,
+  failedRuleCount: 0,
+  warningRuleCount: 0,
+  openIncidentCount: 0,
+  isEstimate: true,
+  evidence: demoEvidence,
+};
+
 const assets: Asset[] = [
   {
     id: 'orders',
@@ -32,7 +43,7 @@ const assets: Asset[] = [
     snapshots: 1284,
     freshness: '4 秒前',
     owner: '交易数据域',
-    quality: 99.8,
+    quality: qualitySummary,
     schemaVersion: 'v18',
     schemaFields: [{ name: 'order_id', type: 'LONG', nullable: false }],
     currentSnapshotId: '841902761',
@@ -53,7 +64,7 @@ const assets: Asset[] = [
     snapshots: 3286,
     freshness: '2 秒前',
     owner: '用户增长域',
-    quality: 99.9,
+    quality: qualitySummary,
     schemaVersion: 'v23',
     schemaFields: [{ name: 'event_id', type: 'STRING', nullable: false }],
     currentSnapshotId: '903118472',

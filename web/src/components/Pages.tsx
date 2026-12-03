@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowUpRight, Box, Braces, CheckCircle2, CirclePause, CirclePlay, Clock3, Cpu, Database, FileClock, Filter, GitBranch, Layers3, MemoryStick, Plus, RefreshCw, Search, Server, ShieldCheck, Sparkles, TerminalSquare, Waves, X, Zap } from 'lucide-react';
-import type { GeneratorConfig, GeneratorFault, GeneratorScenario, Service, Snapshot } from '../types';
+import type { Asset, GeneratorConfig, GeneratorFault, GeneratorScenario, Service, Snapshot } from '../types';
 import { AreaChart, RadialGauge, Sparkline } from './Charts';
 import GeneratorControl from './GeneratorControl';
 import RuntimeInventory from './RuntimeInventory';
@@ -10,6 +10,7 @@ import { cx, formatNumber } from '../utils';
 import { getRuntimeClusters } from '../resources';
 import { resolveAssetSelection, summarizeFormatCoverage } from '../assetViews';
 import { getPipelineEvidence } from '../pipelineEvidence';
+import { describeQualitySummary, summarizeAssetQuality } from '../qualityScore';
 import { useTheme } from '../theme/ThemeProvider';
 import { CapacitySplit, EvidenceBadge, EvidenceDetail, formatCapacityFigure } from './Evidence';
 
@@ -44,21 +45,59 @@ export function PipelinesPage({ snapshot, selectedPipelineId, onSelectPipeline, 
   </div>;
 }
 
+/** 目录列表的质量列：分数必须有规则数与入口；无规则时写“无规则”，不显示数字。 */
+function AssetQualityCell({ asset, onOpenQuality }: { asset: Asset; onOpenQuality: () => void }) {
+  const display = describeQualitySummary(asset.quality);
+  const score = typeof asset.quality?.score === 'number' && Number.isFinite(asset.quality.score)
+    ? Math.max(0, Math.min(100, asset.quality.score))
+    : null;
+  return (
+    <span className="quality-cell-content">
+      <span className="quality-score-line">
+        <strong className={cx(display.hasScore && 'scored')}>{display.label}</strong>
+        {score !== null && <span className="quality-meter" aria-hidden="true"><i style={{ width: `${score}%` }} /></span>}
+      </span>
+      {(display.ruleText !== display.label || display.failedText) && (
+        <small>{display.ruleText}{display.failedText ? ` · ${display.failedText}` : ''}</small>
+      )}
+      <button
+        type="button"
+        className="quality-cell-entry"
+        onClick={(event) => { event.stopPropagation(); onOpenQuality(); }}
+        aria-label={`查看 ${asset.name} 的质量规则与事故`}
+      >
+        查看质量
+      </button>
+    </span>
+  );
+}
+
 export function AssetsPage({ snapshot, selectedAssetId, onSelectAsset, onRefresh }: { snapshot: Snapshot; selectedAssetId?: string; onSelectAsset: (id?: string) => void; onRefresh: () => void }) {
   const [query, setQuery] = useState('');
+  const [tabRequest, setTabRequest] = useState<{ assetId: string; tab: string } | null>(null);
   const selectedId = resolveAssetSelection(snapshot.assets, selectedAssetId);
   const assets = snapshot.assets.filter((asset) => `${asset.name}${asset.namespace}${asset.owner}`.toLowerCase().includes(query.toLowerCase()));
   const selected = snapshot.assets.find((asset) => asset.id === selectedId);
   const coverage = summarizeFormatCoverage(snapshot.assets);
+  const qualityAggregate = summarizeAssetQuality(snapshot.assets);
+  const openAsset = (id: string, tab = 'overview') => {
+    setTabRequest({ assetId: id, tab });
+    onSelectAsset(id);
+  };
   const totalRows = snapshot.assets.reduce((sum, asset) => {
     const value = Number.parseFloat(asset.rows.replaceAll(',', ''));
     return sum + value * (asset.rows.includes('亿') ? 1 : asset.rows.includes('万') ? .0001 : .00000001);
   }, 0);
-  const averageQuality = snapshot.assets.length ? snapshot.assets.reduce((sum, asset) => sum + asset.quality, 0) / snapshot.assets.length : 0;
   // 选中资产后展示整页宽度的资产工作区：不再有右侧窄栏，目录列表让位给页签内容。
   if (selected) {
     return <div className="page asset-page">
-      <AssetWorkspace key={selected.id} asset={selected} onBack={() => onSelectAsset('')} onRefresh={onRefresh} />
+      <AssetWorkspace
+        key={selected.id}
+        asset={selected}
+        initialTab={tabRequest?.assetId === selected.id ? tabRequest.tab : undefined}
+        onBack={() => { setTabRequest(null); onSelectAsset(''); }}
+        onRefresh={onRefresh}
+      />
     </div>;
   }
   return <div className="page">
@@ -71,12 +110,18 @@ export function AssetsPage({ snapshot, selectedAssetId, onSelectAsset, onRefresh
       </div>
       <button className="secondary-action" onClick={onRefresh}><RefreshCw size={15} />刷新目录</button>
     </WorkspaceHeading>
-    <section className="asset-stat-grid"><div className="panel"><Database size={18} /><span>数据表</span><strong>{snapshot.assets.length}<small>张核心表</small></strong><p>跨 {new Set(snapshot.assets.map((asset) => asset.owner)).size} 个数据域</p></div><div className="panel"><Braces size={18} /><span>总记录规模</span><strong>{totalRows.toFixed(2)}<small>亿行</small></strong><p>按当前目录资产求和</p></div><div className="panel"><FileClock size={18} /><span>Iceberg 快照</span><strong>{formatNumber(snapshot.assets.reduce((sum, asset) => sum + asset.snapshots, 0))}<small>个</small></strong><p>按资产模型快照数求和 · 不代表时间旅行可用</p></div><div className="panel"><ShieldCheck size={18} /><span>平均质量分</span><strong>{averageQuality.toFixed(2)}<small>/ 100</small></strong><p>按当前目录资产计算</p></div></section>
+    <section className="asset-stat-grid"><div className="panel"><Database size={18} /><span>数据表</span><strong>{snapshot.assets.length}<small>张核心表</small></strong><p>跨 {new Set(snapshot.assets.map((asset) => asset.owner)).size} 个数据域</p></div><div className="panel"><Braces size={18} /><span>总记录规模</span><strong>{totalRows.toFixed(2)}<small>亿行</small></strong><p>按当前目录资产求和</p></div><div className="panel"><FileClock size={18} /><span>Iceberg 快照</span><strong>{formatNumber(snapshot.assets.reduce((sum, asset) => sum + asset.snapshots, 0))}<small>个</small></strong><p>按资产模型快照数求和 · 不代表时间旅行可用</p></div><div className="panel"><ShieldCheck size={18} /><span>质量规则覆盖</span><strong>{qualityAggregate.collected ? <>{qualityAggregate.withRules}<small> / {qualityAggregate.total} 张核心表</small></> : '未采集'}</strong><p>{qualityAggregate.collected ? qualityAggregate.note : qualityAggregate.text}</p></div></section>
     <section className="asset-layout no-inspector">
       <article className="panel data-panel">
         <div className="data-toolbar"><div className="search-field"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索表、命名空间或数据域" aria-label="搜索湖仓资产" /></div><button className="filter-button" onClick={() => setQuery('')}><Filter size={14} />清除筛选</button></div>
         <div className="data-table asset-table"><div className="data-table-head"><span>表 / 命名空间</span><span>记录 / 大小</span><span>快照</span><span>新鲜度</span><span>质量</span></div>
-          {assets.map((asset) => <button className="data-table-row" key={asset.id} onClick={() => onSelectAsset(asset.id)}><span className="name-cell"><span className="table-glyph"><Database size={15} /></span><span><strong>{asset.name}</strong><small>{asset.namespace}</small></span></span><span data-label="记录 / 大小"><strong>{asset.rows}</strong><small>{asset.size}</small></span><span data-label="快照"><GitBranch size={12} />{formatNumber(asset.snapshots)}</span><span className="freshness" data-label="新鲜度"><i />{asset.freshness}</span><span className="quality-cell" data-label="质量"><strong>{asset.quality}</strong><div><i style={{ width: `${asset.quality}%` }} /></div></span></button>)}
+          {assets.map((asset) => <div className="data-table-row" key={asset.id} onClick={() => openAsset(asset.id)}>
+            <span className="name-cell"><span className="table-glyph"><Database size={15} /></span><span><strong><button type="button" className="asset-name-link" onClick={(event) => { event.stopPropagation(); openAsset(asset.id); }}>{asset.name}</button></strong><small>{asset.namespace}</small></span></span>
+            <span data-label="记录 / 大小"><strong>{asset.rows}</strong><small>{asset.size}</small></span>
+            <span data-label="快照"><GitBranch size={12} />{formatNumber(asset.snapshots)}</span>
+            <span className="freshness" data-label="新鲜度"><i />{asset.freshness}</span>
+            <span className="quality-cell" data-label="质量"><AssetQualityCell asset={asset} onOpenQuality={() => openAsset(asset.id, 'quality')} /></span>
+          </div>)}
         </div>
       </article>
     </section>
