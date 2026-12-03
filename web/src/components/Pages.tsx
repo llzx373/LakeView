@@ -6,6 +6,7 @@ import GeneratorControl from './GeneratorControl';
 import RuntimeInventory from './RuntimeInventory';
 import PipelineExplorer from './PipelineExplorer';
 import PipelineRuns from './runs/PipelineRuns';
+import StreamingCorrectness from './streaming/StreamingCorrectness';
 import { AssetWorkspace } from './asset/AssetWorkspace';
 import { TabPanel, Tabs } from './Tabs';
 import { cx, formatNumber } from '../utils';
@@ -63,6 +64,11 @@ export function PipelinesPage({ snapshot, selectedPipelineId, onSelectPipeline, 
       {selectedPipeline
         ? <PipelineRuns pipeline={selectedPipeline} onRunsHint={handleRunsHint} />
         : <div className="panel pipeline-runs-empty"><DataStatePanel state="empty" title="运行历史" reason="尚未选择数据链路：请先在拓扑视图或链路清单中选择一条链路" /></div>}
+    </TabPanel>
+    <TabPanel idBase="pipelines" id="streaming" active={resolvedTab === 'streaming'} className="pipeline-tab-panel">
+      {selectedPipeline
+        ? <StreamingCorrectness pipeline={selectedPipeline} />
+        : <div className="panel pipeline-runs-empty"><DataStatePanel state="empty" title="流处理正确性" reason="尚未选择数据链路：请先在拓扑视图或链路清单中选择一条链路" /></div>}
     </TabPanel>
   </div>;
 }

@@ -1472,3 +1472,137 @@
   [data-theme='helios'] .run-dag-edge,
   [data-theme='helios'] .run-dag-edge.critical { stroke: CanvasText; }
 }
+
+/* ============================================================
+   数据链路 · 流处理正确性页签（步骤 08）的 Helios 主题覆盖
+   仅新增规则，不改动既有样式；全部使用内容表面与语义令牌。
+   ============================================================ */
+
+[data-theme='helios'] .streaming-summary-head p,
+[data-theme='helios'] .streaming-block-head p,
+[data-theme='helios'] .streaming-note,
+[data-theme='helios'] .streaming-trend-head p,
+[data-theme='helios'] .streaming-dlq-samples small,
+[data-theme='helios'] .streaming-dlq-samples p,
+[data-theme='helios'] .streaming-suggestions ul,
+[data-theme='helios'] .replay-request-impact-note,
+[data-theme='helios'] .replay-request-result-reason,
+[data-theme='helios'] .replay-request-result-note,
+[data-theme='helios'] .replay-request-result-evidence span { color: var(--content-muted); }
+
+[data-theme='helios'] .streaming-summary-head > div:first-child > span,
+[data-theme='helios'] .streaming-block-head > div:first-child > span,
+[data-theme='helios'] .replay-request-head > div > span { color: var(--content-muted); }
+
+[data-theme='helios'] .streaming-facts > div,
+[data-theme='helios'] .streaming-inline-facts > div,
+[data-theme='helios'] .streaming-chip-list li,
+[data-theme='helios'] .streaming-dlq-samples > li,
+[data-theme='helios'] .replay-request-result-facts > div { border-color: var(--content-border); background: var(--content-raised); }
+
+[data-theme='helios'] .streaming-facts dt,
+[data-theme='helios'] .streaming-inline-facts dt,
+[data-theme='helios'] .streaming-inline-facts small,
+[data-theme='helios'] .streaming-chip-list small,
+[data-theme='helios'] .streaming-subtasks,
+[data-theme='helios'] .streaming-chart-axis,
+[data-theme='helios'] .checkpoint-reason,
+[data-theme='helios'] .streaming-eo-table small,
+[data-theme='helios'] .replay-request-impact dt,
+[data-theme='helios'] .replay-request-impact small,
+[data-theme='helios'] .replay-request-result-facts dt,
+[data-theme='helios'] .replay-request-result-facts small { color: var(--content-muted); }
+
+[data-theme='helios'] .streaming-facts dd,
+[data-theme='helios'] .streaming-inline-facts dd,
+[data-theme='helios'] .streaming-chip-list code,
+[data-theme='helios'] .streaming-dlq-samples header code,
+[data-theme='helios'] .streaming-dlq-samples pre code,
+[data-theme='helios'] .streaming-eo-table p,
+[data-theme='helios'] .streaming-trend-head h4,
+[data-theme='helios'] .streaming-suggestions h4,
+[data-theme='helios'] .replay-request-impact dd,
+[data-theme='helios'] .replay-request-result-facts dd { color: var(--content-text); }
+
+[data-theme='helios'] .streaming-block,
+[data-theme='helios'] .streaming-summary,
+[data-theme='helios'] .streaming-replay,
+[data-theme='helios'] .streaming-trend,
+[data-theme='helios'] .streaming-table-scroll,
+[data-theme='helios'] .streaming-chart-scroll,
+[data-theme='helios'] .streaming-suggestions { border-color: var(--content-border); background: var(--content-surface); }
+
+[data-theme='helios'] .streaming-table th,
+[data-theme='helios'] .streaming-table td { border-color: var(--content-border); }
+[data-theme='helios'] .streaming-table thead th { background: var(--content-raised); color: var(--content-muted); }
+[data-theme='helios'] .streaming-table caption { color: var(--content-muted); }
+[data-theme='helios'] .streaming-table tbody tr.is-max-lag th,
+[data-theme='helios'] .streaming-table tbody tr.is-max-lag td { background: color-mix(in srgb, var(--helios-warning) 8%, #fff); }
+[data-theme='helios'] .streaming-table tbody tr.is-max-lag th { color: var(--helios-warning); }
+[data-theme='helios'] .streaming-eo-table tbody tr.configured-only td { background: color-mix(in srgb, var(--helios-warning) 6%, #fff); }
+[data-theme='helios'] .streaming-eo-table tbody tr.unverified td { background: color-mix(in srgb, var(--helios-danger) 6%, #fff); }
+
+[data-theme='helios'] .streaming-value.positive { color: var(--helios-success); }
+[data-theme='helios'] .streaming-value.info { color: var(--helios-accent-strong); }
+[data-theme='helios'] .streaming-value.warning { color: var(--helios-warning); }
+[data-theme='helios'] .streaming-value.danger,
+[data-theme='helios'] .streaming-unverified { color: var(--helios-danger); }
+[data-theme='helios'] .streaming-value.pending { color: var(--violet); }
+
+[data-theme='helios'] .streaming-pill { background: #fff; border-color: var(--content-border); color: var(--content-muted); }
+[data-theme='helios'] .streaming-pill.positive { color: var(--helios-success); border-color: color-mix(in srgb, var(--helios-success) 32%, transparent); }
+[data-theme='helios'] .streaming-pill.info { color: var(--helios-accent-strong); border-color: color-mix(in srgb, var(--helios-accent) 32%, transparent); }
+[data-theme='helios'] .streaming-pill.warning { color: var(--helios-warning); border-color: color-mix(in srgb, var(--helios-warning) 32%, transparent); }
+[data-theme='helios'] .streaming-pill.danger { color: var(--helios-danger); border-color: color-mix(in srgb, var(--helios-danger) 32%, transparent); }
+[data-theme='helios'] .streaming-pill.pending { color: var(--violet); border-color: color-mix(in srgb, var(--violet) 32%, transparent); }
+
+[data-theme='helios'] .streaming-verdict { border-color: var(--content-border); background: var(--content-raised); color: var(--content-text); }
+[data-theme='helios'] .streaming-verdict.warning { border-color: color-mix(in srgb, var(--helios-warning) 45%, transparent); color: var(--helios-warning); }
+[data-theme='helios'] .streaming-verdict.danger { border-color: color-mix(in srgb, var(--helios-danger) 45%, transparent); color: var(--helios-danger); }
+[data-theme='helios'] .streaming-paused-note,
+[data-theme='helios'] .streaming-replay-warning,
+[data-theme='helios'] .replay-request-warning { border-color: color-mix(in srgb, var(--helios-warning) 42%, transparent); background: color-mix(in srgb, var(--helios-warning) 8%, #fff); color: var(--content-text); }
+
+[data-theme='helios'] .streaming-chart-line { stroke: var(--helios-accent); }
+[data-theme='helios'] .streaming-chart-dot { fill: var(--content-surface); stroke: var(--helios-accent); }
+[data-theme='helios'] .streaming-chart-axis { stroke: var(--content-border); }
+[data-theme='helios'] .streaming-subtask-track { background: var(--content-border); }
+[data-theme='helios'] .streaming-subtask-track i { background: var(--helios-accent); }
+[data-theme='helios'] .streaming-dlq-samples pre { border-left-color: var(--content-border); background: var(--content-surface); }
+[data-theme='helios'] .streaming-suggestions h4 small { color: var(--helios-warning); }
+
+[data-theme='helios'] .replay-request-dialog { border-color: var(--content-border); background: var(--content-surface); color: var(--content-text); box-shadow: var(--helios-shadow); }
+[data-theme='helios'] .replay-request-head h2 { color: var(--text); }
+[data-theme='helios'] .replay-request-head p { color: var(--content-muted); }
+[data-theme='helios'] .replay-request-sources { border-color: var(--content-border); }
+[data-theme='helios'] .replay-request-sources label { border-color: var(--content-border); color: var(--content-muted); }
+[data-theme='helios'] .replay-request-sources label.active { border-color: color-mix(in srgb, var(--helios-accent) 45%, transparent); background: var(--helios-accent-soft); color: var(--content-text); }
+[data-theme='helios'] .replay-request-sources input { accent-color: var(--helios-accent); }
+[data-theme='helios'] .replay-request-form input,
+[data-theme='helios'] .replay-request-form select,
+[data-theme='helios'] .replay-request-form textarea { border-color: var(--content-border); background: var(--content-raised); color: var(--content-text); color-scheme: light; }
+[data-theme='helios'] .replay-request-impact { border-color: var(--content-border); background: var(--content-raised); }
+[data-theme='helios'] .replay-request-result-banner { border-color: var(--content-border); background: var(--content-raised); color: var(--content-text); }
+[data-theme='helios'] .replay-request-result-banner.warning { border-color: color-mix(in srgb, var(--helios-warning) 45%, transparent); color: var(--helios-warning); }
+[data-theme='helios'] .replay-request-result-banner.danger { border-color: color-mix(in srgb, var(--helios-danger) 45%, transparent); color: var(--helios-danger); }
+[data-theme='helios'] .replay-request-not-executed { color: var(--helios-warning); }
+[data-theme='helios'] .replay-request-error { border-color: color-mix(in srgb, var(--helios-danger) 42%, transparent); color: var(--helios-danger); }
+
+@media (forced-colors: active) {
+  [data-theme='helios'] .streaming-block,
+  [data-theme='helios'] .streaming-summary,
+  [data-theme='helios'] .streaming-replay,
+  [data-theme='helios'] .streaming-facts > div,
+  [data-theme='helios'] .streaming-inline-facts > div,
+  [data-theme='helios'] .streaming-table-scroll,
+  [data-theme='helios'] .streaming-trend,
+  [data-theme='helios'] .streaming-dlq-samples > li,
+  [data-theme='helios'] .replay-request-dialog,
+  [data-theme='helios'] .replay-request-impact,
+  [data-theme='helios'] .replay-request-sources label,
+  [data-theme='helios'] .replay-request-result-banner,
+  [data-theme='helios'] .replay-request-result-facts > div { border-color: CanvasText; color: CanvasText; background: Canvas; }
+  [data-theme='helios'] .streaming-chart-line,
+  [data-theme='helios'] .streaming-chart-dot,
+  [data-theme='helios'] .streaming-chart-axis { stroke: CanvasText; fill: Canvas; }
+}

@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PIPELINE_TABS, RUNS_PIPELINE_TAB, TOPOLOGY_PIPELINE_TAB, buildPipelineTabs, describeRunsTabHint, isPipelineTabId, resolvePipelineTab } from './pipelineTabs.ts';
+import { PIPELINE_TABS, RUNS_PIPELINE_TAB, STREAMING_PIPELINE_TAB, TOPOLOGY_PIPELINE_TAB, buildPipelineTabs, describeRunsTabHint, isPipelineTabId, resolvePipelineTab } from './pipelineTabs.ts';
 
-test('数据链路页签先保留拓扑视图，再追加运行历史', () => {
-  assert.deepEqual(PIPELINE_TABS.map((tab) => tab.id), [TOPOLOGY_PIPELINE_TAB, RUNS_PIPELINE_TAB]);
+test('数据链路页签先保留拓扑视图，再追加运行历史与流处理正确性', () => {
+  assert.deepEqual(PIPELINE_TABS.map((tab) => tab.id), [TOPOLOGY_PIPELINE_TAB, RUNS_PIPELINE_TAB, STREAMING_PIPELINE_TAB]);
   assert.equal(PIPELINE_TABS[0].label, '拓扑视图');
   assert.equal(PIPELINE_TABS[1].label, '运行历史');
+  assert.equal(PIPELINE_TABS[2].label, '流处理正确性');
   const built = buildPipelineTabs();
-  assert.deepEqual(built.map((tab) => tab.id), ['topology', 'runs']);
+  assert.deepEqual(built.map((tab) => tab.id), ['topology', 'runs', 'streaming']);
   assert.equal(built[1].hint, undefined);
+  assert.equal(built[2].hint, undefined);
 });
 
 test('运行历史提示只作用于运行历史页签', () => {
@@ -23,13 +25,14 @@ test('运行历史提示只作用于运行历史页签', () => {
 test('后续步骤的额外页签追加在内置页签之后，且忽略重复与空 id', () => {
   const built = buildPipelineTabs({
     extraTabs: [
-      { id: 'stream-correctness', label: '流处理正确性' },
+      { id: 'stream-correctness', label: '流处理正确性（扩展）' },
       { id: 'runs', label: '重复的运行历史' },
+      { id: 'streaming', label: '重复的流处理正确性' },
       { id: '   ', label: '空页签' },
     ],
   });
-  assert.deepEqual(built.map((tab) => tab.id), ['topology', 'runs', 'stream-correctness']);
-  assert.equal(built[2].label, '流处理正确性');
+  assert.deepEqual(built.map((tab) => tab.id), ['topology', 'runs', 'streaming', 'stream-correctness']);
+  assert.equal(built[3].label, '流处理正确性（扩展）');
 });
 
 test('页签解析对未知 id 回落到默认拓扑视图', () => {

@@ -1313,3 +1313,289 @@ export interface RunRequest {
   note: string;
   evidence: EvidenceMeta;
 }
+/* ---------------------------------------------------------------------------
+ * 流处理正确性域模型（路线图 5.3.2），与 internal/control/streaming.go 严格镜像。
+ * lag、CDC 位点、watermark、checkpoint、savepoint、backpressure、exactly-once 覆盖与
+ * DLQ 都通过独立 GET/POST 返回，不进入 2 秒一次的 SSE 快照。
+ * 重放只做影响分析并登记待审批申请：requiresApproval 恒为 true、executed 恒为 false。
+ * ------------------------------------------------------------------------- */
+
+export type StreamingOperationalState = 'healthy' | 'lag-rising' | 'watermark-delay' | 'backpressure' | 'paused';
+export type StreamingSourcePositionType = 'postgres-wal' | 'mysql-binlog' | 'kafka-offset';
+export type CheckpointStatus = 'completed' | 'failed' | 'timeout' | 'aborted' | 'in-progress';
+export type ExactlyOnceStage = 'source' | 'operator' | 'sink';
+export type ExactlyOnceVerdict = 'verified' | 'partial' | 'configured-only' | 'unverified';
+export type BackpressureLevel = 'ok' | 'low' | 'high' | 'critical';
+export type ReplaySource = 'offset' | 'savepoint';
+export type ReplayRequestState = 'pending';
+export type RestoreDrillResult = 'succeeded' | 'failed' | 'not-run';
+export type DuplicateWriteRisk = 'low' | 'medium' | 'high' | 'unknown';
+
+/** 区块包装：collected=false 时 value 必为 null，reason 说明未采集原因。 */
+export interface StreamingBlock<T> {
+  collected: boolean;
+  reason?: string;
+  value: T | null;
+  evidence: EvidenceMeta;
+}
+
+export interface ConsumerLagPartition {
+  partitionId: number;
+  offset: number;
+  committedOffset: number;
+  lag: number;
+  isMaxLag: boolean;
+}
+
+export interface ConsumerLag {
+  topic: string;
+  consumerGroup: string;
+  partitions: ConsumerLagPartition[];
+  totalLag: number;
+  maxLagPartitionId: number | null;
+  maxLag: number;
+  peakLagAt?: string | null;
+  collectedAt?: string | null;
+  lagTrend: string;
+  trendSamples: number[];
+  sourceLabel: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface SourceProgress {
+  sourceType: StreamingSourcePositionType;
+  sourceName: string;
+  lsn?: string;
+  consumedLsn?: string;
+  binlogFile?: string;
+  binlogPosition: number;
+  consumedBinlogFile?: string;
+  consumedBinlogPosition: number;
+  partition: number;
+  sourceOffset: number;
+  consumedOffset: number;
+  lagSeconds: number;
+  currentPosition: string;
+  consumedPosition: string;
+  positionSource: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface WatermarkState {
+  currentWatermark?: string | null;
+  eventTimeLagSeconds: number;
+  outOfOrderRecords: number;
+  lateRecords: number;
+  /** 配置定义（CONFIG 语义），不是运行时验证结论。 */
+  allowedLatenessSeconds: number;
+  allowedLatenessSource: string;
+  lastThresholdExceededAt?: string | null;
+  observationWindow: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface CheckpointEntry {
+  checkpointId: string;
+  triggeredAt?: string | null;
+  durationMs: number;
+  sizeBytes: number;
+  status: CheckpointStatus;
+  failureReason?: string;
+  consecutiveFailures: number;
+}
+
+export interface StateSizeSample {
+  sampleIndex: number;
+  sizeBytes: number;
+}
+
+export interface StateSizeTrend {
+  window: string;
+  sampleIntervalSeconds: number;
+  samples: StateSizeSample[];
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface CheckpointHistory {
+  checkpoints: CheckpointEntry[];
+  latestCheckpointId: string;
+  consecutiveFailures: number;
+  failedCount: number;
+  timeoutCount: number;
+  abortedCount: number;
+  lastFailureReason: string;
+  stateBackend: string;
+  stateSizeTrend: StateSizeTrend;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface RestorePoint {
+  savepointId: string;
+  createdAt?: string | null;
+  sizeBytes: number;
+  trigger: string;
+  resumable: boolean;
+  note?: string;
+}
+
+export interface RestoreDrill {
+  drilledAt?: string | null;
+  result: RestoreDrillResult;
+  durationMs: number;
+  restoredFrom: string;
+  note: string;
+}
+
+export interface RecoveryEstimate {
+  affectedPartitions: string[];
+  duplicateWriteRisk: DuplicateWriteRisk;
+  duplicateWriteNote: string;
+  estimatedRows: number;
+  downstreamAssetCount: number;
+  note: string;
+}
+
+export interface SavepointState {
+  latestSavepoint?: RestorePoint | null;
+  restorePoints: RestorePoint[];
+  lastDrill?: RestoreDrill | null;
+  recoveryEstimate: RecoveryEstimate;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface SubtaskLoad {
+  subtaskIndex: number;
+  busyPercent: number;
+}
+
+export interface BackpressureState {
+  level: BackpressureLevel;
+  busyPercent: number;
+  idlePercent: number;
+  subtasks: SubtaskLoad[];
+  busiestSubtask: number | null;
+  idlestSubtask: number | null;
+  /** 最忙 / 最闲 busy 率；0 表示存在 0 负载 subtask，倾斜比不可计算。 */
+  skewRatio: number;
+  window: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface ExactlyOnceSegment {
+  stage: ExactlyOnceStage;
+  name: string;
+  /** 配置意图：只说明“希望采用什么语义”，不能当成已验证。 */
+  configIntent: string;
+  configSource: string;
+  verified: boolean;
+  verificationMethod: string;
+  verificationNote: string;
+  lastVerifiedAt?: string | null;
+}
+
+export interface ExactlyOnceCoverage {
+  segments: ExactlyOnceSegment[];
+  verdict: ExactlyOnceVerdict;
+  configIntentCount: number;
+  verifiedSegmentCount: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeadLetterSample {
+  sampleId: string;
+  failureKind: string;
+  recordedAt?: string | null;
+  maskedMessage: string;
+  maskedFields: string[];
+  maskApplied: boolean;
+  note?: string;
+}
+
+export interface DeadLetterRecords {
+  topic: string;
+  recordCount: number;
+  schemaIncompatibleCount: number;
+  lastRecordAt?: string | null;
+  samples: DeadLetterSample[];
+  /** 仅建议，未执行任何修复、清理或重放动作。 */
+  handlingSuggestions: string[];
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface StreamingCorrectness {
+  pipelineId: string;
+  pipelineName: string;
+  pipelineStatus: string;
+  operationalState: StreamingOperationalState;
+  summary: string;
+  consumerLag: StreamingBlock<ConsumerLag>;
+  sourceProgress: StreamingBlock<SourceProgress>;
+  watermark: StreamingBlock<WatermarkState>;
+  checkpoints: StreamingBlock<CheckpointHistory>;
+  savepoints: StreamingBlock<SavepointState>;
+  backpressure: StreamingBlock<BackpressureState>;
+  exactlyOnce: StreamingBlock<ExactlyOnceCoverage>;
+  deadLetter: StreamingBlock<DeadLetterRecords>;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** 从 offset 或 savepoint 重放的影响分析；requiresApproval 恒为 true、executed 恒为 false。 */
+export interface ReplayImpact {
+  pipelineId: string;
+  source: ReplaySource;
+  target: string;
+  checkpointId?: string;
+  offset?: number;
+  partitionId?: number;
+  affectedPartitions: string[];
+  affectedPartitionCount: number;
+  duplicateWriteRisk: DuplicateWriteRisk;
+  duplicateWriteNote: string;
+  outputSnapshot: string;
+  outputSnapshotNote: string;
+  downstreamAssetCount: number;
+  downstreamAssets: string[];
+  maskedDownstreamCount: number;
+  impactEvaluated: boolean;
+  impactNote: string;
+  estimatedRows: number;
+  estimateNote: string;
+  requiresApproval: boolean;
+  executed: boolean;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface ReplayRequestInput {
+  source: ReplaySource;
+  checkpointId?: string;
+  offset?: number;
+  reason: string;
+}
+
+export interface ReplayRequest {
+  requestId: string;
+  pipelineId: string;
+  source: ReplaySource;
+  checkpointId?: string;
+  offset?: number;
+  reason: string;
+  requestedAt: string;
+  requiresApproval: boolean;
+  /** 本步骤只会返回 false；重放申请绝不执行。 */
+  executed: boolean;
+  state: ReplayRequestState;
+  impact: ReplayImpact;
+  note: string;
+  evidence: EvidenceMeta;
+}

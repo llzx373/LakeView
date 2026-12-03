@@ -395,16 +395,19 @@ test('数据链路页默认进入拓扑视图并保留五个既有视图入口',
     onStatus: async () => {},
   }));
   assert.match(html, /class="tab-list pipeline-page-tabs" role="tablist" aria-label="数据链路页签"/);
-  // 7 个 role=tab = 数据链路 2 个页签 + 拓扑视图自身的 5 个展示方式页签（PipelineExplorer 原样保留）。
-  assert.equal((html.match(/role="tab"/g) ?? []).length, 7);
+  // 8 个 role=tab = 数据链路 3 个页签 + 拓扑视图自身的 5 个展示方式页签（PipelineExplorer 原样保留）。
+  assert.equal((html.match(/role="tab"/g) ?? []).length, 8);
   assert.match(html, /<span>拓扑视图<\/span>/);
   assert.match(html, /<span>运行历史<\/span>/);
+  assert.match(html, /<span>流处理正确性<\/span>/);
   for (const label of ['详细拓扑', '聚合拓扑', '局部血缘', '链路清单', '健康矩阵']) {
     assert.match(html, new RegExp(label), `拓扑视图应保留「${label}」入口`);
   }
   assert.match(html, /id="pipelines-tab-topology"[^>]*aria-selected="true"/);
   assert.match(html, /id="pipelines-tab-runs"[^>]*aria-selected="false"/);
+  assert.match(html, /id="pipelines-tab-streaming"[^>]*aria-selected="false"/);
   assert.match(html, /id="pipelines-panel-topology"/);
   assert.match(html, /id="pipelines-panel-runs"[^>]*hidden=""/);
+  assert.match(html, /id="pipelines-panel-streaming"[^>]*hidden=""/);
   assert.match(html, /页签选择在本次页面会话内跨链路保持/);
 });

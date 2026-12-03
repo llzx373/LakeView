@@ -1,24 +1,29 @@
 import type { TabItem } from './components/Tabs';
 
 /**
- * 数据链路页签注册表（步骤 07）。
+ * 数据链路页签注册表（步骤 07 / 08）。
  *
  * - `topology` 拓扑视图：保留原有五视图 PipelineExplorer（详细拓扑 / 聚合拓扑 /
  *   局部血缘 / 链路清单 / 健康矩阵），组件本身原样嵌入，不改动其行为；
  * - `runs` 运行历史：运行摘要、运行列表、Attempt 时间线、任务 DAG（图形 + 等价表格）、
- *   回填面板与只登记不执行的重跑/回填申请。
+ *   回填面板与只登记不执行的重跑/回填申请；
+ * - `streaming` 流处理正确性（步骤 08）：分区 lag、CDC 位点、watermark / late data、
+ *   checkpoint 历史与 state 增长、savepoint 与恢复演练、backpressure 与 subtask 倾斜、
+ *   exactly-once 覆盖矩阵、DLQ 与毒消息，以及只登记不执行的重放影响与申请。
  *
- * 路线图 7 建议的「部署版本、数据契约、流处理正确性」分别属于步骤 17、数据契约与步骤 08，
- * 在对应能力落地前不建立空页签（路线图 12.6），后续步骤只需在 PIPELINE_TABS 追加。
+ * 路线图 7 建议的「部署版本、数据契约」分别属于后续步骤，在对应能力落地前不建立空页签
+ * （路线图 12.6），后续步骤只需在 PIPELINE_TABS 追加。
  */
 export const PIPELINE_TABS: readonly TabItem[] = [
   { id: 'topology', label: '拓扑视图' },
   { id: 'runs', label: '运行历史' },
+  { id: 'streaming', label: '流处理正确性' },
 ];
 
 export const DEFAULT_PIPELINE_TAB = 'topology';
 export const TOPOLOGY_PIPELINE_TAB = 'topology';
 export const RUNS_PIPELINE_TAB = 'runs';
+export const STREAMING_PIPELINE_TAB = 'streaming';
 
 export interface PipelineTabsOptions {
   /** 运行历史页签的提示，例如「12 次运行」「1 运行中」「未采集」；空值时不显示提示。 */

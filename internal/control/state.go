@@ -36,6 +36,12 @@ type State struct {
 	runs          map[string]*pipelineRunHistory
 	runRequests   []RunRequest
 	runRequestSeq int
+	// streaming 是步骤 08 的演示流处理正确性数据（按链路分组：lag、CDC 位点、
+	// watermark、checkpoint、savepoint、backpressure、exactly-once 覆盖与 DLQ）；
+	// replayRequests 记录重放申请——只登记、不执行。二者都不进入 2 秒一次的 SSE 快照。
+	streaming        map[string]*StreamingCorrectness
+	replayRequests   []ReplayRequest
+	replayRequestSeq int
 }
 
 func NewState() *State {
@@ -98,6 +104,10 @@ func NewState() *State {
 	}
 	state.observedMode = state.snapshot.Mode
 	state.observedRuntime = state.snapshot.Runtime
+	// 流处理正确性演示数据依赖演示血缘图（重放影响复用下游分析）与运行历史（重放行数上界），
+	// 因此必须在二者构造完成后初始化。
+	state.streaming = demoStreaming(now, state.lineage, state.runs)
+	state.replayRequests = []ReplayRequest{}
 	state.generator.Generate(&state.snapshot, now, state.manualStatuses)
 	return state
 }

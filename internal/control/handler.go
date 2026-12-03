@@ -40,6 +40,9 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/pipelines/{id}/runs", handler.pipelineRuns)
 	handler.mux.HandleFunc("GET /api/v1/pipelines/{id}/runs/summary", handler.pipelineRunSummary)
 	handler.mux.HandleFunc("POST /api/v1/pipelines/{id}/runs/requests", handler.createRunRequest)
+	handler.mux.HandleFunc("GET /api/v1/pipelines/{id}/streaming", handler.pipelineStreaming)
+	handler.mux.HandleFunc("GET /api/v1/pipelines/{id}/streaming/replay", handler.pipelineReplayImpact)
+	handler.mux.HandleFunc("POST /api/v1/pipelines/{id}/streaming/replay-requests", handler.createReplayRequest)
 	handler.mux.HandleFunc("GET /api/v1/runs/{runId}", handler.pipelineRunDetail)
 	handler.mux.HandleFunc("GET /api/v1/generator", handler.generatorConfig)
 	handler.mux.HandleFunc("PUT /api/v1/generator", handler.updateGenerator)
@@ -391,6 +394,135 @@ func (h *Handler) createRunRequest(writer http.ResponseWriter, request *http.Req
 		}
 	}
 	record := NewRecord(&runRequest, runRequest.Evidence)
+	writer.Header().Set("X-LakeView-Execution", "not-executed")
+	writeJSON(writer, http.StatusCreated, record)
+}
+
+// pipelineStreaming 返回流处理正确性聚合 Record[StreamingCorrectness]。
+// 聚合包含 lag、CDC 位点、watermark、checkpoint、savepoint、backpressure、
+// exactly-once 覆盖与 DLQ，每块独立 collected 标记与证据；它是按需明细，
+// 不进入 2 秒一次 SSE 快照。未知链路 404 + not-connected；
+// 链路存在但未采集时返回 200 + not-collected，不能用“全部健康”的空结构冒充。
+func (h *Handler) pipelineStreaming(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	result, err := h.state.PipelineStreaming(id)
+	if err != nil {
+		if errors.Is(err, ErrStreamingPipelineUnknown) {
+			missing, missingErr := NewMissingRecord[StreamingCorrectness](
+				DataStateNotConnected,
+				fmt.Sprintf("当前流处理演示数据中不存在 id 为 %q 的链路，无法提供流处理正确性明细", id),
+				demoStreamingEvidence("流处理正确性查找 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if result.State != DataStateCollected {
+		missing, missingErr := NewMissingRecord[StreamingCorrectness](
+			result.State,
+			result.Reason,
+			demoStreamingEvidence("流处理正确性 · 未采集"),
+		)
+		if missingErr != nil {
+			writeError(writer, http.StatusInternalServerError, missingErr.Error())
+			return
+		}
+		writeJSON(writer, http.StatusOK, missing)
+		return
+	}
+	value := result.Correctness
+	writeJSON(writer, http.StatusOK, NewRecord(&value, value.Evidence))
+}
+
+// pipelineReplayImpact 只返回从 offset 或 savepoint 重放的影响分析，不执行重放。
+// source / checkpointId / offset 非法返回 400；未知链路 404 + not-connected。
+func (h *Handler) pipelineReplayImpact(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	query := request.URL.Query()
+	replayQuery, err := ParseReplayQuery(query.Get("source"), query.Get("checkpointId"), query.Get("offset"))
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	result, err := h.state.PipelineReplayImpact(id, replayQuery)
+	if err != nil {
+		if errors.Is(err, ErrStreamingPipelineUnknown) {
+			missing, missingErr := NewMissingRecord[ReplayImpact](
+				DataStateNotConnected,
+				fmt.Sprintf("当前流处理演示数据中不存在 id 为 %q 的链路，无法提供重放影响分析", id),
+				demoStreamingEvidence("重放影响分析 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		if errors.Is(err, ErrReplayRequestInvalid) || errors.Is(err, ErrReplayTargetUnknown) {
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if result.State != DataStateCollected {
+		missing, missingErr := NewMissingRecord[ReplayImpact](
+			result.State,
+			result.Reason,
+			demoStreamingEvidence("重放影响分析 · 未采集"),
+		)
+		if missingErr != nil {
+			writeError(writer, http.StatusInternalServerError, missingErr.Error())
+			return
+		}
+		writeJSON(writer, http.StatusOK, missing)
+		return
+	}
+	impact := result.Impact
+	writeJSON(writer, http.StatusOK, NewRecord(&impact, impact.Evidence))
+}
+
+// createReplayRequest 登记一条待审批的重放申请。
+// 安全边界：本接口只会返回 requiresApproval=true、executed=false、state=pending 的记录，
+// 不会调用 Flink、不会回退 offset、不会恢复状态，也不会把申请标记为已执行（路线图 12.3）。
+func (h *Handler) createReplayRequest(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	var input ReplayRequestInput
+	if err := decodeJSON(writer, request, &input); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	replayRequest, err := h.state.CreateReplayRequest(id, input)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrStreamingPipelineUnknown):
+			missing, missingErr := NewMissingRecord[ReplayRequest](
+				DataStateNotConnected,
+				fmt.Sprintf("当前流处理演示数据中不存在 id 为 %q 的链路，无法登记重放申请", id),
+				demoStreamingEvidence("重放申请登记 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		case errors.Is(err, ErrReplayRequestInvalid), errors.Is(err, ErrReplayTargetUnknown):
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		default:
+			writeError(writer, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	record := NewRecord(&replayRequest, replayRequest.Evidence)
 	writer.Header().Set("X-LakeView-Execution", "not-executed")
 	writeJSON(writer, http.StatusCreated, record)
 }
