@@ -95,6 +95,12 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/declarative/{id}", handler.declarativeDetail)
 	handler.mux.HandleFunc("GET /api/v1/declarative/{id}/refreshes", handler.declarativeRefreshes)
 	handler.mux.HandleFunc("POST /api/v1/declarative/{id}/requests", handler.createDeclarativeRequest)
+	// 步骤 17：部署版本、配置差异与回滚证据。三个按需 GET + 一个只登记不执行的回滚申请，
+	// 都不进入 2 秒 SSE 快照；未知链路 / 部署 404 + not-connected，非法 limit / 申请 400。
+	handler.mux.HandleFunc("GET /api/v1/pipelines/{id}/deployments", handler.pipelineDeployments)
+	handler.mux.HandleFunc("GET /api/v1/deployments/{id}", handler.deploymentDetail)
+	handler.mux.HandleFunc("GET /api/v1/pipelines/{id}/config-drift", handler.pipelineConfigDrift)
+	handler.mux.HandleFunc("POST /api/v1/deployments/{id}/rollback-requests", handler.createDeploymentRollbackRequest)
 	handler.mux.Handle("GET /", spaHandler(uiDist))
 	return cors(handler.mux)
 }
@@ -1328,6 +1334,131 @@ func (h *Handler) createDeclarativeRequest(writer http.ResponseWriter, request *
 		}
 	}
 	record := NewRecord(&declarativeRequest, declarativeRequest.Evidence)
+	writer.Header().Set("X-LakeView-Execution", "not-executed")
+	writeJSON(writer, http.StatusCreated, record)
+}
+
+// pipelineDeployments 返回单条链路的部署列表 Collection[DeploymentSummary]。
+// limit 非法返回 400；未知链路 404 + not-connected；列表只给版本、Commit、环境、
+// 部署人与审批人、三状态徽章与漂移标记，明细走独立 GET。
+func (h *Handler) pipelineDeployments(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	limit, err := ParseDeploymentLimit(request.URL.Query().Get("limit"))
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	collection, err := h.state.PipelineDeployments(id, limit)
+	if err != nil {
+		if errors.Is(err, ErrDeploymentPipelineUnknown) {
+			missing, missingErr := NewMissingCollection[DeploymentSummary](
+				DataStateNotConnected,
+				fmt.Sprintf("当前部署演示数据中不存在 id 为 %q 的链路，无法提供部署列表", id),
+				demoDeploymentEvidence("部署列表查找 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		if errors.Is(err, ErrDeploymentQueryInvalid) {
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, collection)
+}
+
+// deploymentDetail 返回单个部署的完整明细 Record[DeploymentDetail]。
+// 明细包含 Artifact、配置差异、定义文本差异、性能影响、回滚证据、配置漂移与
+// Schema 变更关联；未知部署 404 + not-connected。
+func (h *Handler) deploymentDetail(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	record, err := h.state.DeploymentDetailByID(id)
+	if err != nil {
+		if errors.Is(err, ErrDeploymentUnknown) {
+			missing, missingErr := NewMissingRecord[DeploymentDetail](
+				DataStateNotConnected,
+				fmt.Sprintf("当前部署演示数据中不存在 id 为 %q 的部署", id),
+				demoDeploymentEvidence("部署详情查找 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, record)
+}
+
+// pipelineConfigDrift 返回链路当前已应用部署的配置漂移 Record[ConfigDrift]。
+// 未知链路 404 + not-connected；没有已应用部署时 200 + not-collected 并说明原因。
+func (h *Handler) pipelineConfigDrift(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	record, err := h.state.PipelineConfigDrift(id)
+	if err != nil {
+		if errors.Is(err, ErrDeploymentPipelineUnknown) {
+			missing, missingErr := NewMissingRecord[ConfigDrift](
+				DataStateNotConnected,
+				fmt.Sprintf("当前部署演示数据中不存在 id 为 %q 的链路，无法提供配置漂移", id),
+				demoDeploymentEvidence("配置漂移查找 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, record)
+}
+
+// createDeploymentRollbackRequest 登记一条待审批回滚申请。
+// 安全边界：本接口只会返回 requiresApproval=true、executed=false、state=pending 的记录，
+// 不会执行回滚、不会切换 Artifact、不会回退配置或重启任务（路线图 12.3）。
+// 响应头固定声明 X-LakeView-Execution: not-executed。
+func (h *Handler) createDeploymentRollbackRequest(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	var input DeploymentRollbackRequestInput
+	if err := decodeJSON(writer, request, &input); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	rollbackRequest, err := h.state.CreateDeploymentRollbackRequest(id, input)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrDeploymentUnknown):
+			missing, missingErr := NewMissingRecord[DeploymentRollbackRequest](
+				DataStateNotConnected,
+				fmt.Sprintf("当前部署演示数据中不存在 id 为 %q 的部署，无法登记回滚申请", id),
+				demoDeploymentEvidence("回滚申请登记 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		case errors.Is(err, ErrDeploymentRequestInvalid):
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		default:
+			writeError(writer, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	record := NewRecord(&rollbackRequest, rollbackRequest.Evidence)
 	writer.Header().Set("X-LakeView-Execution", "not-executed")
 	writeJSON(writer, http.StatusCreated, record)
 }

@@ -2614,3 +2614,100 @@
   [data-theme='helios'] .declarative-refresh-bar.neutral { fill: CanvasText; }
   [data-theme='helios'] .declarative-refresh-legend i { background: CanvasText; }
 }
+/* ---------------------------------------------------------------------------
+   步骤 17：Helios 主题下的部署版本、配置差异与回滚证据
+   --------------------------------------------------------------------------- */
+[data-theme='helios'] .deployments-intro,
+[data-theme='helios'] .deployments-roster,
+[data-theme='helios'] .deployments-hero,
+[data-theme='helios'] .deployments-block,
+[data-theme='helios'] .deployments-disclosure,
+[data-theme='helios'] .deployments-request-dialog {
+  border-color: var(--content-border);
+  background: var(--content-surface);
+  color: var(--content-text);
+  box-shadow: 0 8px 24px rgba(52, 70, 112, .05);
+}
+[data-theme='helios'] .deployments-intro-copy p,
+[data-theme='helios'] .deployments-roster-head p,
+[data-theme='helios'] .deployments-block-head p,
+[data-theme='helios'] .deployments-roster-head > small,
+[data-theme='helios'] .deployments-note,
+[data-theme='helios'] .deployments-fact-grid dt,
+[data-theme='helios'] .deployments-hero-facts dt,
+[data-theme='helios'] .deployments-request-impact dt,
+[data-theme='helios'] .deployments-request-result-facts dt,
+[data-theme='helios'] .deployments-window-card small,
+[data-theme='helios'] .deployments-empty-line {
+  color: var(--content-muted);
+}
+[data-theme='helios'] .deployments-hero-copy h2,
+[data-theme='helios'] .deployments-hero-facts dd,
+[data-theme='helios'] .deployments-fact-grid dd,
+[data-theme='helios'] .deployments-subblock h3,
+[data-theme='helios'] .deployments-request-head h2,
+[data-theme='helios'] .deployments-request-impact dd,
+[data-theme='helios'] .deployments-request-result-facts dd,
+[data-theme='helios'] .deployments-window-card strong {
+  color: var(--content-text);
+}
+[data-theme='helios'] .deployments-hero-facts > div,
+[data-theme='helios'] .deployments-fact-grid > div,
+[data-theme='helios'] .deployments-window-card,
+[data-theme='helios'] .deployments-timeline-item,
+[data-theme='helios'] .deployments-sql-figure,
+[data-theme='helios'] .deployments-request-impact dl > div,
+[data-theme='helios'] .deployments-request-result-facts > div,
+[data-theme='helios'] .deployments-request-result-evidence,
+[data-theme='helios'] .deployments-request-reason textarea,
+[data-theme='helios'] .deployments-request-target select {
+  border-color: var(--content-border);
+  background: var(--content-raised);
+}
+[data-theme='helios'] .deployments-table thead th { background: var(--content-raised); color: var(--content-muted); }
+[data-theme='helios'] .deployments-table tbody th,
+[data-theme='helios'] .deployments-table tbody td { color: var(--content-text); }
+[data-theme='helios'] .deployments-table tbody tr.is-selected { background: color-mix(in srgb, var(--helios-accent-soft, var(--content-selection)) 18%, transparent); }
+[data-theme='helios'] .deployments-select { color: var(--content-text); }
+[data-theme='helios'] .deployments-select:hover { border-color: var(--content-border); background: var(--content-raised); }
+[data-theme='helios'] .deployments-select.active { border-color: var(--helios-accent-strong, var(--content-selection)); color: var(--content-text); }
+[data-theme='helios'] .deployments-demo-chip { color: var(--amber); }
+[data-theme='helios'] .deployments-declaration { border-color: var(--helios-accent-strong, var(--content-selection)); background: color-mix(in srgb, var(--helios-accent-soft, var(--content-selection)) 12%, transparent); }
+[data-theme='helios'] .deployments-correlation-note,
+[data-theme='helios'] .deployments-request-warning,
+[data-theme='helios'] .deployments-unverified-note { border-color: color-mix(in srgb, var(--amber) 42%, transparent); background: color-mix(in srgb, var(--amber) 9%, transparent); }
+[data-theme='helios'] .deployments-request-result-banner.warning { border-color: color-mix(in srgb, var(--amber) 46%, transparent); background: color-mix(in srgb, var(--amber) 9%, transparent); }
+[data-theme='helios'] .deployments-not-executed { color: var(--helios-accent-strong, var(--mint)) !important; }
+[data-theme='helios'] .deployments-link-note { color: var(--content-muted); }
+
+@media (forced-colors: active) {
+  [data-theme='helios'] .deployments-intro,
+  [data-theme='helios'] .deployments-roster,
+  [data-theme='helios'] .deployments-hero,
+  [data-theme='helios'] .deployments-block,
+  [data-theme='helios'] .deployments-hero-icon,
+  [data-theme='helios'] .deployments-hero-facts > div,
+  [data-theme='helios'] .deployments-timeline-item,
+  [data-theme='helios'] .deployments-window-card,
+  [data-theme='helios'] .deployments-sql-figure,
+  [data-theme='helios'] .deployments-fact-grid > div,
+  [data-theme='helios'] .deployments-disclosure,
+  [data-theme='helios'] .deployments-table-scroll,
+  [data-theme='helios'] .deployments-request-dialog,
+  [data-theme='helios'] .deployments-request-warning,
+  [data-theme='helios'] .deployments-request-result-banner,
+  [data-theme='helios'] .deployments-request-result-facts > div,
+  [data-theme='helios'] .deployments-declaration,
+  [data-theme='helios'] .deployments-unverified-note,
+  [data-theme='helios'] .deployments-correlation-note { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  [data-theme='helios'] .deployments-table thead th { background: Canvas; color: CanvasText; }
+  [data-theme='helios'] .deployments-table tbody th,
+  [data-theme='helios'] .deployments-table tbody td { color: CanvasText; }
+  [data-theme='helios'] .deployments-phase-badge,
+  [data-theme='helios'] .deployments-change-chip,
+  [data-theme='helios'] .deployments-risk-chip,
+  [data-theme='helios'] .deployments-verdict,
+  [data-theme='helios'] .deployments-demo-chip,
+  [data-theme='helios'] .deployments-select { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  [data-theme='helios'] .deployments-select.active { border-color: Highlight; color: Highlight; }
+}

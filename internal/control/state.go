@@ -81,6 +81,11 @@ type State struct {
 	// 一致性快照组、冻结与回填、按对象归集的估算成本，以及只登记不执行的手动刷新 /
 	// 暂停 / 恢复申请。四个接口都按需读取，不进入 2 秒 SSE 快照。
 	declaratives *declarativeDomain
+	// deployments 是步骤 17 的部署版本演示域：定义版本、Git Commit、Artifact 摘要、
+	// 计划 / 已应用 / 已验证三状态、配置与定义差异、部署前后性能窗口的相关性观察、
+	// 回滚证据、配置漂移，以及只登记不执行的回滚申请。四个接口都按需读取，
+	// 不进入 2 秒 SSE 快照。
+	deployments *deploymentDomain
 }
 
 func NewState() *State {
@@ -171,6 +176,9 @@ func NewState() *State {
 	// 声明式刷新演示域依赖步骤 05 血缘图（基表 / 下游依赖直接取自既有节点，避免两处漂移）
 	// 与 Warehouse 演示域（刷新历史引用 Warehouse ID）。它同样不进入 SSE 快照。
 	state.declaratives = demoDeclaratives(state.lineage, now)
+	// 部署版本演示域依赖步骤 05 血缘（回滚影响范围复用影响分析）、步骤 04 Schema 变更申请
+	// （变更 ID 直接复用）与资产目录（资产名称）。它同样不进入 SSE 快照。
+	state.deployments = demoDeployments(assets, schemas, state.lineage, now)
 	state.generator.Generate(&state.snapshot, now, state.manualStatuses)
 	return state
 }

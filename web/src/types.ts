@@ -3802,3 +3802,324 @@ export interface DeclarativeRequest {
   note: string;
   evidence: EvidenceMeta;
 }
+
+/* ---------------------------------------------------------------------------
+ * 步骤 17：部署版本、配置差异与回滚证据（路线图 5.3.3）
+ * 与 internal/control/deployments.go 的 JSON 契约严格镜像；全部为演示数据（origin=demo）。
+ * ------------------------------------------------------------------------- */
+
+export type DeploymentEnvironment = 'production' | 'staging';
+export type DeploymentPhase = 'planned' | 'applied' | 'verified';
+export type DeploymentPhaseState = 'completed' | 'pending' | 'not-collected';
+export type ConfigCategory = 'parallelism' | 'checkpoint' | 'source' | 'auth' | 'sink' | 'resource';
+export type ConfigChangeType = 'added' | 'removed' | 'modified';
+export type ConfigRiskLevel = 'none' | 'low' | 'medium' | 'high';
+export type DefinitionChangeKind = 'added' | 'removed' | 'context';
+export type PerformanceVerdict = 'associated' | 'not-associated' | 'insufficient-samples';
+export type RollbackResult = 'succeeded' | 'failed' | 'not-executed';
+export type DriftState = 'matches' | 'drifted' | 'not-collected';
+export type DeploymentRollbackRequestState = 'pending';
+
+/** 单个部署阶段的状态、时间与证据；三个阶段互不覆盖。 */
+export interface DeploymentPhaseRecord {
+  phase: DeploymentPhase;
+  phaseLabel: string;
+  state: DeploymentPhaseState;
+  stateLabel: string;
+  at: string | null;
+  by?: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/**
+ * 部署三状态：planned / applied / verified 各自独立。
+ * appliedNotVerified=true 时界面必须展示「已应用但未验证」，不得显示为已验证。
+ */
+export interface DeploymentStatus {
+  planned: DeploymentPhaseRecord;
+  applied: DeploymentPhaseRecord;
+  verified: DeploymentPhaseRecord;
+  stage: DeploymentPhase;
+  stageLabel: string;
+  appliedNotVerified: boolean;
+  summary: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeploymentArtifact {
+  image: string;
+  digest: string;
+  registry: string;
+  builtAt: string | null;
+  builtFromCommit: string;
+  evidence: EvidenceMeta;
+}
+
+export interface ConfigDiffItem {
+  field: string;
+  label: string;
+  category: ConfigCategory;
+  categoryLabel: string;
+  changeType: ConfigChangeType;
+  changeTypeLabel: string;
+  before: string;
+  after: string;
+  sensitive: boolean;
+  secretReference?: string;
+  risk: ConfigRiskLevel;
+  riskLabel: string;
+  riskNote: string;
+  evidence: EvidenceMeta;
+}
+
+export interface ConfigDiff {
+  state: DataState;
+  reason?: string;
+  fromVersion: string;
+  toVersion: string;
+  items: ConfigDiffItem[];
+  changedCount: number;
+  riskCount: number;
+  highestRisk: ConfigRiskLevel;
+  highestRiskLabel: string;
+  secretHandlingNote: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DefinitionDiffLine {
+  kind: DefinitionChangeKind;
+  kindLabel: string;
+  beforeLineNumber: number | null;
+  afterLineNumber: number | null;
+  before: string;
+  after: string;
+  summary: string;
+}
+
+export interface DefinitionDiff {
+  state: DataState;
+  reason?: string;
+  fromVersion: string;
+  toVersion: string;
+  beforeText: string;
+  afterText: string;
+  lines: DefinitionDiffLine[];
+  addedLines: number;
+  removedLines: number;
+  changedLines: number;
+  summary: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeploymentPerformanceWindow {
+  label: string;
+  labelText: string;
+  from: string | null;
+  to: string | null;
+  durationMinutes: number;
+  sampleCount: number;
+  samplingIntervalMinutes: number;
+  p95LatencyMs: number | null;
+  throughputPerSecond: number | null;
+  failureRatePercent: number | null;
+  window: string;
+  evidence: EvidenceMeta;
+}
+
+/** 部署前后性能对比：只是相关性观察，causalityNote 必须展示。 */
+export interface PerformanceImpact {
+  state: DataState;
+  reason?: string;
+  verdict: PerformanceVerdict;
+  verdictLabel: string;
+  before: DeploymentPerformanceWindow;
+  after: DeploymentPerformanceWindow;
+  p95ChangePercent: number | null;
+  throughputChangePercent: number | null;
+  failureRateChangePoints: number | null;
+  minSamplesPerWindow: number;
+  p95RegressionThresholdPercent: number;
+  throughputDropThresholdPercent: number;
+  failureRateRiseThresholdPoints: number;
+  associationNote: string;
+  causalityNote: string;
+  evidence: EvidenceMeta;
+}
+
+export interface RollbackTarget {
+  deploymentId: string;
+  version: string;
+  gitCommitShort: string;
+  artifactImage: string;
+  artifactDigest: string;
+  deployedAt: string | null;
+  verified: boolean;
+  eligible: boolean;
+  reason: string;
+}
+
+export interface RollbackHistoryEntry {
+  rollbackId: string;
+  result: RollbackResult;
+  resultLabel: string;
+  requestedAt: string | null;
+  completedAt: string | null;
+  fromVersion: string;
+  toVersion: string;
+  fromDeploymentId: string;
+  toDeploymentId: string;
+  operator: string;
+  approver: string;
+  failureReason?: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface RollbackImpact {
+  state: DataState;
+  reason?: string;
+  targetAssetId: string;
+  targetAssetName: string;
+  downstreamCount: number;
+  visibleConsumerCount: number;
+  maskedConsumerCount: number;
+  maxDistance: number;
+  consumerNames: string[];
+  impactNote: string;
+  evidence: EvidenceMeta;
+}
+
+/** 回滚证据：requiresApproval 恒为 true；rollbackable=false 时必须给出原因。 */
+export interface RollbackState {
+  state: DataState;
+  reason?: string;
+  rollbackable: boolean;
+  rollbackableReason: string;
+  requiresApproval: boolean;
+  approvalNote: string;
+  targets: RollbackTarget[];
+  recommendedTarget: RollbackTarget | null;
+  lastRollback?: RollbackHistoryEntry | null;
+  history: RollbackHistoryEntry[];
+  impact: RollbackImpact;
+  executionBoundary: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface ConfigDriftItem {
+  field: string;
+  label: string;
+  category: ConfigCategory;
+  categoryLabel: string;
+  definedValue: string;
+  actualValue: string;
+  state: DriftState;
+  stateLabel: string;
+  note: string;
+  source: string;
+  evidence: EvidenceMeta;
+}
+
+export interface ConfigDrift {
+  state: DataState;
+  reason?: string;
+  pipelineId: string;
+  deploymentId: string;
+  version: string;
+  environment: DeploymentEnvironment;
+  items: ConfigDriftItem[];
+  matchedCount: number;
+  driftedCount: number;
+  notCollectedCount: number;
+  driftDetected: boolean;
+  summary: string;
+  actualSourceNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeploymentSchemaChange {
+  state: DataState;
+  reason?: string;
+  changeRequestId: string;
+  changeRequestTitle: string;
+  assetId: string;
+  assetName: string;
+  status: ChangeRequestStatus;
+  statusLabel: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeploymentSummary {
+  id: string;
+  pipelineId: string;
+  pipelineName: string;
+  assetId: string;
+  version: string;
+  gitCommit: string;
+  gitCommitShort: string;
+  artifactImage: string;
+  artifactDigest: string;
+  environment: DeploymentEnvironment;
+  environmentLabel: string;
+  deployedBy: string;
+  deployedAt: string | null;
+  approver: string;
+  approvedAt: string | null;
+  changeTicket?: string;
+  status: DeploymentStatus;
+  driftState: DriftState;
+  driftLabel: string;
+  driftDetected: boolean;
+  configChangedCount: number;
+  definitionChangedLines: number;
+  performanceVerdict: PerformanceVerdict;
+  performanceVerdictLabel: string;
+  rollbackable: boolean;
+  schemaChangeCount: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeploymentDetail {
+  deployment: DeploymentSummary;
+  artifact: DeploymentArtifact;
+  configDiff: ConfigDiff;
+  definitionDiff: DefinitionDiff;
+  performanceImpact: PerformanceImpact;
+  rollback: RollbackState;
+  drift: ConfigDrift;
+  schemaChanges: DeploymentSchemaChange[];
+  separationNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeploymentRollbackRequestInput {
+  targetDeploymentId: string;
+  reason?: string;
+}
+
+export interface DeploymentRollbackRequest {
+  requestId: string;
+  deploymentId: string;
+  pipelineId: string;
+  pipelineName: string;
+  currentVersion: string;
+  targetDeploymentId: string;
+  targetVersion: string;
+  reason?: string;
+  requestedAt: string;
+  requiresApproval: boolean;
+  executed: boolean;
+  state: DeploymentRollbackRequestState;
+  impact: RollbackImpact;
+  riskNotes: string[];
+  note: string;
+  evidence: EvidenceMeta;
+}

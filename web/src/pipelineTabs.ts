@@ -1,7 +1,7 @@
 import type { TabItem } from './components/Tabs';
 
 /**
- * 数据链路页签注册表（步骤 07 / 08 / 16）。
+ * 数据链路页签注册表（步骤 07 / 08 / 16 / 17）。
  *
  * - `topology` 拓扑视图：保留原有五视图 PipelineExplorer（详细拓扑 / 聚合拓扑 /
  *   局部血缘 / 链路清单 / 健康矩阵），组件本身原样嵌入，不改动其行为；
@@ -12,16 +12,20 @@ import type { TabItem } from './components/Tabs';
  *   exactly-once 覆盖矩阵、DLQ 与毒消息，以及只登记不执行的重放影响与申请；
  * - `declarative` 声明式刷新（步骤 16）：动态表、物化视图与 Streaming Table 的定义、
  *   依赖、刷新模式与原因、Target Lag / 实际新鲜度、刷新历史、一致性快照、冻结回填、
- *   成本聚合，以及只登记不执行的手动刷新 / 暂停 / 恢复申请。
+ *   成本聚合，以及只登记不执行的手动刷新 / 暂停 / 恢复申请；
+ * - `deployments` 部署版本（步骤 17）：定义版本、Git Commit、Artifact 摘要、三状态
+ *   （计划 / 已应用 / 已验证）、配置与 SQL 差异、部署前后性能窗口的相关性观察、
+ *   回滚证据与配置漂移，以及只登记不执行的回滚申请。
  *
- * 路线图 7 建议的「部署版本、数据契约」分别属于后续步骤，在对应能力落地前不建立空页签
- * （路线图 12.6），后续步骤只需在 PIPELINE_TABS 追加。
+ * 路线图 7 建议的「数据契约」属于后续步骤，在对应能力落地前不建立空页签（路线图 12.6），
+ * 后续步骤只需在 PIPELINE_TABS 追加。
  */
 export const PIPELINE_TABS: readonly TabItem[] = [
   { id: 'topology', label: '拓扑视图' },
   { id: 'runs', label: '运行历史' },
   { id: 'streaming', label: '流处理正确性' },
   { id: 'declarative', label: '声明式刷新' },
+  { id: 'deployments', label: '部署版本' },
 ];
 
 export const DEFAULT_PIPELINE_TAB = 'topology';
@@ -29,6 +33,7 @@ export const TOPOLOGY_PIPELINE_TAB = 'topology';
 export const RUNS_PIPELINE_TAB = 'runs';
 export const STREAMING_PIPELINE_TAB = 'streaming';
 export const DECLARATIVE_PIPELINE_TAB = 'declarative';
+export const DEPLOYMENTS_PIPELINE_TAB = 'deployments';
 
 export interface PipelineTabsOptions {
   /** 运行历史页签的提示，例如「12 次运行」「1 运行中」「未采集」；空值时不显示提示。 */

@@ -8,6 +8,7 @@ import PipelineExplorer from './PipelineExplorer';
 import PipelineRuns from './runs/PipelineRuns';
 import StreamingCorrectness from './streaming/StreamingCorrectness';
 import DeclarativeObjects from './declarative/DeclarativeObjects';
+import { Deployments } from './deployments/Deployments';
 import QueryWorkload from './queries/QueryWorkload';
 import HistoryExplorer from './history/HistoryExplorer';
 import CostExplorer from './costs/CostExplorer';
@@ -79,6 +80,11 @@ export function PipelinesPage({ snapshot, selectedPipelineId, onSelectPipeline, 
     </TabPanel>
     <TabPanel idBase="pipelines" id="declarative" active={resolvedTab === 'declarative'} className="pipeline-tab-panel">
       <DeclarativeObjects />
+    </TabPanel>
+    <TabPanel idBase="pipelines" id="deployments" active={resolvedTab === 'deployments'} className="pipeline-tab-panel">
+      {selectedPipeline
+        ? <Deployments pipeline={selectedPipeline} />
+        : <div className="panel pipeline-runs-empty"><DataStatePanel state="empty" title="部署版本" reason="尚未选择数据链路：请先在拓扑视图或链路清单中选择一条链路" /></div>}
     </TabPanel>
   </div>;
 }

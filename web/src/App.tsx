@@ -123,7 +123,7 @@ export default function App() {
   const launchPipeline = async (draft: PipelineDraft) => {
     await createPipeline(draft);
     setBuilderOpen(false);
-    setToast({ title: '链路已创建', detail: `${draft.name} · ${draft.source} → ${draft.target} · 并行度 ${draft.parallelism}`, tone: 'success' });
+    setToast({ title: '链路已创建', detail: `${draft.name} · ${draft.source} → ${draft.target} · 并行度 ${draft.parallelism} · 可在「数据链路 · 部署版本」查看版本与回滚证据（创建不等于部署）`, tone: 'success' });
     navigate('pipelines');
   };
 
