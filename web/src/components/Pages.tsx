@@ -11,6 +11,7 @@ import DeclarativeObjects from './declarative/DeclarativeObjects';
 import { Deployments } from './deployments/Deployments';
 import QueryWorkload from './queries/QueryWorkload';
 import HistoryExplorer from './history/HistoryExplorer';
+import { IncidentCenter } from './incidents/IncidentCenter';
 import CostExplorer from './costs/CostExplorer';
 import WarehouseCapacity from './warehouse/WarehouseCapacity';
 import { AssetWorkspace } from './asset/AssetWorkspace';
@@ -236,13 +237,15 @@ export function ObservabilityPage({ snapshot, selectedPipelineId, onSelectPipeli
   const [level, setLevel] = useState('all');
   const [paused, setPaused] = useState(false);
   const [visibleEvents, setVisibleEvents] = useState(snapshot.events);
-  // 运维观测页签：实时观测保留原有内容；查询工作负载是步骤 09 新增的查询域证据；
-  // 持久历史是步骤 10 新增的落盘长期历史（分钟/小时/天级）与跨组件字段匹配关联。
-  // 页签选择通过 ?qtab= 恢复；URL 已带 queries/query 或历史参数时也会回到对应页签（见 observabilityTabs.ts）。
+  // 运维观测页签：实时观测保留原有内容（含 SLO GUARDIAN 面板）；查询工作负载是步骤 09 新增的
+  // 查询域证据；持久历史是步骤 10 新增的落盘长期历史（分钟/小时/天级）与跨组件字段匹配关联；
+  // 事故与 SLO 是步骤 18 新增的告警 / 事故 / SLO 运营闭环（Ack 只在本地控制面登记）。
+  // 页签选择通过 ?qtab= 恢复；URL 已带 queries/query、历史参数或事故参数时也会回到对应页签（见 observabilityTabs.ts）。
   const [activeTab, setActiveTab] = useState<string>(() => (typeof window === 'undefined' ? 'realtime' : resolveObservabilityTabFromSearch(window.location.search)));
   const [queriesHint, setQueriesHint] = useState<string | undefined>(undefined);
   const [historyHint, setHistoryHint] = useState<string | undefined>(undefined);
-  const observabilityTabs = useMemo(() => buildObservabilityTabs({ queriesHint, historyHint }), [queriesHint, historyHint]);
+  const [incidentsHint, setIncidentsHint] = useState<string | undefined>(undefined);
+  const observabilityTabs = useMemo(() => buildObservabilityTabs({ queriesHint, historyHint, incidentsHint }), [queriesHint, historyHint, incidentsHint]);
   const resolvedTab = resolveObservabilityTab(activeTab, observabilityTabs);
   const changeTab = useCallback((id: string) => {
     setActiveTab(id);
@@ -252,6 +255,10 @@ export function ObservabilityPage({ snapshot, selectedPipelineId, onSelectPipeli
   }, []);
   const handleQueriesHint = useCallback((hint?: string) => setQueriesHint(hint), []);
   const handleHistoryHint = useCallback((hint?: string) => setHistoryHint(hint), []);
+  // 事故页签提示只在真正变化时更新，避免与子组件的 effect 形成回写循环。
+  const handleIncidentsHint = useCallback((hint?: string) => {
+    setIncidentsHint((current) => (current === hint ? current : hint));
+  }, []);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handler = () => setActiveTab(resolveObservabilityTabFromSearch(window.location.search));
@@ -295,6 +302,9 @@ export function ObservabilityPage({ snapshot, selectedPipelineId, onSelectPipeli
     </TabPanel>
     <TabPanel idBase="observability" id="history" active={resolvedTab === 'history'} className="observability-tab-panel">
       <HistoryExplorer onHint={handleHistoryHint} />
+    </TabPanel>
+    <TabPanel idBase="observability" id="incidents" active={resolvedTab === 'incidents'} className="observability-tab-panel">
+      <IncidentCenter onHint={handleIncidentsHint} />
     </TabPanel>
   </div>;
 }

@@ -86,6 +86,12 @@ type State struct {
 	// 回滚证据、配置漂移，以及只登记不执行的回滚申请。四个接口都按需读取，
 	// 不进入 2 秒 SSE 快照。
 	deployments *deploymentDomain
+	// incidents 是步骤 18 的告警 / 事故 / SLO 演示域：SLI（公式、来源、窗口、排除条件
+	// 与错误预算）、告警规则（条件、阈值、持续时间、分组、抑制、通知送达）与事故
+	// （时间线、影响面、关联证据、Runbook、根因、行动项、复发与 MTTR）。
+	// 五个接口都按需读取，不进入 2 秒 SSE 快照；Ack 是唯一允许的本地状态变更，
+	// 只登记在内存，不写任何外部告警系统。
+	incidents *incidentDomain
 }
 
 func NewState() *State {
@@ -179,6 +185,10 @@ func NewState() *State {
 	// 部署版本演示域依赖步骤 05 血缘（回滚影响范围复用影响分析）、步骤 04 Schema 变更申请
 	// （变更 ID 直接复用）与资产目录（资产名称）。它同样不进入 SSE 快照。
 	state.deployments = demoDeployments(assets, schemas, state.lineage, now)
+	// 告警 / 事故 / SLO 演示域依赖演示目录（资产与数据产品名称）与步骤 06 的质量事故
+	// （直接引用既有 QualityIncident，不重复定义）。它同样不进入 SSE 快照；
+	// Ack 只在内存里登记，重启后回到演示初始状态。
+	state.incidents = demoIncidents(assets, dataProducts, quality, now)
 	state.generator.Generate(&state.snapshot, now, state.manualStatuses)
 	return state
 }

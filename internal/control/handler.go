@@ -101,6 +101,15 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/deployments/{id}", handler.deploymentDetail)
 	handler.mux.HandleFunc("GET /api/v1/pipelines/{id}/config-drift", handler.pipelineConfigDrift)
 	handler.mux.HandleFunc("POST /api/v1/deployments/{id}/rollback-requests", handler.createDeploymentRollbackRequest)
+	// 步骤 18：告警、事故与 SLO 的可执行信息（路线图 5.3.5）。五个接口全部按需返回，
+	// 不进入 2 秒 SSE 快照；未知事故 404 + not-connected，非法 status / severity / limit
+	// 与非法 Ack 参数返回 400。Ack 是本步骤唯一允许的本地状态变更，响应头固定声明
+	// X-LakeView-Execution: local-registration，绝不执行修复、回滚或重放。
+	handler.mux.HandleFunc("GET /api/v1/slos", handler.slos)
+	handler.mux.HandleFunc("GET /api/v1/alerts", handler.alerts)
+	handler.mux.HandleFunc("GET /api/v1/incidents", handler.incidents)
+	handler.mux.HandleFunc("GET /api/v1/incidents/{id}", handler.incidentDetail)
+	handler.mux.HandleFunc("POST /api/v1/incidents/{id}/ack", handler.acknowledgeIncident)
 	handler.mux.Handle("GET /", spaHandler(uiDist))
 	return cors(handler.mux)
 }
@@ -1461,6 +1470,98 @@ func (h *Handler) createDeploymentRollbackRequest(writer http.ResponseWriter, re
 	record := NewRecord(&rollbackRequest, rollbackRequest.Evidence)
 	writer.Header().Set("X-LakeView-Execution", "not-executed")
 	writeJSON(writer, http.StatusCreated, record)
+}
+
+// slos 返回 SLI 集合 Collection[SLI]（含错误预算）。
+// SLI 的公式、数据来源、统计窗口与排除条件缺一不可：缺失的 SLI 自身状态是
+// not-collected，但集合仍是 collected（演示定义确实采集到了，缺的是 SLI 要素）。
+func (h *Handler) slos(writer http.ResponseWriter, request *http.Request) {
+	writeJSON(writer, http.StatusOK, h.state.SLIs())
+}
+
+// alerts 返回告警规则集合 Collection[AlertRule]（含通知送达与抑制状态）。
+// 未配置渠道固定展示为 not-configured，绝不显示成已送达。
+func (h *Handler) alerts(writer http.ResponseWriter, request *http.Request) {
+	writeJSON(writer, http.StatusOK, h.state.AlertRules())
+}
+
+// incidents 返回事故列表 Collection[IncidentSummary]。
+// status / severity / limit 非法返回 400；过滤后为空是 empty，不是 not-collected。
+func (h *Handler) incidents(writer http.ResponseWriter, request *http.Request) {
+	query := request.URL.Query()
+	parsed, err := ParseIncidentListQuery(query.Get("status"), query.Get("severity"), query.Get("limit"))
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, h.state.Incidents(parsed))
+}
+
+// incidentDetail 返回单起事故的完整明细 Record[IncidentDetail]：
+// 时间线、影响面、关联证据（区分已关联证据与仅同时段）、Runbook、根因、
+// 行动项、复发次数与 MTTR。未知事故 404 + not-connected。
+func (h *Handler) incidentDetail(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	record, err := h.state.IncidentDetailByID(id)
+	if err != nil {
+		if errors.Is(err, ErrIncidentUnknown) {
+			missing, missingErr := NewMissingRecord[IncidentDetail](
+				DataStateNotConnected,
+				fmt.Sprintf("当前事故演示数据中不存在 id 为 %q 的事故，无法提供时间线、影响面与关联证据", id),
+				demoIncidentEvidence("事故详情查找 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, record)
+}
+
+// acknowledgeIncident 在本地控制面登记一次 Ack。
+// 安全边界：这是本步骤唯一允许产生状态变化的事故操作。响应固定带 localOnly=true
+// 与「本地控制面登记，未同步到外部告警系统」，响应头固定 X-LakeView-Execution:
+// local-registration；不发送通知、不回写外部告警系统，也不实现修复 / 回滚 / 重放。
+func (h *Handler) acknowledgeIncident(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	var input IncidentAckInput
+	if err := decodeJSON(writer, request, &input); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	summary, err := h.state.AcknowledgeIncident(id, input)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrIncidentUnknown):
+			missing, missingErr := NewMissingRecord[IncidentSummary](
+				DataStateNotConnected,
+				fmt.Sprintf("当前事故演示数据中不存在 id 为 %q 的事故，无法登记 Ack", id),
+				demoIncidentEvidence("事故 Ack 登记 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		case errors.Is(err, ErrIncidentAckInvalid),
+			errors.Is(err, ErrIncidentAlreadyResolved),
+			errors.Is(err, ErrIncidentAlreadyAcknowledged):
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		default:
+			writeError(writer, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	record := NewRecord(&summary, summary.Evidence)
+	writer.Header().Set("X-LakeView-Execution", IncidentAckExecutionHeader)
+	writeJSON(writer, http.StatusOK, record)
 }
 
 func decodeJSON(writer http.ResponseWriter, request *http.Request, target any) error {

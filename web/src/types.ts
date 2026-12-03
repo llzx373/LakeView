@@ -4123,3 +4123,302 @@ export interface DeploymentRollbackRequest {
   note: string;
   evidence: EvidenceMeta;
 }
+
+// ---------------------------------------------------------------------------
+// 告警、事故与 SLO（步骤 18 / 路线图 5.3.5）
+// 与 internal/control/incidents.go 的 JSON 契约严格镜像。所有证据都是 demo：
+// origin=demo、source=内置事故演示数据、observedAt 为空、isEstimate=true。
+// ---------------------------------------------------------------------------
+
+export type SLIDirection = 'higher-is-better' | 'lower-is-better';
+/**
+ * SLI 达标状态。`not-collected` 表示公式 / 数据来源 / 统计窗口 / 排除条件缺项，
+ * 此时接口不会给出 currentValue，前端也不得自行补一个数值。
+ */
+export type SLIStatus = 'met' | 'at-risk' | 'breached' | 'not-collected';
+/** 错误预算状态：`insufficient-samples` 与 `exhausted` 都禁止外推耗尽时间。 */
+export type ErrorBudgetState = 'calculated' | 'insufficient-samples' | 'exhausted' | 'not-collected';
+export type AlertStatus = 'firing' | 'pending' | 'resolved' | 'silenced';
+export type AlertSeverity = 'critical' | 'warning' | 'info';
+export type AlertNotificationChannel = 'email' | 'im' | 'webhook';
+/** 通知状态：`not-configured` 表示渠道本身没有配置，绝不能被展示成 delivered。 */
+export type AlertNotificationState = 'delivered' | 'failed' | 'pending' | 'not-configured';
+export type IncidentSeverity = 'critical' | 'major' | 'minor' | 'warning';
+export type IncidentStatus = 'open' | 'acknowledged' | 'mitigating' | 'resolved';
+export type IncidentAckStatus = 'pending' | 'acknowledged';
+export type IncidentTimelineStage = 'detected' | 'notified' | 'acknowledged' | 'investigating' | 'mitigated' | 'recovered' | 'retrospective';
+export type IncidentEvidenceKind = 'deployment' | 'schema-change' | 'capacity-change' | 'slow-query' | 'failed-run' | 'quality-incident';
+/** 关联证据的因果置信度：confirmed=已关联证据，temporal=仅同时段、未证实因果。 */
+export type IncidentEvidenceConfidence = 'confirmed' | 'temporal';
+export type IncidentActionStatus = 'pending' | 'in-progress' | 'done';
+export type IncidentMTTRState = 'calculated' | 'not-resolved' | 'invalid';
+
+/** 错误预算：burnRate / exhaustionEta 为空时必须由 note 解释原因。 */
+export interface ErrorBudget {
+  state: ErrorBudgetState;
+  stateLabel: string;
+  total: number;
+  consumed: number;
+  remaining: number;
+  remainingPercent: number | null;
+  burnRate: number | null;
+  burnRateWindow: string;
+  burnRateFormula: string;
+  exhaustionEta: string | null;
+  exhaustionFormula: string;
+  exhaustionNote: string;
+  minSamples: number;
+  availableSamples: number;
+  windowUnits: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** 一条 SLI 及其错误预算；complete=false 时 status 必为 not-collected。 */
+export interface SLI {
+  id: string;
+  name: string;
+  formula: string;
+  source: string;
+  window: string;
+  exclusions: string;
+  unit: string;
+  direction: SLIDirection;
+  directionLabel: string;
+  currentValue: number | null;
+  target: number | null;
+  status: SLIStatus;
+  statusLabel: string;
+  complete: boolean;
+  missingElements: string[];
+  errorBudget: ErrorBudget;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface AlertSuppression {
+  ruleId: string;
+  ruleName: string;
+  reason: string;
+}
+
+export interface AlertNotification {
+  id: string;
+  channel: AlertNotificationChannel;
+  channelLabel: string;
+  channelConfigured: boolean;
+  target?: string;
+  state: AlertNotificationState;
+  stateLabel: string;
+  deliveredAt: string | null;
+  attempts: number;
+  failureReason?: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** 一条告警规则：条件、阈值、持续时间、分组、抑制关系与通知送达。 */
+export interface AlertRule {
+  id: string;
+  name: string;
+  condition: string;
+  threshold: string;
+  for: string;
+  forSeconds: number;
+  severity: AlertSeverity;
+  severityLabel: string;
+  status: AlertStatus;
+  statusLabel: string;
+  groupingKeys: string[];
+  silencedBy: AlertSuppression[];
+  suppresses: AlertSuppression[];
+  lastFiredAt: string | null;
+  pendingSince: string | null;
+  sliIds: string[];
+  notifications: AlertNotification[];
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface AlertNotificationSummary {
+  total: number;
+  delivered: number;
+  failed: number;
+  pending: number;
+  notConfigured: number;
+  hasFailure: boolean;
+}
+
+/** 事故 Ack 信息。localOnly=true 表示只在本地控制面登记，未同步外部告警系统。 */
+export interface IncidentAck {
+  status: IncidentAckStatus;
+  statusLabel: string;
+  acknowledged: boolean;
+  by: string;
+  at: string | null;
+  note?: string;
+  localOnly: boolean;
+  syncNote: string;
+}
+
+export interface IncidentTimelineEvent {
+  stage: IncidentTimelineStage;
+  label: string;
+  at: string | null;
+  actor: string;
+  detail: string;
+  completed: boolean;
+  evidence: EvidenceMeta;
+}
+
+export interface IncidentImpactedAsset {
+  id: string;
+  name: string;
+  namespace: string;
+  note: string;
+}
+
+export interface IncidentImpactedProduct {
+  id: string;
+  businessName: string;
+  owner: string;
+  reason: string;
+}
+
+export interface IncidentImpactedConsumer {
+  id: string;
+  name: string;
+  kind: string;
+  impact: string;
+}
+
+export interface IncidentImpact {
+  assets: IncidentImpactedAsset[];
+  dataProducts: IncidentImpactedProduct[];
+  consumers: IncidentImpactedConsumer[];
+  assetCount: number;
+  productCount: number;
+  consumerCount: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface IncidentEvidenceLink {
+  id: string;
+  kind: IncidentEvidenceKind;
+  kindLabel: string;
+  refId: string;
+  title: string;
+  detail: string;
+  at: string | null;
+  confidence: IncidentEvidenceConfidence;
+  confidenceLabel: string;
+  confidenceNote: string;
+  evidence: EvidenceMeta;
+}
+
+export interface IncidentEvidenceGroup {
+  confidence: IncidentEvidenceConfidence;
+  confidenceLabel: string;
+  confidenceNote: string;
+  count: number;
+  items: IncidentEvidenceLink[];
+}
+
+export interface IncidentRunbookStep {
+  order: number;
+  title: string;
+  detail: string;
+  executed: boolean;
+  note: string;
+}
+
+export interface IncidentRunbook {
+  id: string;
+  title: string;
+  url: string;
+  steps: IncidentRunbookStep[];
+  executed: boolean;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface IncidentActionItem {
+  id: string;
+  description: string;
+  owner: string;
+  dueAt: string | null;
+  status: IncidentActionStatus;
+  statusLabel: string;
+  executed: boolean;
+  note: string;
+}
+
+export interface IncidentRecurrence {
+  count: number;
+  lastOccurredAt: string | null;
+  window: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface IncidentMTTR {
+  state: IncidentMTTRState;
+  stateLabel: string;
+  seconds: number | null;
+  display: string;
+  formula: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** 事故列表行；也是 POST /api/v1/incidents/{id}/ack 的返回载荷。 */
+export interface IncidentSummary {
+  id: string;
+  title: string;
+  severity: IncidentSeverity;
+  severityLabel: string;
+  owner: string;
+  status: IncidentStatus;
+  statusLabel: string;
+  ack: IncidentAck;
+  detectedAt: string | null;
+  resolvedAt: string | null;
+  mttrSeconds: number | null;
+  mttrDisplay: string;
+  affectedAssetCount: number;
+  affectedProductCount: number;
+  affectedConsumerCount: number;
+  confirmedEvidenceCount: number;
+  temporalEvidenceCount: number;
+  recurrenceCount: number;
+  lastOccurredAt: string | null;
+  localOnly: boolean;
+  executionNote?: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface IncidentDetail {
+  incident: IncidentSummary;
+  timeline: IncidentTimelineEvent[];
+  impact: IncidentImpact;
+  evidenceLinks: IncidentEvidenceLink[];
+  evidenceGroups: IncidentEvidenceGroup[];
+  runbook: IncidentRunbook;
+  rootCause: string;
+  actionItems: IncidentActionItem[];
+  recurrence: IncidentRecurrence;
+  mttr: IncidentMTTR;
+  ackBoundary: string;
+  actionBoundary: string;
+  evidenceBoundary: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+/** Ack 请求体：只有 by 与 note，状态与同步标记由服务端固定。 */
+export interface IncidentAckInput {
+  by: string;
+  note?: string;
+}
