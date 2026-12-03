@@ -7,6 +7,7 @@ import RuntimeInventory from './RuntimeInventory';
 import PipelineExplorer from './PipelineExplorer';
 import PipelineRuns from './runs/PipelineRuns';
 import StreamingCorrectness from './streaming/StreamingCorrectness';
+import DeclarativeObjects from './declarative/DeclarativeObjects';
 import QueryWorkload from './queries/QueryWorkload';
 import HistoryExplorer from './history/HistoryExplorer';
 import CostExplorer from './costs/CostExplorer';
@@ -75,6 +76,9 @@ export function PipelinesPage({ snapshot, selectedPipelineId, onSelectPipeline, 
       {selectedPipeline
         ? <StreamingCorrectness pipeline={selectedPipeline} />
         : <div className="panel pipeline-runs-empty"><DataStatePanel state="empty" title="流处理正确性" reason="尚未选择数据链路：请先在拓扑视图或链路清单中选择一条链路" /></div>}
+    </TabPanel>
+    <TabPanel idBase="pipelines" id="declarative" active={resolvedTab === 'declarative'} className="pipeline-tab-panel">
+      <DeclarativeObjects />
     </TabPanel>
   </div>;
 }

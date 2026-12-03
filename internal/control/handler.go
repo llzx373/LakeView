@@ -88,6 +88,13 @@ func NewHandler(state *State, uiDist string, hubs ...*TelemetryHub) http.Handler
 	handler.mux.HandleFunc("GET /api/v1/warehouses", handler.warehouses)
 	handler.mux.HandleFunc("GET /api/v1/warehouses/{id}", handler.warehouseDetail)
 	handler.mux.HandleFunc("GET /api/v1/warehouses/{id}/timeline", handler.warehouseTimeline)
+	// 步骤 16：动态表、物化视图与声明式刷新。三个按需 GET 不进入 2 秒 SSE 快照；
+	// 未知对象 404 + not-connected，非法 limit 返回 400，暂停对象返回 200 + not-collected。
+	// 刷新 / 暂停 / 恢复只登记待审批申请，绝不执行（路线图 12.3）。
+	handler.mux.HandleFunc("GET /api/v1/declarative", handler.declarativeObjects)
+	handler.mux.HandleFunc("GET /api/v1/declarative/{id}", handler.declarativeDetail)
+	handler.mux.HandleFunc("GET /api/v1/declarative/{id}/refreshes", handler.declarativeRefreshes)
+	handler.mux.HandleFunc("POST /api/v1/declarative/{id}/requests", handler.createDeclarativeRequest)
 	handler.mux.Handle("GET /", spaHandler(uiDist))
 	return cors(handler.mux)
 }
@@ -1217,6 +1224,112 @@ func (h *Handler) warehouseTimeline(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	writeJSON(writer, http.StatusOK, record)
+}
+
+// declarativeObjects 返回声明式对象清单 Collection[DeclarativeObjectSummary]。
+// 列表只给类型、命名空间、Owner、状态、目标 / 实际新鲜度、违约标记与刷新模式；
+// 定义、依赖、刷新历史与一致性等明细走独立 GET，不塞进列表载荷，也不进入 SSE 快照。
+func (h *Handler) declarativeObjects(writer http.ResponseWriter, request *http.Request) {
+	writeJSON(writer, http.StatusOK, h.state.DeclarativeObjects())
+}
+
+// declarativeDetail 返回单个声明式对象详情 Record[DeclarativeDetail]。
+// 未知对象返回 404 且 state=not-connected，不能把「没有该对象」显示成「没有刷新数据」。
+func (h *Handler) declarativeDetail(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	record, err := h.state.DeclarativeObjectDetail(id)
+	if err != nil {
+		if errors.Is(err, ErrDeclarativeObjectUnknown) {
+			missing, missingErr := NewMissingRecord[DeclarativeDetail](
+				DataStateNotConnected,
+				fmt.Sprintf("当前声明式刷新演示数据中不存在 id 为 %q 的对象，无法提供定义与刷新明细", id),
+				demoDeclarativeEvidence("声明式对象详情查找 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, record)
+}
+
+// declarativeRefreshes 返回声明式对象的刷新历史 Collection[RefreshRun]。
+// limit 必须是 1..50（默认 10）；非法 limit 返回 400；未知对象 404 + not-connected；
+// 暂停对象返回 200 + not-collected 并说明原因，而不是空集合。
+func (h *Handler) declarativeRefreshes(writer http.ResponseWriter, request *http.Request) {
+	limit, err := ParseDeclarativeRefreshLimit(request.URL.Query().Get("limit"))
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	id := strings.TrimSpace(request.PathValue("id"))
+	collection, err := h.state.DeclarativeRefreshes(id, limit)
+	if err != nil {
+		if errors.Is(err, ErrDeclarativeObjectUnknown) {
+			missing, missingErr := NewMissingCollection[RefreshRun](
+				DataStateNotConnected,
+				fmt.Sprintf("当前声明式刷新演示数据中不存在 id 为 %q 的对象，无法提供刷新历史", id),
+				demoDeclarativeEvidence("刷新历史查找 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		}
+		if errors.Is(err, ErrDeclarativeQueryInvalid) {
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(writer, http.StatusOK, collection)
+}
+
+// createDeclarativeRequest 登记一条待审批的刷新 / 暂停 / 恢复申请。
+// 安全边界：本接口只会返回 requiresApproval=true、executed=false、state=pending 的记录，
+// 不会调用刷新执行器、不会改变对象状态、不会触发全量刷新或重新初始化，
+// 也不会把申请标记为已执行（路线图 12.3）。响应头固定声明 X-LakeView-Execution: not-executed。
+func (h *Handler) createDeclarativeRequest(writer http.ResponseWriter, request *http.Request) {
+	id := strings.TrimSpace(request.PathValue("id"))
+	var input DeclarativeRequestInput
+	if err := decodeJSON(writer, request, &input); err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	declarativeRequest, err := h.state.CreateDeclarativeRequest(id, input)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrDeclarativeObjectUnknown):
+			missing, missingErr := NewMissingRecord[DeclarativeRequest](
+				DataStateNotConnected,
+				fmt.Sprintf("当前声明式刷新演示数据中不存在 id 为 %q 的对象，无法登记操作申请", id),
+				demoDeclarativeEvidence("声明式刷新申请登记 · 未命中当前演示数据"),
+			)
+			if missingErr != nil {
+				writeError(writer, http.StatusInternalServerError, missingErr.Error())
+				return
+			}
+			writeJSON(writer, http.StatusNotFound, missing)
+			return
+		case errors.Is(err, ErrDeclarativeRequestInvalid):
+			writeError(writer, http.StatusBadRequest, err.Error())
+			return
+		default:
+			writeError(writer, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	record := NewRecord(&declarativeRequest, declarativeRequest.Evidence)
+	writer.Header().Set("X-LakeView-Execution", "not-executed")
+	writeJSON(writer, http.StatusCreated, record)
 }
 
 func decodeJSON(writer http.ResponseWriter, request *http.Request, target any) error {

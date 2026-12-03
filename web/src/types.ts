@@ -3479,3 +3479,326 @@ export interface ResourceTimeline {
   note: string;
   evidence: EvidenceMeta;
 }
+
+// ---------------------------------------------------------------------------
+// 步骤 16：动态表、物化视图与声明式刷新（路线图 5.2.5）
+// 与 internal/control/declarative.go 的 JSON 契约严格镜像；演示数据来源为 demo。
+// ---------------------------------------------------------------------------
+
+export type DeclarativeObjectType = 'dynamic-table' | 'materialized-view' | 'streaming-table';
+export type DeclarativeStatus = 'active' | 'paused' | 'failed' | 'initializing';
+export type DeclarativeRefreshMode = 'incremental' | 'full' | 'auto' | 'adaptive';
+export type DeclarativeRefreshTrigger = 'automatic' | 'manual' | 'backfill';
+export type DeclarativeRefreshResult = 'succeeded' | 'failed' | 'skipped';
+export type DeclarativeConsistencyStatus = 'consistent' | 'partial' | 'not-collected';
+export type DeclarativeConsistencyMemberState = 'consistent' | 'lagging' | 'not-collected';
+export type DeclarativeBackfillStatus = 'none' | 'pending-approval' | 'running' | 'completed' | 'rejected';
+export type DeclarativeRequestAction = 'refresh' | 'pause' | 'resume';
+export type DeclarativeRequestState = 'pending';
+
+export interface DeclarativeBlockState {
+  state: DataState;
+  reason?: string;
+}
+
+export interface DeclarativeDefinition {
+  sql: string;
+  version: string;
+  definedAt?: string | null;
+  targetLagSeconds: number;
+  targetLagText: string;
+  /** 与 targetLagText 等值的契约别名，对应路线图中的 targetLag。 */
+  targetLag?: string;
+  targetLagSource: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeclarativeDependency {
+  id: string;
+  name: string;
+  kind: string;
+  kindLabel: string;
+  lineageNodeKind?: LineageNodeKind;
+  role: 'base' | 'downstream' | string;
+  assetId?: string;
+  externalTable?: string;
+  namespace: string;
+  owner: string;
+  distance: number;
+  masked: boolean;
+  maskReason?: string;
+  hiddenChildren: number;
+  external: boolean;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeclarativeDependencySet extends DeclarativeBlockState {
+  baseTables: DeclarativeDependency[];
+  downstream: DeclarativeDependency[];
+  baseTableCount: number;
+  downstreamCount: number;
+  maskedDownstreamCount: number;
+  lineageNodeId: string;
+  lineageNodeKind: LineageNodeKind;
+  lineageNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeclarativeRefreshModeInfo {
+  mode: DeclarativeRefreshMode;
+  modeLabel: string;
+  reason: string;
+  fullRefreshReason?: string;
+  reinitializeReason?: string;
+  reinitialized: boolean;
+  lastReinitializedAt?: string | null;
+  lastFullRefreshAt?: string | null;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeclarativeSchedule extends DeclarativeBlockState {
+  lastRefreshAt?: string | null;
+  lastRefreshResult?: DeclarativeRefreshResult;
+  lastRefreshResultLabel?: string;
+  lastDurationMs?: number | null;
+  nextRefreshAt?: string | null;
+  nextRefreshSource: string;
+  refreshInProgress: boolean;
+  currentRefreshStartedAt?: string | null;
+  currentRefreshMode?: DeclarativeRefreshMode;
+  currentRefreshModeLabel?: string;
+  currentRefreshNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeclarativeFailure extends DeclarativeBlockState {
+  hasFailure: boolean;
+  lastFailedAt?: string | null;
+  reason?: string;
+  errorExcerpt?: string;
+  consecutiveFailures: number;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeclarativeFreshness extends DeclarativeBlockState {
+  targetLagSeconds: number;
+  targetLagText: string;
+  targetLagSource: string;
+  actualLagSeconds: number | null;
+  actualLagSource: string;
+  violated: boolean;
+  thresholdText: string;
+  lastSuccessfulRefreshAt?: string | null;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeclarativeConsistencyMember {
+  objectId: string;
+  name: string;
+  type: DeclarativeObjectType;
+  typeLabel: string;
+  lastRefreshAt?: string | null;
+  actualLagSeconds: number | null;
+  state: DeclarativeConsistencyMemberState;
+  stateLabel: string;
+  note: string;
+}
+
+export interface DeclarativeConsistency extends DeclarativeBlockState {
+  groupId: string;
+  groupName: string;
+  status: DeclarativeConsistencyStatus;
+  statusLabel: string;
+  consistentSnapshotAt: string | null;
+  targetSnapshotAt: string | null;
+  members: DeclarativeConsistencyMember[];
+  memberCount: number;
+  consistentCount: number;
+  laggingCount: number;
+  missingCount: number;
+  snapshotSource: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeclarativeFreezeRange {
+  kind: string;
+  from?: string | null;
+  to?: string | null;
+  partitions: string[];
+  text: string;
+}
+
+export interface DeclarativeBackfill extends DeclarativeBlockState {
+  status: DeclarativeBackfillStatus;
+  statusLabel: string;
+  range: DeclarativeFreezeRange;
+  progressPercent: number | null;
+  processedPartitions: number;
+  totalPartitions: number;
+  idempotencyNote: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface RefreshRun {
+  refreshId: string;
+  objectId: string;
+  mode: DeclarativeRefreshMode;
+  modeLabel: string;
+  modeReason: string;
+  trigger: DeclarativeRefreshTrigger;
+  triggerLabel: string;
+  triggerReason: string;
+  startedAt: string;
+  endedAt: string;
+  durationMs: number;
+  rowsProcessed: number;
+  bytesProcessed: number;
+  warehouseId: string;
+  warehouseName: string;
+  estimatedCost: number;
+  currency: string;
+  costBasis: CostBasisKind;
+  costBasisLabel: string;
+  billingStatus: string;
+  isEstimate: boolean;
+  costEstimateNote: string;
+  result: DeclarativeRefreshResult;
+  resultLabel: string;
+  skipReason?: string;
+  failureReason?: string;
+  errorExcerpt?: string;
+  inputSnapshot: string;
+  outputSnapshot: string;
+  reinitialized: boolean;
+  evidence: EvidenceMeta;
+}
+
+export interface DeclarativeRefreshSummary extends DeclarativeBlockState {
+  runCount: number;
+  succeededRuns: number;
+  failedRuns: number;
+  skippedRuns: number;
+  totalRowsProcessed: number;
+  totalBytesProcessed: number;
+  lastRefreshAt?: string | null;
+  lastSuccessAt?: string | null;
+  lastFailureAt?: string | null;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeclarativeCostAggregate extends DeclarativeBlockState {
+  currency: string;
+  totalEstimatedCost: number;
+  averageEstimatedCost: number;
+  lastRefreshCost: number;
+  runCount: number;
+  rowsProcessed: number;
+  bytesProcessed: number;
+  costBasis: CostBasisKind;
+  costBasisLabel: string;
+  billingStatus: string;
+  isEstimate: boolean;
+  attribution: CostAttribution;
+  window: string;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeclarativeObjectSummary {
+  id: string;
+  name: string;
+  type: DeclarativeObjectType;
+  typeLabel: string;
+  namespace: string;
+  owner: string;
+  environment: string;
+  status: DeclarativeStatus;
+  statusLabel: string;
+  targetLagSeconds: number;
+  targetLagText: string;
+  /** 与 targetLagText 等值的契约别名，对应路线图中的 targetLag。 */
+  targetLag?: string;
+  targetLagSource: string;
+  actualLagSeconds: number | null;
+  actualLagSource: string;
+  freshnessState: DataState;
+  freshnessViolated: boolean;
+  freshnessThresholdText: string;
+  refreshMode: DeclarativeRefreshMode;
+  refreshModeLabel: string;
+  consistencyGroupId: string;
+  consistencyGroupName: string;
+  consistencyStatus: DeclarativeConsistencyStatus;
+  lastRefreshAt?: string | null;
+  nextRefreshAt?: string | null;
+  refreshInProgress: boolean;
+  lineageNodeId: string;
+  lineageNodeKind: LineageNodeKind;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeclarativeDetail {
+  object: DeclarativeObjectSummary;
+  freshness: DeclarativeFreshness;
+  definition: DeclarativeDefinition;
+  dependencies: DeclarativeDependencySet;
+  refreshMode: DeclarativeRefreshModeInfo;
+  schedule: DeclarativeSchedule;
+  failure: DeclarativeFailure;
+  consistency: DeclarativeConsistency;
+  freezeBackfill: DeclarativeBackfill;
+  costs: DeclarativeCostAggregate;
+  refreshSummary: DeclarativeRefreshSummary;
+  note: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeclarativeRequestInput {
+  action: DeclarativeRequestAction;
+  reason?: string;
+}
+
+export interface DeclarativeRequestImpact {
+  action: DeclarativeRequestAction;
+  actionLabel: string;
+  downstreamCount: number;
+  downstreamNames: string[];
+  maskedDownstreamCount: number;
+  nextRefreshAt?: string | null;
+  nextRefreshNote: string;
+  estimatedCost: number | null;
+  estimatedRows: number | null;
+  estimatedDurationMs: number | null;
+  costNote: string;
+  impactEvaluated: boolean;
+  impactNote: string;
+  evidence: EvidenceMeta;
+}
+
+export interface DeclarativeRequest {
+  requestId: string;
+  objectId: string;
+  objectName: string;
+  action: DeclarativeRequestAction;
+  actionLabel: string;
+  reason?: string;
+  requestedAt: string;
+  requiresApproval: boolean;
+  executed: boolean;
+  state: DeclarativeRequestState;
+  impact: DeclarativeRequestImpact;
+  riskNotes: string[];
+  note: string;
+  evidence: EvidenceMeta;
+}

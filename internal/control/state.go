@@ -76,6 +76,11 @@ type State struct {
 	// 与「资源变更 × 查询性能」叠加时间线。三个 GET 都按需读取，不进入 2 秒 SSE 快照；
 	// 容量建议只登记不执行，时间线两侧数据都是演示构造。
 	warehouses *warehouseDomain
+	// declaratives 是步骤 16 的声明式刷新演示域：动态表、物化视图与 Streaming Table 的
+	// 定义、依赖、刷新模式与原因、Target Lag / 实际新鲜度、调度与失败、刷新历史、
+	// 一致性快照组、冻结与回填、按对象归集的估算成本，以及只登记不执行的手动刷新 /
+	// 暂停 / 恢复申请。四个接口都按需读取，不进入 2 秒 SSE 快照。
+	declaratives *declarativeDomain
 }
 
 func NewState() *State {
@@ -163,6 +168,9 @@ func NewState() *State {
 	// 持续饱和、Spill 压力、长期低利用、已挂起），每个都带容量三分口径与叠加时间线。
 	// 时间线的性能侧是演示构造采样，绝不标成 runtime；它也不进入 SSE 快照。
 	state.warehouses = demoWarehouses(now)
+	// 声明式刷新演示域依赖步骤 05 血缘图（基表 / 下游依赖直接取自既有节点，避免两处漂移）
+	// 与 Warehouse 演示域（刷新历史引用 Warehouse ID）。它同样不进入 SSE 快照。
+	state.declaratives = demoDeclaratives(state.lineage, now)
 	state.generator.Generate(&state.snapshot, now, state.manualStatuses)
 	return state
 }
