@@ -37,12 +37,21 @@ LISTEN_ADDR=127.0.0.1:18080 UI_DIST="$APP/Contents/Resources/web/dist" \
 SMOKE_PID=$!
 trap 'kill "$SMOKE_PID" 2>/dev/null || true' EXIT
 for _ in $(seq 1 30); do
-	if curl -fsS http://127.0.0.1:18080/ | grep -qi "<html"; then
+	if ! kill -0 "$SMOKE_PID" 2>/dev/null; then
+		echo "服务进程已退出，smoke.log 如下："
+		cat "$BUILD/smoke.log"
+		exit 1
+	fi
+	if curl -fsS http://127.0.0.1:18080/ 2>/dev/null | grep -qi "<html"; then
 		break
 	fi
 	sleep 1
 done
-curl -fsS http://127.0.0.1:18080/ | grep -qi "<html"
+if ! curl -fsS http://127.0.0.1:18080/ 2>/dev/null | grep -qi "<html"; then
+	echo "冒烟测试失败，smoke.log 如下："
+	cat "$BUILD/smoke.log"
+	exit 1
+fi
 kill "$SMOKE_PID" 2>/dev/null || true
 trap - EXIT
 
