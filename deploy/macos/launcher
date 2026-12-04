@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+RESOURCES="$HERE/../Resources"
+
+export UI_DIST="${UI_DIST:-$RESOURCES/web/dist}"
+export LAKEVIEW_DATA_DIR="${LAKEVIEW_DATA_DIR:-$HOME/Library/Application Support/LakeView/data}"
+export LISTEN_ADDR="${LISTEN_ADDR:-127.0.0.1:8080}"
+mkdir -p "$LAKEVIEW_DATA_DIR"
+
+PORT="${LISTEN_ADDR##*:}"
+( sleep 2; open "http://127.0.0.1:${PORT}" ) &
+
+exec "$HERE/lakeview"

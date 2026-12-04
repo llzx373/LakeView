@@ -3,6 +3,9 @@ web/dist/
 # 只忽略仓库根目录的编译产物，避免误伤 cmd/lakeview 源码目录
 /lakeview
 /lakeview.exe
+# macOS 打包脚本的本地产物（deploy/macos/package.sh）
+/build/
+/dist/
 *.log
 *.tsbuildinfo
 .env
