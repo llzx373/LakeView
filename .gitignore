@@ -9,3 +9,9 @@ web/dist/
 .DS_Store
 # 步骤 10：长期历史默认落盘目录（LAKEVIEW_DATA_DIR 默认 data）
 data/
+
+# 本地诊断与视频制作的生成物：浏览器 profile、录屏与渲染中间产物，
+# 体积大且不可复现，不纳入版本库（artifacts/ 下的截图仍按需提交）。
+artifacts/edge-cdp-profile/
+video-build/
+*.zip
