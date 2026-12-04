@@ -24,16 +24,16 @@ lipo -create "$BUILD/lakeview-arm64" "$BUILD/lakeview-amd64" -output "$BUILD/lak
 
 echo "==> 组装 LakeView.app ($VERSION)"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/web"
-cp "$BUILD/lakeview-universal" "$APP/Contents/MacOS/lakeview"
+cp "$BUILD/lakeview-universal" "$APP/Contents/MacOS/lakeview-server"
 cp deploy/macos/launcher "$APP/Contents/MacOS/LakeView"
-chmod +x "$APP/Contents/MacOS/LakeView" "$APP/Contents/MacOS/lakeview"
+chmod +x "$APP/Contents/MacOS/LakeView" "$APP/Contents/MacOS/lakeview-server"
 sed "s/__VERSION__/$VERSION/g" deploy/macos/Info.plist > "$APP/Contents/Info.plist"
 cp -R web/dist "$APP/Contents/Resources/web/dist"
 ln -sf /Applications "$BUILD/staging/Applications"
 
 echo "==> 冒烟测试"
 LISTEN_ADDR=127.0.0.1:18080 UI_DIST="$APP/Contents/Resources/web/dist" \
-	"$APP/Contents/MacOS/lakeview" > "$BUILD/smoke.log" 2>&1 &
+	"$APP/Contents/MacOS/lakeview-server" > "$BUILD/smoke.log" 2>&1 &
 SMOKE_PID=$!
 trap 'kill "$SMOKE_PID" 2>/dev/null || true' EXIT
 for _ in $(seq 1 30); do

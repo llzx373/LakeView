@@ -12,4 +12,4 @@ mkdir -p "$LAKEVIEW_DATA_DIR"
 PORT="${LISTEN_ADDR##*:}"
 ( sleep 2; open "http://127.0.0.1:${PORT}" ) &
 
-exec "$HERE/lakeview"
+exec "$HERE/lakeview-server"
