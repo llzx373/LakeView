@@ -519,7 +519,7 @@ func (s *State) governanceCostData() ([]CostRecord, []Budget, bool) {
 	if s.costs == nil {
 		return nil, nil, false
 	}
-	return append([]CostRecord(nil), s.costs.records...), cloneBudgets(s.costs.budgets), true
+	return cloneSlice(s.costs.records), cloneBudgets(s.costs.budgets), true
 }
 
 // GovernanceFilterOptions 返回由各域真实聚合出的筛选选项。

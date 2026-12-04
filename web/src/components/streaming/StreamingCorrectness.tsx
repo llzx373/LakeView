@@ -333,7 +333,7 @@ function ConsumerLagContent({ lag }: { lag: ConsumerLag }) {
             </tr>
           </thead>
           <tbody>
-            {lag.partitions.map((partition) => (
+            {(lag.partitions ?? []).map((partition) => (
               <tr key={partition.partitionId} className={cx(partition.isMaxLag && 'is-max-lag')}>
                 <th scope="row">{lag.topic}-{partition.partitionId}</th>
                 <td>{formatLagCount(partition.offset)}</td>

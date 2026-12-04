@@ -925,7 +925,7 @@ func evaluateResourceCombinations(metrics []ResourceMetric) []ResourceCombinatio
 			Label:    rule.Label,
 			Active:   active,
 			Severity: rule.Severity,
-			Metrics:  append([]ResourceKind(nil), rule.Metrics...),
+			Metrics:  cloneSlice(rule.Metrics),
 			Detail:   rule.Detail,
 		})
 	}
@@ -1642,7 +1642,7 @@ func buildDemoWarehouse(seed warehouseSeed, now time.Time) (WarehouseDetail, war
 	detail := WarehouseDetail{
 		Warehouse: summary,
 		CostLink: WarehouseCostLink{
-			AttributionKeys: append([]string(nil), seed.costKeys...),
+			AttributionKeys: cloneSlice(seed.costKeys),
 			CostEndpoint:    "/api/v1/costs?groupBy=project&basis=estimate",
 			CostGroupBy:     "project",
 			Note:            "成本域按 CostAttribution.warehouse 携带该归集键；Warehouse 页面只给关联口径，不重建仓库级金额。",
@@ -2241,20 +2241,20 @@ func cloneWarehouseTimelinePoint(in ResourceTimelinePoint) ResourceTimelinePoint
 func cloneWarehouseDetail(in WarehouseDetail) WarehouseDetail {
 	out := in
 	out.Warehouse.LastActivityAt = cloneWarehouseTime(in.Warehouse.LastActivityAt)
-	out.AutoScale.Events = append([]AutoScaleEvent(nil), in.AutoScale.Events...)
-	out.Resources.Metrics = append([]ResourceMetric(nil), in.Resources.Metrics...)
-	out.Resources.Combinations = append([]ResourceCombination(nil), in.Resources.Combinations...)
+	out.AutoScale.Events = cloneSlice(in.AutoScale.Events)
+	out.Resources.Metrics = cloneSlice(in.Resources.Metrics)
+	out.Resources.Combinations = cloneSlice(in.Resources.Combinations)
 	for index := range out.Resources.Combinations {
-		out.Resources.Combinations[index].Metrics = append([]ResourceKind(nil), in.Resources.Combinations[index].Metrics...)
+		out.Resources.Combinations[index].Metrics = cloneSlice(in.Resources.Combinations[index].Metrics)
 	}
-	out.Resources.Flags = append([]string(nil), in.Resources.Flags...)
+	out.Resources.Flags = cloneSlice(in.Resources.Flags)
 	out.Capacity.Available = cloneCapacityFigureLocal(in.Capacity.Available)
 	out.Capacity.Used = cloneCapacityFigureLocal(in.Capacity.Used)
-	out.WorkloadGroups.Groups = append([]WorkloadGroup(nil), in.WorkloadGroups.Groups...)
-	out.Recommendations.Items = append([]CapacityRecommendation(nil), in.Recommendations.Items...)
+	out.WorkloadGroups.Groups = cloneSlice(in.WorkloadGroups.Groups)
+	out.Recommendations.Items = cloneSlice(in.Recommendations.Items)
 	for index := range out.Recommendations.Items {
-		out.Recommendations.Items[index].DataBasis = append([]string(nil), in.Recommendations.Items[index].DataBasis...)
+		out.Recommendations.Items[index].DataBasis = cloneSlice(in.Recommendations.Items[index].DataBasis)
 	}
-	out.CostLink.AttributionKeys = append([]string(nil), in.CostLink.AttributionKeys...)
+	out.CostLink.AttributionKeys = cloneSlice(in.CostLink.AttributionKeys)
 	return out
 }

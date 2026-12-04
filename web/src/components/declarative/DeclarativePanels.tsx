@@ -421,7 +421,7 @@ export function DeclarativeConsistencyPanel({ detail }: { detail: DeclarativeDet
                 <tr><th scope="col">成员</th><th scope="col">类型</th><th scope="col">最近刷新</th><th scope="col">实际新鲜度</th><th scope="col">状态</th></tr>
               </thead>
               <tbody>
-                {consistency.members.map((member) => (
+                {(consistency.members ?? []).map((member) => (
                   <tr key={member.objectId}>
                     <th scope="row">{member.name}<small>{member.objectId}</small></th>
                     <td>{member.typeLabel || declarativeTypeLabel(member.type)}</td>
@@ -444,6 +444,9 @@ export function DeclarativeConsistencyPanel({ detail }: { detail: DeclarativeDet
 export function DeclarativeBackfillPanel({ detail }: { detail: DeclarativeDetail }) {
   const backfill = detail.freezeBackfill;
   const described = describeBackfill(backfill);
+  // 后端可能把「已采集但为空」的集合序列化为 null（历史版本会这样），
+  // 这里统一收敛为数组，避免对 null 取 length 导致整页渲染失败。
+  const partitions = backfill.range?.partitions ?? [];
   return (
     <section className="panel declarative-block" aria-label="冻结与回填">
       <header className="declarative-block-head">
@@ -472,10 +475,10 @@ export function DeclarativeBackfillPanel({ detail }: { detail: DeclarativeDetail
             <i style={{ width: `${Math.max(0, Math.min(100, backfill.progressPercent ?? 0))}%` }} />
             <span>{backfill.progressPercent === null ? '进度未采集' : `${Math.round(backfill.progressPercent)}%`}</span>
           </div>
-          {backfill.range.partitions.length > 0 && (
+          {partitions.length > 0 && (
             <details className="declarative-partitions">
-              <summary>查看冻结分区清单（{backfill.range.partitions.length} 个）</summary>
-              <p>{backfill.range.partitions.join('、')}</p>
+              <summary>查看冻结分区清单（{partitions.length} 个）</summary>
+              <p>{partitions.join('、')}</p>
             </details>
           )}
         </>

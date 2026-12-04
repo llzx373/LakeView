@@ -176,7 +176,7 @@ const partitions: TablePartitionStats = {
   skew: {
     hottestShare: 0.51,
     p95P50Ratio: 1.05,
-    threshold: { hottestShareMax: 0.35, p95p50RatioMax: 2.5, source: '演示阈值' },
+    threshold: { hottestShareMax: 0.35, p95P50RatioMax: 2.5, source: '演示阈值' },
     exceeded: true,
     measure: '最热分区文件占比 51.1%（阈值 35.0%）；分区文件数 P95/P50 = 1.05（阈值 2.50）',
   },

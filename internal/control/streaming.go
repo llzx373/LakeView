@@ -1038,7 +1038,7 @@ func lagPartition(partitionID int, committedOffset, lag int64) ConsumerLagPartit
 // buildConsumerLag 聚合分区 lag：总 lag、最大 lag 分区与高亮标记都在这里计算，
 // 演示数据只提供原始 offset，不手写聚合结果，避免出现前后矛盾的汇总。
 func buildConsumerLag(topic, group string, partitions []ConsumerLagPartition, peakLagAt *time.Time, trend string, trendSamples []int64, sourceLabel, note string) ConsumerLag {
-	ordered := append([]ConsumerLagPartition(nil), partitions...)
+	ordered := cloneSlice(partitions)
 	sort.Slice(ordered, func(i, j int) bool { return ordered[i].PartitionID < ordered[j].PartitionID })
 	var total int64
 	maxIndex := -1
@@ -1060,7 +1060,7 @@ func buildConsumerLag(topic, group string, partitions []ConsumerLagPartition, pe
 		Partitions:    ordered,
 		TotalLag:      total,
 		LagTrend:      trend,
-		TrendSamples:  append([]int64(nil), trendSamples...),
+		TrendSamples:  cloneSlice(trendSamples),
 		PeakLagAt:     peakLagAt,
 		SourceLabel:   sourceLabel,
 		Note:          note,
@@ -1077,7 +1077,7 @@ func buildConsumerLag(topic, group string, partitions []ConsumerLagPartition, pe
 
 // buildCheckpointHistory 由新→旧的 checkpoint 列表计算连续失败、超时与放弃计数。
 func buildCheckpointHistory(stateBackend string, checkpoints []CheckpointEntry, trend StateSizeTrend, note string) CheckpointHistory {
-	ordered := append([]CheckpointEntry(nil), checkpoints...)
+	ordered := cloneSlice(checkpoints)
 	sort.SliceStable(ordered, func(i, j int) bool {
 		return checkpointSortKey(ordered[i]) > checkpointSortKey(ordered[j])
 	})
@@ -1202,7 +1202,7 @@ func resolveExactlyOnceVerdict(segments []ExactlyOnceSegment) ExactlyOnceVerdict
 // buildBackpressure 由 subtask busy 率计算整体 busy/idle 占比、最忙/最闲 subtask 与倾斜比。
 // 倾斜比 = 最忙 busy 率 / 最闲 busy 率；存在 0 负载 subtask 时返回 0（不可计算）。
 func buildBackpressure(level BackpressureLevel, subtasks []SubtaskLoad, window, note string) BackpressureState {
-	ordered := append([]SubtaskLoad(nil), subtasks...)
+	ordered := cloneSlice(subtasks)
 	sort.Slice(ordered, func(i, j int) bool { return ordered[i].SubtaskIndex < ordered[j].SubtaskIndex })
 	state := BackpressureState{
 		Level:    level,
@@ -1251,7 +1251,7 @@ func roundTwoDecimals(value float64) float64 {
 }
 
 func buildSavepointState(points []RestorePoint, drill *RestoreDrill, estimate RecoveryEstimate, note string) SavepointState {
-	ordered := append([]RestorePoint(nil), points...)
+	ordered := cloneSlice(points)
 	sort.SliceStable(ordered, func(i, j int) bool {
 		left, right := ordered[i].CreatedAt, ordered[j].CreatedAt
 		if left == nil || right == nil {

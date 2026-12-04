@@ -537,7 +537,7 @@ func cloneAssetProfile(in AssetProfile) AssetProfile {
 	out.Sample.Columns = append([]string{}, in.Sample.Columns...)
 	out.Sample.Rows = make([][]string, len(in.Sample.Rows))
 	for index, row := range in.Sample.Rows {
-		out.Sample.Rows[index] = append([]string(nil), row...)
+		out.Sample.Rows[index] = cloneSlice(row)
 	}
 	out.DataProduct = cloneDataProduct(in.DataProduct)
 	return out

@@ -141,7 +141,7 @@ function makeSkew(overrides: Partial<PartitionSkew> = {}): PartitionSkew {
   return {
     hottestShare: 0.25,
     p95P50Ratio: 1.1,
-    threshold: { hottestShareMax: 0.35, p95p50RatioMax: 2.5, source: '演示阈值' },
+    threshold: { hottestShareMax: 0.35, p95P50RatioMax: 2.5, source: '演示阈值' },
     exceeded: false,
     measure: '最热分区文件占比 25.0%（阈值 35.0%）；分区文件数 P95/P50 = 1.10（阈值 2.50）',
     ...overrides,

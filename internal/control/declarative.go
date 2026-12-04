@@ -1328,7 +1328,7 @@ func cloneRefreshRuns(in []RefreshRun) []RefreshRun {
 
 func cloneDeclarativeConsistency(in DeclarativeConsistency) DeclarativeConsistency {
 	out := in
-	out.Members = append([]DeclarativeConsistencyMember(nil), in.Members...)
+	out.Members = cloneSlice(in.Members)
 	out.ConsistentSnapshotAt = cloneDeclarativeTime(in.ConsistentSnapshotAt)
 	out.TargetSnapshotAt = cloneDeclarativeTime(in.TargetSnapshotAt)
 	return out
@@ -1336,7 +1336,7 @@ func cloneDeclarativeConsistency(in DeclarativeConsistency) DeclarativeConsisten
 
 func cloneDeclarativeBackfill(in DeclarativeBackfill) DeclarativeBackfill {
 	out := in
-	out.Range.Partitions = append([]string(nil), in.Range.Partitions...)
+	out.Range.Partitions = cloneSlice(in.Range.Partitions)
 	out.Range.From = cloneDeclarativeTime(in.Range.From)
 	out.Range.To = cloneDeclarativeTime(in.Range.To)
 	if in.ProgressPercent != nil {

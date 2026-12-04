@@ -3003,7 +3003,7 @@ export interface PartitionFileStat {
 
 export interface SkewThreshold {
   hottestShareMax: number;
-  p95p50RatioMax: number;
+  p95P50RatioMax: number;
   source: string;
 }
 

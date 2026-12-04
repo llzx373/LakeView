@@ -14,6 +14,16 @@ import FederationPage from './components/federation/FederationPage';
 import PageErrorBoundary from './components/PageErrorBoundary';
 import { CommandPalette, OfflineNotice, ServiceDrawer, Toast } from './components/Overlays';
 
+/** 页面显示名，用于错误边界说明「哪个工作区失败」。 */
+const PAGE_LABELS: Record<PageKey, string> = {
+  overview: '全域总览',
+  pipelines: '数据链路',
+  federation: '连接与联邦',
+  assets: '湖仓资产',
+  infrastructure: '计算与存储',
+  observability: '运维观测',
+};
+
 export default function App() {
   const {
     snapshot,
@@ -162,14 +172,18 @@ export default function App() {
         <p>{connection === 'offline' ? '未加载任何本地模拟数据。请启动 Go 控制面后重试。' : 'GET /api/v1/overview · SSE /api/v1/stream'}</p>
         {connection === 'offline' && <button className="secondary-action" onClick={() => void refresh()}>重新连接</button>}
       </section>}
-      {snapshot && page === 'overview' && (theme === 'helios'
-        ? <HeliosOverview snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onNavigate={navigate} onPipeline={openPipeline} />
-        : <Overview snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onService={setSelectedService} onNavigate={navigate} />)}
-      {snapshot && page === 'pipelines' && <PipelinesPage snapshot={snapshot} selectedPipelineId={selectedPipelineId} onSelectPipeline={selectPipeline} onShowEvents={(id) => openPipeline(id, 'observability')} onCreate={() => setBuilderOpen(true)} onStatus={changeStatus} />}
-      {snapshot && page === 'federation' && <PageErrorBoundary><FederationPage workspace={snapshot.federation} selectedConnectionId={selectedFederationId} onSelectConnection={selectFederation} onPreviewPlan={previewFederationPlan} onSavePlan={savePlan} onDeletePlan={deletePlan} /></PageErrorBoundary>}
-      {snapshot && page === 'assets' && <AssetsPage snapshot={snapshot} selectedAssetId={selectedAssetId} onSelectAsset={selectAsset} onRefresh={() => void refresh()} />}
-      {snapshot && page === 'infrastructure' && <InfrastructurePage snapshot={snapshot} onService={setSelectedService} onRefresh={() => void refresh()} />}
-      {snapshot && page === 'observability' && <ObservabilityPage snapshot={snapshot} selectedPipelineId={selectedPipelineId} onSelectPipeline={selectPipeline} onShowPipeline={(id) => openPipeline(id, 'pipelines')} onGeneratorConfig={setGeneratorConfig} onGeneratorScenario={setGeneratorScenario} onGeneratorFault={setGeneratorFault} onClearGeneratorFaults={clearGeneratorFaults} />}
+      {/* 页面级错误边界：任何单个页面组件抛错都不得让整个工作区变成空白。
+          以 page 作为 key，切换页面会重置边界状态。 */}
+      <PageErrorBoundary key={page} label={PAGE_LABELS[page]}>
+        {snapshot && page === 'overview' && (theme === 'helios'
+          ? <HeliosOverview snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onNavigate={navigate} onPipeline={openPipeline} />
+          : <Overview snapshot={snapshot} onCreate={() => setBuilderOpen(true)} onService={setSelectedService} onNavigate={navigate} />)}
+        {snapshot && page === 'pipelines' && <PipelinesPage snapshot={snapshot} selectedPipelineId={selectedPipelineId} onSelectPipeline={selectPipeline} onShowEvents={(id) => openPipeline(id, 'observability')} onCreate={() => setBuilderOpen(true)} onStatus={changeStatus} />}
+        {snapshot && page === 'federation' && <FederationPage workspace={snapshot.federation} selectedConnectionId={selectedFederationId} onSelectConnection={selectFederation} onPreviewPlan={previewFederationPlan} onSavePlan={savePlan} onDeletePlan={deletePlan} />}
+        {snapshot && page === 'assets' && <AssetsPage snapshot={snapshot} selectedAssetId={selectedAssetId} onSelectAsset={selectAsset} onRefresh={() => void refresh()} />}
+        {snapshot && page === 'infrastructure' && <InfrastructurePage snapshot={snapshot} onService={setSelectedService} onRefresh={() => void refresh()} />}
+        {snapshot && page === 'observability' && <ObservabilityPage snapshot={snapshot} selectedPipelineId={selectedPipelineId} onSelectPipeline={selectPipeline} onShowPipeline={(id) => openPipeline(id, 'pipelines')} onGeneratorConfig={setGeneratorConfig} onGeneratorScenario={setGeneratorScenario} onGeneratorFault={setGeneratorFault} onClearGeneratorFaults={clearGeneratorFaults} />}
+      </PageErrorBoundary>
     </main>
     <StatusBar connection={connection} runtime={snapshot?.runtime ?? 'WAITING FOR UNIFIED API'} lastUpdated={lastUpdated} onCommand={() => setCommandOpen(true)} />
     {commandOpen && snapshot && <CommandPalette snapshot={snapshot} onClose={() => setCommandOpen(false)} onNavigate={navigate} onPipeline={openPipeline} onAsset={openAsset} onService={setSelectedService} />}

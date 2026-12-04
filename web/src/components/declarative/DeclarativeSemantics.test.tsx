@@ -238,3 +238,28 @@ test('申请确认框使用原生 dialog，声明影响范围、审批要求与�
   assert.match(html, /提交待审批申请/);
   assert.match(html, /只登记 · 不执行/);
 });
+
+test('空集合退化为 null 时冻结回填与一致性面板不崩溃（数据链路白屏回归）', async () => {
+  const { DeclarativeBackfillPanel, DeclarativeConsistencyPanel } = await loadPanels();
+  const broken = detail();
+  broken.freezeBackfill = {
+    ...broken.freezeBackfill,
+    range: {
+      kind: 'time-range',
+      from: '2026-11-01T00:00:00Z',
+      to: '2026-11-15T00:00:00Z',
+      // 后端历史版本会把「已采集但为空」的集合序列化为 null，这里固定住容错行为。
+      partitions: null as unknown as string[],
+      text: '按时间区间冻结，共 0 个分区',
+    },
+  };
+  broken.consistency = { ...broken.consistency, members: null as unknown as [] };
+  const html = renderToStaticMarkup(createElement('div', null,
+    createElement(DeclarativeBackfillPanel, { detail: broken }),
+    createElement(DeclarativeConsistencyPanel, { detail: broken }),
+  ));
+  assert.match(html, /冻结与回填/);
+  assert.match(html, /按时间区间冻结，共 0 个分区/);
+  assert.doesNotMatch(html, /查看冻结分区清单/);
+  assert.match(html, /一致性快照|一致快照时间/);
+});

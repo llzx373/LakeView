@@ -940,7 +940,7 @@ func cloneSampleSet(in QualitySampleSet) QualitySampleSet {
 	out.Columns = append([]string{}, in.Columns...)
 	out.Rows = make([][]string, len(in.Rows))
 	for index, row := range in.Rows {
-		out.Rows[index] = append([]string(nil), row...)
+		out.Rows[index] = cloneSlice(row)
 	}
 	return out
 }

@@ -67,6 +67,11 @@ export function PipelinesPage({ snapshot, selectedPipelineId, onSelectPipeline, 
     window.history.replaceState({ ...window.history.state, ptab: id }, '', withPipelineTabInUrl(id, window.location.href));
   }, []);
   const selectedPipeline = snapshot.pipelines.find((pipeline) => pipeline.id === selectedPipelineId);
+  // 运行历史 / 流处理正确性 / 部署版本都需要一条具体链路。未显式选择时回落到
+  // 第一条链路并说明，避免用户切到页签只看到空白；URL 语义不变（不写入 pipeline）。
+  const fallbackPipeline = snapshot.pipelines[0];
+  const contextPipeline = selectedPipeline ?? fallbackPipeline;
+  const usingFallbackPipeline = !selectedPipeline && Boolean(fallbackPipeline);
   const handleRunsHint = useCallback((hint?: string) => {
     setRunsHint((current) => (current === hint ? current : hint));
   }, []);
@@ -83,26 +88,27 @@ export function PipelinesPage({ snapshot, selectedPipelineId, onSelectPipeline, 
     </section>
     <Tabs items={tabs} activeId={resolvedTab} onChange={changeTab} label="数据链路页签" idBase="pipelines" className="pipeline-page-tabs" />
     <p className="pipeline-tab-note">页签选择会写入 URL（?pipeline=&amp;ptab=），刷新或从治理总览下钻时可以恢复；未知页签回落到拓扑视图。</p>
+    {usingFallbackPipeline && (resolvedTab === 'runs' || resolvedTab === 'streaming' || resolvedTab === 'deployments') && <p className="pipeline-tab-note pipeline-context-fallback" role="note">未显式选择链路：当前默认展示「{contextPipeline?.name}」，可在「拓扑视图」中切换。</p>}
     <TabPanel idBase="pipelines" id="topology" active={resolvedTab === 'topology'} className="pipeline-tab-panel">
       <PipelineExplorer snapshot={snapshot} selectedPipelineId={selectedPipelineId} onSelectPipeline={onSelectPipeline} onShowEvents={onShowEvents} onStatus={onStatus} />
     </TabPanel>
     <TabPanel idBase="pipelines" id="runs" active={resolvedTab === 'runs'} className="pipeline-tab-panel">
-      {selectedPipeline
-        ? <PipelineRuns pipeline={selectedPipeline} onRunsHint={handleRunsHint} />
-        : <div className="panel pipeline-runs-empty"><DataStatePanel state="empty" title="运行历史" reason="尚未选择数据链路：请先在拓扑视图或链路清单中选择一条链路" /></div>}
+      {contextPipeline
+        ? <PipelineRuns pipeline={contextPipeline} onRunsHint={handleRunsHint} />
+        : <div className="panel pipeline-runs-empty"><DataStatePanel state="empty" title="运行历史" reason="当前目录没有可展示的链路：请先创建同步链路" /></div>}
     </TabPanel>
     <TabPanel idBase="pipelines" id="streaming" active={resolvedTab === 'streaming'} className="pipeline-tab-panel">
-      {selectedPipeline
-        ? <StreamingCorrectness pipeline={selectedPipeline} />
-        : <div className="panel pipeline-runs-empty"><DataStatePanel state="empty" title="流处理正确性" reason="尚未选择数据链路：请先在拓扑视图或链路清单中选择一条链路" /></div>}
+      {contextPipeline
+        ? <StreamingCorrectness pipeline={contextPipeline} />
+        : <div className="panel pipeline-runs-empty"><DataStatePanel state="empty" title="流处理正确性" reason="当前目录没有可展示的链路：请先创建同步链路" /></div>}
     </TabPanel>
     <TabPanel idBase="pipelines" id="declarative" active={resolvedTab === 'declarative'} className="pipeline-tab-panel">
       <DeclarativeObjects />
     </TabPanel>
     <TabPanel idBase="pipelines" id="deployments" active={resolvedTab === 'deployments'} className="pipeline-tab-panel">
-      {selectedPipeline
-        ? <Deployments pipeline={selectedPipeline} />
-        : <div className="panel pipeline-runs-empty"><DataStatePanel state="empty" title="部署版本" reason="尚未选择数据链路：请先在拓扑视图或链路清单中选择一条链路" /></div>}
+      {contextPipeline
+        ? <Deployments pipeline={contextPipeline} />
+        : <div className="panel pipeline-runs-empty"><DataStatePanel state="empty" title="部署版本" reason="当前目录没有可展示的链路：请先创建同步链路" /></div>}
     </TabPanel>
   </div>;
 }
@@ -227,7 +233,9 @@ export function InfrastructurePage({ snapshot, onService, onRefresh }: { snapsho
   // 计算与存储页签：现有集群视图原样保留为「集群视图」；「成本与预算」是步骤 14 的
   // 成本治理视图（非实时）；「Warehouse 与容量」是步骤 15 的 Warehouse 容量视图（演示数据）。
   // 页签定义集中在 infrastructureTabs.ts，后续步骤继续通过 extraTabs 追加。
-  const [activeTab, setActiveTab] = useState<string>(() => resolveInfrastructureTab(getInfrastructureTabFromSearch(locationSearch())));
+  // 解析 URL 中的 itab 时必须传入完整页签列表，否则 `?itab=warehouse` 会因为
+  // 默认列表里没有 warehouse 而被回落成「集群视图」。
+  const [activeTab, setActiveTab] = useState<string>(() => resolveInfrastructureTab(getInfrastructureTabFromSearch(locationSearch()), buildWarehouseCapacityTabs()));
   const tabs = useMemo(() => buildWarehouseCapacityTabs({
     costsHint: describeCostsTabHint(),
     warehouseHint: describeWarehouseTabHint(),

@@ -1110,7 +1110,7 @@ func computeTableFileStats(dataSamples []FileSizeSample, smallFileThreshold int6
 // computePartitionStats 计算最热分区、最热占比与 P95/P50 比，并按阈值判定倾斜。
 // Partitions 会按文件数降序重排并标记 IsHottest；PartitionCount 小于列出数量时以列出数量为准。
 func computePartitionStats(partitionField string, totalPartitionCount int, partitions []PartitionFileStat, threshold SkewThreshold) TablePartitionStats {
-	listed := append([]PartitionFileStat(nil), partitions...)
+	listed := cloneSlice(partitions)
 	sort.SliceStable(listed, func(i, j int) bool {
 		if listed[i].FileCount != listed[j].FileCount {
 			return listed[i].FileCount > listed[j].FileCount
@@ -1179,7 +1179,7 @@ func computePartitionStats(partitionField string, totalPartitionCount int, parti
 
 // sortSnapshotsNewestFirst 按提交时间倒序返回快照副本；同一时刻按 snapshotId 倒序稳定排序。
 func sortSnapshotsNewestFirst(snapshots []TableSnapshot) []TableSnapshot {
-	out := append([]TableSnapshot(nil), snapshots...)
+	out := cloneSlice(snapshots)
 	sort.SliceStable(out, func(i, j int) bool {
 		left, right := out[i], out[j]
 		if left.CommittedAt == nil && right.CommittedAt == nil {
@@ -1697,8 +1697,8 @@ func cloneTableSnapshot(in TableSnapshot) TableSnapshot {
 
 func cloneSnapshotRefs(in SnapshotRefs) SnapshotRefs {
 	out := in
-	out.Branches = append([]SnapshotRef(nil), in.Branches...)
-	out.Tags = append([]SnapshotRef(nil), in.Tags...)
+	out.Branches = cloneSlice(in.Branches)
+	out.Tags = cloneSlice(in.Tags)
 	out.RollbackPoints = make([]RollbackPoint, len(in.RollbackPoints))
 	for index, point := range in.RollbackPoints {
 		out.RollbackPoints[index] = point
@@ -1739,7 +1739,7 @@ func cloneFileStats(in TableFileStats) TableFileStats {
 
 func clonePartitionStats(in TablePartitionStats) TablePartitionStats {
 	out := in
-	out.Partitions = append([]PartitionFileStat(nil), in.Partitions...)
+	out.Partitions = cloneSlice(in.Partitions)
 	if in.Hottest != nil {
 		hottest := *in.Hottest
 		out.Hottest = &hottest
@@ -1831,7 +1831,7 @@ func cloneMaintenanceDetail(in MaintenanceDetail) MaintenanceDetail {
 	out.Operations = make([]MaintenanceOperationOption, len(in.Operations))
 	for index, option := range in.Operations {
 		out.Operations[index] = option
-		out.Operations[index].Risks = append([]string(nil), option.Risks...)
+		out.Operations[index].Risks = cloneSlice(option.Risks)
 	}
 	return out
 }
@@ -2167,7 +2167,7 @@ func demoMaintenanceRun(seed demoRunSeed) MaintenanceRun {
 // buildMaintenanceHistory 汇总维护历史计数与最近一次成功时间。
 func buildMaintenanceHistory(runs []MaintenanceRun) MaintenanceHistory {
 	history := MaintenanceHistory{
-		Runs: append([]MaintenanceRun(nil), runs...),
+		Runs: cloneSlice(runs),
 		Note: "维护历史来自内置演示数据；每条记录都带扫描量、释放空间、估算成本与跳过原因，成本口径由步骤 14 接管。",
 	}
 	for index := range history.Runs {

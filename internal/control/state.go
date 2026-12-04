@@ -232,8 +232,8 @@ func NewState() *State {
 
 func cloneObservability(in Observability) Observability {
 	out := in
-	out.Stages = append([]PerformanceStage(nil), in.Stages...)
-	out.SLOs = append([]ServiceLevelObjective(nil), in.SLOs...)
+	out.Stages = cloneSlice(in.Stages)
+	out.SLOs = cloneSlice(in.SLOs)
 	return out
 }
 
@@ -376,8 +376,8 @@ func cloneAssets(in []Asset) []Asset {
 	out := make([]Asset, len(in))
 	for index, asset := range in {
 		out[index] = asset
-		out[index].SchemaFields = append([]AssetField(nil), asset.SchemaFields...)
-		out[index].SnapshotActivity = append([]float64(nil), asset.SnapshotActivity...)
+		out[index].SchemaFields = cloneSlice(asset.SchemaFields)
+		out[index].SnapshotActivity = cloneSlice(asset.SnapshotActivity)
 		if asset.SnapshotCommittedAt != nil {
 			committed := *asset.SnapshotCommittedAt
 			out[index].SnapshotCommittedAt = &committed
@@ -400,16 +400,16 @@ func (s *State) Snapshot() Snapshot {
 func cloneSnapshot(in Snapshot) Snapshot {
 	out := in
 	out.Generator.Faults = append([]GeneratorFault{}, in.Generator.Faults...)
-	out.Metrics = append([]Metric(nil), in.Metrics...)
-	out.ThroughputSeries = append([]float64(nil), in.ThroughputSeries...)
-	out.ThroughputBaseline = append([]float64(nil), in.ThroughputBaseline...)
-	out.LatencySeries = append([]float64(nil), in.LatencySeries...)
-	out.StorageSeries = append([]float64(nil), in.StorageSeries...)
-	out.JobsSeries = append([]float64(nil), in.JobsSeries...)
-	out.Services = append([]Service(nil), in.Services...)
-	out.Pipelines = append([]Pipeline(nil), in.Pipelines...)
+	out.Metrics = cloneSlice(in.Metrics)
+	out.ThroughputSeries = cloneSlice(in.ThroughputSeries)
+	out.ThroughputBaseline = cloneSlice(in.ThroughputBaseline)
+	out.LatencySeries = cloneSlice(in.LatencySeries)
+	out.StorageSeries = cloneSlice(in.StorageSeries)
+	out.JobsSeries = cloneSlice(in.JobsSeries)
+	out.Services = cloneSlice(in.Services)
+	out.Pipelines = cloneSlice(in.Pipelines)
 	out.Assets = cloneAssets(in.Assets)
-	out.Events = append([]Event(nil), in.Events...)
+	out.Events = cloneSlice(in.Events)
 	out.Observability = cloneObservability(in.Observability)
 	out.Capacity = cloneCapacity(in.Capacity)
 	out.Federation = cloneFederation(in.Federation)

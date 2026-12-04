@@ -675,7 +675,7 @@ function PartitionContent({ stats }: { stats: TablePartitionStats }) {
           <caption>分区文件分布（按文件数降序）</caption>
           <thead><tr><th scope="col">分区</th><th scope="col">文件数</th><th scope="col">字节</th><th scope="col">记录数</th><th scope="col">热点</th></tr></thead>
           <tbody>
-            {stats.partitions.map((partition) => (
+            {(stats.partitions ?? []).map((partition) => (
               <tr key={partition.partition} className={cx(partition.isHottest && 'is-hot')}>
                 <th scope="row"><code>{partition.partition}</code></th>
                 <td>{formatSnapshotCount(partition.fileCount)}</td>

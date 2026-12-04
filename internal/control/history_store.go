@@ -224,14 +224,14 @@ func (s *HistoryStore) Dir() string {
 func (s *HistoryStore) Problems() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]string(nil), s.problems...)
+	return cloneSlice(s.problems)
 }
 
 // CorruptFiles 返回加载时跳过的损坏文件。
 func (s *HistoryStore) CorruptFiles() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]string(nil), s.corruptFiles...)
+	return cloneSlice(s.corruptFiles)
 }
 
 func (s *HistoryStore) addProblemLocked(format string, args ...any) {
@@ -1198,7 +1198,7 @@ func (s *HistoryStore) buildPointsLocked(metric *historyMetricStore, granularity
 // gapReasonLocked 返回某个缺失桶的缺口原因：优先使用已登记的缺口区间，否则给出通用说明。
 func (s *HistoryStore) gapReasonLocked(metricID string, granularity HistoryGranularity, bucket time.Time) (string, EvidenceOrigin) {
 	end := bucket.Add(granularity.BucketSize())
-	candidates := append([]HistoryGapRecord(nil), s.gaps[metricID][granularity]...)
+	candidates := cloneSlice(s.gaps[metricID][granularity])
 	candidates = append(candidates, s.detected[metricID][granularity]...)
 	best := ""
 	origin := OriginRuntime

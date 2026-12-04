@@ -329,7 +329,7 @@ export function describePartitionSkew(skew?: PartitionSkew | null): PartitionSke
     headline: skew.exceeded ? '分区倾斜已超过阈值' : '分区分布未超过阈值',
     measure: nonEmpty(skew.measure) || `最热分区占比 ${formatRatioText(skew.hottestShare)}`,
     thresholdText: skew.threshold
-      ? `最热占比 ≤ ${formatRatioText(skew.threshold.hottestShareMax)}，P95/P50 ≤ ${skew.threshold.p95p50RatioMax.toFixed(2)}`
+      ? `最热占比 ≤ ${formatRatioText(skew.threshold.hottestShareMax)}，P95/P50 ≤ ${skew.threshold.p95P50RatioMax.toFixed(2)}`
       : '倾斜阈值未采集',
   };
 }

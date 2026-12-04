@@ -1202,7 +1202,7 @@ func (b *correlationBuilder) collectRuns() {
 	sort.Strings(pipelineIDs)
 	for _, pipelineID := range pipelineIDs {
 		history := state.runs[pipelineID]
-		runs := append([]PipelineRun(nil), history.Runs...)
+		runs := cloneSlice(history.Runs)
 		sort.SliceStable(runs, func(i, j int) bool {
 			left, right := runs[i], runs[j]
 			switch {
@@ -1380,7 +1380,7 @@ func (b *correlationBuilder) collectLineage() {
 func (b *correlationBuilder) collectAssetsAndPipelines() {
 	state := b.state
 	snapshot := state.snapshot
-	assetIDs := append([]string(nil), b.matchedAssetIDs...)
+	assetIDs := cloneSlice(b.matchedAssetIDs)
 	if b.query.AssetID != "" {
 		assetIDs = append(assetIDs, b.query.AssetID)
 	}
@@ -1417,7 +1417,7 @@ func (b *correlationBuilder) collectAssetsAndPipelines() {
 	}
 	b.coverage.AssetSnapshots = b.assetMatches
 
-	pipelineIDs := append([]string(nil), b.matchedPipelineIDs...)
+	pipelineIDs := cloneSlice(b.matchedPipelineIDs)
 	if b.query.PipelineID != "" {
 		pipelineIDs = append(pipelineIDs, b.query.PipelineID)
 	}
