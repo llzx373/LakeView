@@ -429,3 +429,70 @@ export function describeGovernanceCoverage(metric: Pick<GovernanceMetric, 'numer
   const denominator = isFiniteNumber(metric.denominator) ? formatGovernanceCount(metric.denominator) : '未提供';
   return `${numerator} / ${denominator}`;
 }
+
+// ---------------------------------------------------------------------------
+// 首屏摘要与分组折叠（首屏可见性）
+// ---------------------------------------------------------------------------
+
+/** 首屏摘要展示的指标 ID：只挑最能回答「现在有没有风险」的六项。 */
+export const GOVERNANCE_HIGHLIGHT_METRIC_IDS: readonly string[] = [
+  'quality.rule-coverage',
+  'quality.failed-rules',
+  'incidents.unacked',
+  'usage.risk-assets',
+  'costs.anomalies',
+  'ai.sensitive-exposure',
+];
+
+export interface GovernanceHighlight {
+  metricId: string;
+  label: string;
+  valueText: string;
+  unit: string;
+  state: GovernanceMetricState;
+  stateLabel: string;
+  tone: GovernanceStateTone;
+  href: string;
+  drilldownLabel: string;
+}
+
+/**
+ * 从治理分组里挑出首屏摘要指标。缺失的指标直接跳过（不编造 0），
+ * 顺序固定为 GOVERNANCE_HIGHLIGHT_METRIC_IDS，保证两套主题一致。
+ */
+export function pickGovernanceHighlights(groups?: readonly GovernanceGroup[] | null): GovernanceHighlight[] {
+  const byId = new Map<string, GovernanceMetric>();
+  for (const group of groups ?? []) {
+    for (const metric of group.metrics ?? []) byId.set(metric.id, metric);
+  }
+  const highlights: GovernanceHighlight[] = [];
+  for (const id of GOVERNANCE_HIGHLIGHT_METRIC_IDS) {
+    const metric = byId.get(id);
+    if (!metric) continue;
+    const value = describeGovernanceMetricValue(metric);
+    const state = metric.state;
+    highlights.push({
+      metricId: metric.id,
+      label: metric.label,
+      valueText: value.text,
+      unit: value.unit,
+      state,
+      stateLabel: describeGovernanceMetricState(state).label,
+      tone: governanceStateTone(state),
+      href: buildGovernanceDrilldownHref(metric.drilldown),
+      drilldownLabel: metric.drilldown?.label ?? '查看明细',
+    });
+  }
+  return highlights;
+}
+
+/**
+ * 分组默认展开规则：优先展开「有非 collected 指标」的分组（最多 maxGroups 个），
+ * 让异常先出现；没有异常时展开第一个分组作为示例，其余折叠以便快速扫读。
+ */
+export function defaultExpandedGroupIds(groups?: readonly GovernanceGroup[] | null, maxGroups = 2): string[] {
+  const ordered = sortGovernanceGroups(groups);
+  const problematic = ordered.filter((group) => (group.metrics ?? []).some((metric) => metric.state !== 'collected'));
+  const picked = (problematic.length ? problematic : ordered).slice(0, Math.max(0, maxGroups));
+  return picked.map((group) => group.id);
+}

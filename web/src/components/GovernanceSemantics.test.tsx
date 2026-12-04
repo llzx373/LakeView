@@ -86,7 +86,9 @@ test('治理分组表格具备 caption、行标题与可读状态文案', async 
   const html = renderToStaticMarkup(createElement(GovernanceGroupCard, { group, index: 0 }));
 
   assert.match(html, /<article class="governance-group" aria-labelledby="governance-group-quality">/);
-  assert.match(html, /<h3 id="governance-group-quality">质量<\/h3>/);
+  assert.match(html, /<h3 id="governance-group-quality"><button[^>]*aria-expanded="true"[^>]*aria-controls="governance-group-body-quality"/);
+  assert.match(html, /<span>质量<\/span>/);
+  assert.match(html, /governance-group-body" hidden|<div id="governance-group-body-quality"/);
   assert.match(html, /<caption>质量：覆盖率回答/);
   assert.match(html, /<table class="governance-table">/);
   assert.match(html, /<th scope="col">指标与来源<\/th>/);

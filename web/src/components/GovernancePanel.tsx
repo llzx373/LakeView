@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowUpRight,
   CheckCircle2,
+  ChevronRight,
   CircleDashed,
   Gauge,
   MinusCircle,
@@ -24,6 +25,7 @@ import {
   GOVERNANCE_FILTERS_API_PATH,
   GOVERNANCE_WINDOWS,
   buildGovernanceApiUrl,
+  defaultExpandedGroupIds,
   buildGovernanceDrilldownHref,
   defaultGovernanceFilters,
   describeGovernanceCoverage,
@@ -31,6 +33,7 @@ import {
   describeGovernanceFilterSummary,
   describeGovernanceMetricState,
   describeGovernanceMetricValue,
+  type GovernanceStateTone,
   governanceStateTone,
   governanceWindowLabel,
   isGovernanceWindow,
@@ -47,6 +50,12 @@ export interface GovernancePanelProps {
   variant?: 'eclipse' | 'helios';
   className?: string;
   title?: string;
+}
+
+const TONE_RANK: Record<GovernanceStateTone, number> = { positive: 0, neutral: 1, sample: 2, pending: 3, warning: 4, error: 5 };
+
+function toneRank(tone: GovernanceStateTone): number {
+  return TONE_RANK[tone] ?? 0;
 }
 
 function currentSearch(): string {
@@ -182,35 +191,62 @@ function GovernanceMetricRow({ metric }: { metric: GovernanceMetric }) {
   );
 }
 
-export function GovernanceGroupCard({ group, index }: { group: GovernanceGroup; index: number }) {
+export function GovernanceGroupCard({ group, index, expanded = true, onToggle }: {
+  group: GovernanceGroup;
+  index: number;
+  expanded?: boolean;
+  onToggle?: (id: string) => void;
+}) {
   const headingId = `governance-group-${group.id}`;
+  const panelId = `governance-group-body-${group.id}`;
+  const problemCount = group.metrics.filter((metric) => metric.state !== 'collected').length;
+  const worstTone = group.metrics.reduce<GovernanceStateTone>((worst, metric) => {
+    const tone = governanceStateTone(metric.state);
+    return toneRank(tone) > toneRank(worst) ? tone : worst;
+  }, 'positive');
   return (
-    <article className="governance-group" aria-labelledby={headingId}>
+    <article className={cx('governance-group', !expanded && 'is-collapsed')} aria-labelledby={headingId}>
       <header className="governance-group-head">
-        <div>
-          <span className="governance-group-index">{String(index + 1).padStart(2, '0')}</span>
-          <h3 id={headingId}>{group.label}</h3>
+        <h3 id={headingId}>
+          <button
+            type="button"
+            className="governance-group-toggle"
+            aria-expanded={expanded}
+            aria-controls={panelId}
+            onClick={() => onToggle?.(group.id)}
+          >
+            <ChevronRight size={14} aria-hidden="true" className="governance-group-chevron" />
+            <span className="governance-group-index">{String(index + 1).padStart(2, '0')}</span>
+            <span>{group.label}</span>
+          </button>
+        </h3>
+        <div className="governance-group-meta">
+          <span className={cx('governance-group-state', `tone-${worstTone}`)}>
+            {problemCount > 0 ? `${problemCount} 项需关注` : '全部已采集'}
+          </span>
+          <span className="governance-group-count">{group.metrics.length} 项</span>
         </div>
-        <span className="governance-group-count">{group.metrics.length} 项</span>
       </header>
       {group.description && <p className="governance-group-description">{group.description}</p>}
-      <div className="governance-table-scroll">
-        <table className="governance-table">
-          <caption>
-            {group.label}：{group.note || '指标口径来自各来源域，未采集与空集合严格区分。'}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">指标与来源</th>
-              <th scope="col">数值</th>
-              <th scope="col">状态</th>
-              <th scope="col">下钻</th>
-            </tr>
-          </thead>
-          <tbody>
-            {group.metrics.map((metric) => <GovernanceMetricRow key={metric.id} metric={metric} />)}
-          </tbody>
-        </table>
+      <div id={panelId} className="governance-group-body" hidden={!expanded}>
+        <div className="governance-table-scroll">
+          <table className="governance-table">
+            <caption>
+              {group.label}：{group.note || '指标口径来自各来源域，未采集与空集合严格区分。'}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">指标与来源</th>
+                <th scope="col">数值</th>
+                <th scope="col">状态</th>
+                <th scope="col">下钻</th>
+              </tr>
+            </thead>
+            <tbody>
+              {group.metrics.map((metric) => <GovernanceMetricRow key={metric.id} metric={metric} />)}
+            </tbody>
+          </table>
+        </div>
       </div>
     </article>
   );
@@ -257,6 +293,18 @@ export function GovernancePanelImpl({ variant = 'eclipse', className, title = '�
   const governanceResource = useResource<GovernanceSnapshot>(governanceUrl, { shape: 'record' });
   const snapshot = governanceResource.record;
   const groups = useMemo(() => sortGovernanceGroups(snapshot?.groups), [snapshot]);
+  // 九个分组默认只展开「有非 collected 指标」的最多两组，其余折叠：否则首屏下方的
+  // 治理面板会变成上万像素的长列表，用户容易以为「没有治理入口」。
+  const [expandedIds, setExpandedIds] = useState<string[]>([]);
+  const snapshotStamp = snapshot?.generatedAt ?? '';
+  useEffect(() => {
+    setExpandedIds(groups.length ? defaultExpandedGroupIds(groups) : []);
+  }, [snapshotStamp, groups.length]);
+  const toggleGroup = useCallback((id: string) => {
+    setExpandedIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  }, []);
+  const expandAll = useCallback(() => setExpandedIds(groups.map((group) => group.id)), [groups]);
+  const collapseAll = useCallback(() => setExpandedIds([]), []);
   const metricCount = useMemo(() => groups.reduce((sum, group) => sum + group.metrics.length, 0), [groups]);
   const filterSummary = describeGovernanceFilterSummary(validated ? filters : safeFilters);
 
@@ -284,7 +332,7 @@ export function GovernancePanelImpl({ variant = 'eclipse', className, title = '�
   const loadingGovernance = governanceResource.state === 'not-collected' && governanceResource.reason === '尚未发起请求';
 
   return (
-    <section className={cx('governance-panel', `governance-panel-${variant}`, className)} aria-labelledby="governance-title">
+    <section id="governance" className={cx('governance-panel', `governance-panel-${variant}`, className)} aria-labelledby="governance-title">
       <header className="governance-heading">
         <div>
           <span className="governance-eyebrow">GOVERNANCE &amp; RISK</span>
@@ -388,11 +436,26 @@ export function GovernancePanelImpl({ variant = 'eclipse', className, title = '�
         </>
       ) : null}
 
-      {snapshot && groups.length > 0 && (
-        <div className="governance-groups">
-          {groups.map((group, index) => <GovernanceGroupCard key={group.id} group={group} index={index} />)}
+      {snapshot && groups.length > 0 && <>
+        <div className="governance-groups-toolbar">
+          <span>{groups.filter((group) => expandedIds.includes(group.id)).length} / {groups.length} 个分组已展开</span>
+          <div>
+            <button type="button" className="governance-groups-toggle" onClick={expandAll}>展开全部分组</button>
+            <button type="button" className="governance-groups-toggle" onClick={collapseAll}>收起全部分组</button>
+          </div>
         </div>
-      )}
+        <div className="governance-groups">
+          {groups.map((group, index) => (
+            <GovernanceGroupCard
+              key={group.id}
+              group={group}
+              index={index}
+              expanded={expandedIds.includes(group.id)}
+              onToggle={toggleGroup}
+            />
+          ))}
+        </div>
+      </>}
       {snapshot && groups.length === 0 && (
         <DataStatePanel state="empty" title="治理分组" reason="接口已返回快照，但没有任何分组；这属于异常空结果，不能当作健康。" />
       )}

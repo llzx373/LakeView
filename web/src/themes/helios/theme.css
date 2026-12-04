@@ -3265,3 +3265,9 @@
   [data-theme='helios'] .governance-reason { color: CanvasText; }
 }
 [data-theme='helios'] .governance-loading { border-color: var(--content-border); color: var(--content-muted); }
+
+/* 治理首屏摘要（Helios）：与冷色玻璃面板对齐 */
+[data-theme="helios"] .governance-highlights { background: color-mix(in srgb, #fff 88%, #dbe7ff); border-color: rgba(37, 99, 235, .16); }
+[data-theme="helios"] .governance-highlight { background: #fff; box-shadow: 0 2px 10px rgba(37, 99, 235, .06); }
+[data-theme="helios"] .governance-highlights-link, [data-theme="helios"] .governance-groups-toggle { background: #fff; border-color: rgba(37, 99, 235, .2); }
+[data-theme="helios"] .governance-highlights-head h2 { color: #0f172a; }

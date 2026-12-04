@@ -12,6 +12,7 @@ import SolarSystemFallback from './SolarSystemFallback';
 import ClusterInspector from './ClusterInspector';
 import RuntimeInventory from '../../components/RuntimeInventory';
 import GovernancePanel from '../../components/GovernancePanel';
+import GovernanceHighlights from '../../components/GovernanceHighlights';
 import { cx, formatNumber } from '../../utils';
 
 const SolarSystemScene = lazy(() => import('./SolarSystemScene'));
@@ -146,6 +147,8 @@ export default function HeliosOverview({ snapshot, onCreate, onNavigate, onPipel
         <button className="primary-action" onClick={onCreate}><span className="action-orbit"><Plus size={17} /></span><span>创建同步链路<small>NEW DATA PIPELINE</small></span><ArrowUpRight size={16} /></button>
       </div>
     </section>
+
+    <GovernanceHighlights variant="helios" />
 
     <section className={cx('helios-solar-panel', fullscreen && 'is-fullscreen', selected && 'has-selection', presentation && 'is-presentation', generated && 'has-generator', viewMode === 'operations' && 'is-operations')}>
       <header className="solar-header">

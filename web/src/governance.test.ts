@@ -8,6 +8,7 @@ import {
   GOVERNANCE_GROUP_ORDER,
   buildGovernanceApiUrl,
   buildGovernanceDrilldownHref,
+  defaultExpandedGroupIds,
   defaultGovernanceFilters,
   describeGovernanceCoverage,
   describeGovernanceFilterApplication,
@@ -23,6 +24,7 @@ import {
   governanceUnitLabel,
   governanceWindowLabel,
   isGovernanceWindow,
+  pickGovernanceHighlights,
   readGovernanceFilters,
   resolveGovernanceFilters,
   sortGovernanceGroups,
@@ -322,4 +324,40 @@ test('覆盖率分子分母缺失时明确写未提供', () => {
   assert.equal(describeGovernanceCoverage({ numerator: 4, denominator: 5 }), '4 / 5');
   assert.equal(describeGovernanceCoverage({ numerator: null, denominator: null }), '未提供 / 未提供');
   assert.equal(describeGovernanceCoverage({}), '未提供 / 未提供');
+});
+
+test('首屏摘要只挑固定六项指标，缺失项跳过且不显示 0', () => {
+  const full = [
+    metric({ id: 'quality.rule-coverage', label: '质量规则覆盖率', value: 0.8, unit: 'ratio' }),
+    metric({ id: 'quality.failed-rules', label: '失败规则数', value: 2, unit: 'count' }),
+    metric({ id: 'incidents.unacked', label: '未 Ack 事故', value: 1, unit: 'count' }),
+    metric({ id: 'usage.risk-assets', label: '风险资产', value: 3, unit: 'count' }),
+    metric({ id: 'costs.anomalies', label: '成本异常', value: null, state: 'insufficient-samples', reason: '样本不足' }),
+    metric({ id: 'ai.sensitive-exposure', label: 'AI 敏感暴露', value: null, state: 'not-collected', reason: '策略未采集' }),
+    metric({ id: 'lineage.coverage', label: '血缘覆盖', value: 1, unit: 'ratio' }),
+  ];
+  const items = pickGovernanceHighlights([{ id: 'quality', label: '质量', description: '', note: '', metrics: full }]);
+  assert.equal(items.length, 6);
+  assert.deepEqual(items.map((item: { metricId: string }) => item.metricId), [
+    'quality.rule-coverage', 'quality.failed-rules', 'incidents.unacked',
+    'usage.risk-assets', 'costs.anomalies', 'ai.sensitive-exposure',
+  ]);
+  assert.equal(items[0].valueText, '80%');
+  assert.equal(items[4].valueText, '样本不足');
+  assert.equal(items[5].valueText, '未采集');
+  assert.equal(items[5].tone, 'pending');
+  assert.match(items[0].href, /^\?page=/);
+  assert.equal(pickGovernanceHighlights(null).length, 0);
+  assert.equal(pickGovernanceHighlights([]).length, 0);
+});
+
+test('分组默认展开有异常的分组，最多两个；无异常时展开第一个', () => {
+  const healthy = (id: string) => ({ id, label: id, description: '', note: '', metrics: [metric({ id: `${id}.ok` })] });
+  const broken = (id: string) => ({ id, label: id, description: '', note: '', metrics: [metric({ id: `${id}.bad`, state: 'not-collected', value: null, reason: '未采集' })] });
+  assert.deepEqual(defaultExpandedGroupIds([healthy('products'), healthy('quality')]), ['products', 'quality']);
+  assert.deepEqual(defaultExpandedGroupIds([healthy('products'), healthy('quality'), healthy('access')]), ['products', 'quality']);
+  const mixed = [healthy('products'), broken('quality'), broken('access'), broken('costs')];
+  assert.deepEqual(defaultExpandedGroupIds(mixed), ['quality', 'access']);
+  assert.deepEqual(defaultExpandedGroupIds(mixed, 1), ['quality']);
+  assert.deepEqual(defaultExpandedGroupIds([]), []);
 });
